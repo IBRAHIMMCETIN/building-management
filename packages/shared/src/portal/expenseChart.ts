@@ -49,10 +49,14 @@ export function monthLabel(month: string): string {
   return new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
-/** "%12,5" bicimi (Turkce ondalik virgul; tam sayida ondalik yok). */
-export function formatShare(shareBp: number): string {
-  const v = shareBp / 100;
-  return `%${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(Math.round(v * 10) / 10)}`;
+/**
+ * "%12,5" bicimi (Turkce ondalik virgul; tam sayida ondalik yok). Tutari olan ama payi %0,1'e
+ * yuvarlanmayan kalem "%0" degil "<%0,1" yazilir (`amount` verilirse; payi 0 taban puan olsa bile).
+ */
+export function formatShare(shareBp: number, amount?: number): string {
+  const rounded = Math.round((shareBp / 100) * 10) / 10;
+  if (rounded === 0 && (shareBp > 0 || (amount ?? 0) > 0)) return `<%${new Intl.NumberFormat('tr-TR').format(0.1)}`;
+  return `%${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(rounded)}`;
 }
 
 export type DonutArc = {
@@ -65,21 +69,27 @@ export type DonutArc = {
 
 /**
  * Halka dilimleri (`stroke-dasharray` ile cizilir; web SVG ve react-native-svg ayni). Dilimler arasinda
- * `gap` kadar bosluk (yuzey rengi gorunur); tek dilimde bosluk yok. Cok kucuk dilim de en az 1 birim gorunur.
+ * `gap` kadar bosluk (yuzey rengi gorunur); tek dilimde bosluk yok. Tutari olan her kalem cizilir: payi
+ * cok kucuk (0 taban puan dahil) kalem en az 1 birim gorunur ve kendi yerini alir (yer, diger dilimlerden
+ * orantili dusulur; dilimler ust uste binmez, toplam cevreyi asmaz).
  */
 export function donutArcs(items: ExpenseBreakdown['items'], circumference: number, gap = 2): DonutArc[] {
-  const total = items.reduce((s, i) => s + i.shareBp, 0);
-  if (total <= 0) return [];
-  const useGap = items.filter((i) => i.shareBp > 0).length > 1 ? gap : 0;
+  const shown = items.filter((i) => i.shareBp > 0 || i.amount > 0);
+  if (shown.length === 0) return [];
+  const useGap = shown.length > 1 ? gap : 0;
+  const minFull = 1 + useGap;
+  const total = shown.reduce((s, i) => s + i.shareBp, 0);
+  const tiny = (i: (typeof shown)[number]) => total <= 0 || (i.shareBp / total) * circumference < minFull;
+  const tinyCount = shown.filter(tiny).length;
+  const restBp = shown.filter((i) => !tiny(i)).reduce((s, i) => s + i.shareBp, 0);
+  const rest = circumference - tinyCount * minFull;
   let start = 0;
-  return items
-    .filter((i) => i.shareBp > 0)
-    .map((i) => {
-      const full = (i.shareBp / total) * circumference;
-      const arc = { category: i.category, offset: start, length: Math.max(1, full - useGap) };
-      start += full;
-      return arc;
-    });
+  return shown.map((i) => {
+    const full = tiny(i) ? minFull : (i.shareBp / restBp) * rest;
+    const arc = { category: i.category, offset: start, length: Math.max(1, full - useGap) };
+    start += full;
+    return arc;
+  });
 }
 
 /**
@@ -90,5 +100,5 @@ export function expenseChartSummary(data: Pick<ExpenseBreakdown, 'month' | 'tota
   const month = monthLabel(data.month);
   if (data.empty || data.items.length === 0) return `${month} için henüz gider girilmedi.`;
   const top = data.items.reduce((a, b) => (b.amount > a.amount ? b : a));
-  return `${month} giderleri toplam ${formatTRY(data.total)}. En büyük kalem ${top.label}, ${formatShare(top.shareBp)}.`;
+  return `${month} giderleri toplam ${formatTRY(data.total)}. En büyük kalem ${top.label}, ${formatShare(top.shareBp, top.amount)}.`;
 }

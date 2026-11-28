@@ -40,6 +40,22 @@ describe('gider halka grafigi (ortak)', () => {
     expect(donutArcs([], 1000)).toEqual([]);
   });
 
+  it('tutari olan ama payi 0 taban puan olan kalem de en kucuk dilimle cizilir; dilimler cevreyi asmaz', () => {
+    const arcs = donutArcs([item('heating', 999_990, 10_000), item('water', 10, 0)], 1000, 2);
+    expect(arcs.map((a) => a.category)).toEqual(['heating', 'water']);
+    expect(arcs[1]).toEqual({ category: 'water', offset: 997, length: 1 });
+    expect(arcs[0]?.length).toBe(995);
+    // Tutari da payi da olmayan kalem cizilmez.
+    expect(donutArcs([item('heating', 5, 10_000), item('water', 0, 0)], 1000).map((a) => a.category)).toEqual(['heating']);
+  });
+
+  it('cok kucuk pay "%0" degil "<%0,1"', () => {
+    expect(formatShare(0, 1_000)).toBe('<%0,1');
+    expect(formatShare(3)).toBe('<%0,1');
+    expect(formatShare(5)).toBe('%0,1');
+    expect(formatShare(0)).toBe('%0');
+  });
+
   it('Turkce yuzde, ay etiketi ve Istanbul ayi', () => {
     expect(formatShare(5000)).toBe('%50');
     expect(formatShare(3333)).toBe('%33,3');
