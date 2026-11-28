@@ -43,9 +43,10 @@
   --color-series-1: #257de0;
   --color-series-2: #f47230;
   /* Adim 3: sakin gider halka grafigi (8 sabit kategori; 7 renk + notr "Diger"). Dogrulandi
-     (validate_palette, acik): komsu CVD ΔE 11.8, normal 20.5; 4 renk 3:1 alti -> gorunur etiket listesi. */
+     (validate_palette, acik): komsu CVD ΔE 11.7, normal 19.6, aydinlik bandi icinde; 4 renk 3:1 alti ->
+     gorunur etiket listesi. series-4 #f2a600 -> #e09c00 (bandin ustundeydi, beyazda soluk). Mobil: tokens.ts. */
   --color-series-3: #00b894;
-  --color-series-4: #f2a600;
+  --color-series-4: #e09c00;
   --color-series-5: #ee7fac;
   --color-series-6: #008a17;
   --color-series-7: #6a4ce2;
@@ -98,12 +99,13 @@
       --color-scrim: rgb(0 0 0 / 0.65);
       --color-series-1: #338ced;
       --color-series-2: #e76624;
-      /* koyu: komsu CVD ΔE 10.1, normal 21.1, hepsi >= 3:1 */
+      /* koyu: komsu CVD ΔE 10.1, normal 20.0, hepsi >= 3:1 ve aydinlik bandi icinde
+         (series-4 #d28e05 -> #c48404, series-7 #9887ef -> #8a76e8: bandin ustundeydi) */
       --color-series-3: #00a888;
-      --color-series-4: #d28e05;
+      --color-series-4: #c48404;
       --color-series-5: #e24d8b;
       --color-series-6: #0aac23;
-      --color-series-7: #9887ef;
+      --color-series-7: #8a76e8;
       --color-series-other: #8a8a8a;
     }
   }

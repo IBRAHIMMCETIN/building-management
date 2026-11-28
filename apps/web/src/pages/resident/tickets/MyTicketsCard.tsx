@@ -3,14 +3,15 @@ import { Link } from 'react-router';
 import { Card, CardTitle, Skeleton } from '@/components/ui';
 import { useMyTickets } from '@/hooks/usePortalTickets';
 import { PORTAL_OPEN_STATUSES, awaitsMyConfirmation } from '@/lib/api/portalTickets';
+import { cn } from '@/lib/cn';
 
-/** Ana sayfa: acik talep sayisi ve onayini bekleyenler. */
-export function MyTicketsCard() {
+/** Ana sayfa: acik talep sayisi ve onayini bekleyenler. `className`: ana sayfa izgarasindaki yeri. */
+export function MyTicketsCard({ className }: { className?: string }) {
   const list = useMyTickets(PORTAL_OPEN_STATUSES);
   const items = list.data?.items ?? [];
   const waiting = items.filter(awaitsMyConfirmation).length;
   return (
-    <Card className="flex flex-col gap-3">
+    <Card className={cn('flex flex-col gap-3', className)}>
       <CardTitle className="flex items-center gap-2">
         <Wrench className="size-5 text-muted" aria-hidden="true" />
         Arıza / Talep
@@ -25,7 +26,8 @@ export function MyTicketsCard() {
           {waiting > 0 && <span className="ml-1 font-medium text-success">· {waiting} talep onayınızı bekliyor</span>}
         </p>
       )}
-      <div className="flex flex-wrap gap-4 text-small">
+      {/* Ana sayfada son odemeler / duyurular kartlariyla ayni satirda: ayni dip cizgisi ve hizasi. */}
+      <div className="mt-auto flex flex-wrap gap-4 border-t border-border pt-3 text-small">
         <Link to="/app/talepler/yeni" className="font-medium text-accent underline-offset-4 hover:underline">
           Arıza bildir
         </Link>

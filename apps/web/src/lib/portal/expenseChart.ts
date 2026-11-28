@@ -12,6 +12,7 @@ export {
   expenseChartSummary,
   formatShare,
   monthLabel,
+  type ExpenseIconName,
 } from '@bm/shared/portal/expenseChart';
 
 const SERIES_VAR = {

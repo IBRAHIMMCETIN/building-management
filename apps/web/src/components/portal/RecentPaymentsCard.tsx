@@ -39,7 +39,8 @@ export function RecentPaymentsCard() {
           ))}
         </ul>
       )}
-      <div className="border-t border-border pt-3">
+      {/* mt-auto: masaustunde yanindaki kartla ayni boya uzayinca baglanti kartin dibinde kalir. */}
+      <div className="mt-auto border-t border-border pt-3">
         <Link to="/app/dues" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Tüm ödemeler ve borç ayrıntısı
           <ArrowRight className="size-4" aria-hidden="true" />

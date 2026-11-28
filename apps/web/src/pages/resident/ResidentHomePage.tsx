@@ -6,17 +6,31 @@ import { PayOnlineButton } from '@/components/portal/PayOnlineButton';
 import { ChangeUnitLink, PortalQueryState } from '@/components/portal/PortalQueryState';
 import { RecentPaymentsCard } from '@/components/portal/RecentPaymentsCard';
 import { Card, CardTitle, Skeleton } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
+import { useMyPaymentReference } from '@/hooks/useBank';
 import { usePaymentQuote } from '@/hooks/usePayments';
 import { useMyAnnouncements, useMySummary } from '@/hooks/usePortal';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { formatTRY } from '@/lib/money';
 import { MyTicketsCard } from './tickets/MyTicketsCard';
 
-/** Online odeme aciksa buton; degilse elden/havale notu. */
+/**
+ * Online odeme (`payments.online`) aciksa buton; degilse havale / elden notu. Ozellik acikken tutar
+ * gelene kadar bos kalir (not -> dugme sicramasi yok). IBAN masaustunde yanda, telefonda altta oldugu
+ * icin yer belirtilmez; yonetim IBAN girmemisse yalnizca elden odeme soylenir.
+ */
 function OnlinePayHint() {
+  const online = useFeature('payments.online');
   const quote = usePaymentQuote();
-  if (quote.data?.onlinePaymentEnabled && quote.data.totalDue > 0) return <PayOnlineButton className="self-start" />;
-  return <p className="text-small text-muted">Ödemenizi aşağıdaki IBAN'a havale ederek veya yöneticinize elden yapabilirsiniz.</p>;
+  const ref = useMyPaymentReference();
+  if (online && quote.data?.onlinePaymentEnabled && quote.data.totalDue > 0) return <PayOnlineButton className="self-start" />;
+  if (online && quote.isPending) return null;
+  const noBank = ref.data && !ref.data.bank;
+  return (
+    <p className="text-small text-muted">
+      {noBank ? 'Ödemenizi yöneticinize elden yapabilirsiniz.' : "Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz."}
+    </p>
+  );
 }
 
 /**
@@ -41,7 +55,8 @@ function DebtCard() {
   const clear = s.debt === 0;
 
   return (
-    <Card className="flex flex-col gap-4" aria-labelledby="debt-title">
+    // flex-1: masaustunde yanindaki havale kartiyla ayni boya uzar; "Borç ayrıntısı" dipte kalir.
+    <Card className="flex flex-1 flex-col gap-4" aria-labelledby="debt-title">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="debt-title" className="text-heading font-semibold">
@@ -84,8 +99,8 @@ function DebtCard() {
         </div>
       )}
 
-      <div className="border-t border-border pt-3">
-        <Link to="/app/dues" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
+      <div className="mt-auto border-t border-border pt-3">
+        <Link to="/app/dues"className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Borç ayrıntısı
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
@@ -134,8 +149,8 @@ function LatestAnnouncementsCard() {
           ))}
         </ul>
       )}
-      <div className="border-t border-border pt-3">
-        <Link to="/app/announcements" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
+      <div className="mt-auto border-t border-border pt-3">
+        <Link to="/app/announcements"className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Tüm duyurular
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
@@ -149,23 +164,29 @@ function LatestAnnouncementsCard() {
  *  1. Borcunuz (buyuk tutar, son odeme gunu)  2. IBAN ve referans kodu (tek dokunusla kopyala)
  *  3. Ariza bildir  4. Aidatiniz nereye gidiyor? (`resident.expenseChart` aciksa)
  *  5. Son odemeleriniz  6. Son duyurular  7. Taleplerim
+ *
+ * Telefonda bu sirayla tek sutun. Masaustunde (lg) uc bant; her bantta kartlar ayni boya uzar, bos
+ * sutun kalmaz:
+ *  - Para: borc + "Arıza bildir" | havale bilgileri (IBAN). Yonetim IBAN girmemisse borc tam genislik.
+ *  - Seffaflik: halka grafik tam genislikte (halka ve liste yan yana, okunur).
+ *  - Hareket: son odemeler | son duyurular | talepler (lg'de talepler alt satirda tam genislik, xl'de uc sutun).
  */
 export function ResidentHomePage() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 lg:gap-4">
       <h1 className="text-title font-bold">Hoş geldiniz</h1>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-4">
-        <div className="flex flex-col gap-6 lg:gap-4">
+        <div className="flex flex-col gap-6 lg:gap-4 lg:only:col-span-2">
           <DebtCard />
           <ReportFaultButton />
-          <BankTransferCard />
         </div>
-        <div className="flex flex-col gap-6 lg:gap-4">
-          <ExpenseDonutCard />
-          <RecentPaymentsCard />
-          <LatestAnnouncementsCard />
-          <MyTicketsCard />
-        </div>
+        <BankTransferCard />
+      </div>
+      <ExpenseDonutCard />
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+        <RecentPaymentsCard />
+        <LatestAnnouncementsCard />
+        <MyTicketsCard className="lg:col-span-2 xl:col-span-1" />
       </div>
     </div>
   );

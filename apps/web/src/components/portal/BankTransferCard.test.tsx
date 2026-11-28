@@ -65,4 +65,31 @@ describe('Havale / EFT karti', () => {
     render();
     expect(container.textContent).toBe('');
   });
+
+  it('kopyalama ekran okuyucuya duyurulur; pano yoksa elle kopyalama yolu soylenir', async () => {
+    state = { isPending: false, isError: false, data: DATA };
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render();
+    const copyIban = container.querySelector('button[aria-label="IBAN kopyala"]') as HTMLButtonElement;
+    // Dusuk teknoloji kullanicisi icin buyuk dokunma alani (h-10), kucuk "xs" degil.
+    expect(copyIban.className).toContain('h-10');
+    await act(async () => copyIban.click());
+    const status = copyIban.parentElement?.querySelector('[role="status"]') as HTMLElement;
+    expect(status.textContent).toBe('IBAN kopyalandı');
+    expect(status.className).toContain('sr-only');
+    // IBAN dortlu gruplar arasindan kirilir (grup ortasindan bolunmez); tek dokunusla secilir.
+    const iban = [...container.querySelectorAll('dd')].find((d) => d.textContent?.startsWith('TR33')) as HTMLElement;
+    expect(iban.className).toContain('break-words');
+    expect(iban.className).not.toContain('break-all');
+    expect(iban.className).toContain('select-all');
+
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    const copyCode = container.querySelector('button[aria-label="Ödeme referans kodu kopyala"]') as HTMLButtonElement;
+    await act(async () => copyCode.click());
+    const failed = copyCode.parentElement?.querySelector('[role="status"]') as HTMLElement;
+    expect(failed.textContent).toContain('Kopyalanamadı');
+    expect(failed.className).not.toContain('sr-only');
+    expect(copyCode.textContent).toContain('Kopyala');
+  });
 });
