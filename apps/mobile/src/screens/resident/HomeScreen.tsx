@@ -19,10 +19,14 @@ import { portalKeys, useMyAnnouncements, useMyOpenTickets, useMyPaymentReference
 import { MIN_TOUCH, radii, space, withAlpha } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
-/** Online odeme yokken not: IBAN karti ekrandaysa havale, yonetim IBAN girmemisse yalnizca elden (web ile ayni). */
-function usePayHint(): string {
+/**
+ * Online odeme yokken not (web ile ayni): IBAN / havale yalnizca havale karti gercekten gorunuyorsa (IBAN
+ * girilmis) anilir; bilgi yuklenirken not beklenir (`false`), okunamazsa ya da IBAN yoksa yalnizca elden.
+ */
+function usePayHint(): string | false {
   const ref = useMyPaymentReference();
-  return ref.data && !ref.data.bank ? 'Ödemenizi yöneticinize elden yapabilirsiniz.' : "Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz.";
+  if (ref.isPending) return false;
+  return ref.data?.bank ? "Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz." : 'Ödemenizi yöneticinize elden yapabilirsiniz.';
 }
 
 /**

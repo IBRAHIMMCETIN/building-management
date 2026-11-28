@@ -1,6 +1,7 @@
 import { FEATURE_KEYS, type FeatureKey } from '@bm/shared/features/catalog';
 import { recentMonths } from '@bm/shared/api/portal';
 import { currentIstanbulMonth, monthLabel } from '@bm/shared/portal/expenseChart';
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
@@ -131,6 +132,25 @@ describe('Ana Sayfa', () => {
     expect(screen.queryByText('Havale / EFT ile Öde')).toBeNull();
   });
 
+  it('havale bilgisi okunamazsa IBAN anilmaz (yalnizca elden); yuklenirken not beklenir', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    await renderApp(<HomeScreen />, {
+      routes: routes({
+        'GET /api/portal/payments/quote': quote(false),
+        'GET /api/portal/my-payment-reference': async () => {
+          await gate;
+          return { status: 500, body: { error: 'internal' } };
+        },
+      }),
+    });
+    await screen.findByTestId('debt-amount');
+    expect(screen.queryByText(/yöneticinize elden/)).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByText('Ödemenizi yöneticinize elden yapabilirsiniz.', {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByText(/IBAN'a havale/)).toBeNull();
+  });
+
   it('borcu olmayan sakin: sade "Borcunuz yok"', async () => {
     await renderApp(<HomeScreen />, {
       routes: routes({ 'GET /api/portal/my-summary': summary({ status: 'no_debt', debt: 0, balance: -50000, advance: 50000, overdueAmount: 0, accruedLateFee: 0, daysOverdue: 0, oldestOverdueDueDate: undefined }) }),
@@ -139,19 +159,35 @@ describe('Ana Sayfa', () => {
     expect(screen.getByText('₺500,00 fazla ödemeniz var; sonraki aidatlarınızdan düşülecek.')).toBeTruthy();
   });
 
-  it('birden fazla daire: secici gosterilir, secilen daire unitId ile istenir', async () => {
+  it('birden fazla daire: secici gosterilir; borc, havale kodu ve odemeler secilen daire icin istenir', async () => {
+    const choose = {
+      status: 400,
+      body: { error: 'unit_selection_required', message: 'Daire seçin', units: [{ unitId: 'u-3', label: 'A Blok · Daire 3', relationLabel: 'Malik' }, { unitId: 'u-9', label: 'B Blok · Daire 9', relationLabel: 'Kiracı' }] },
+    };
+    const perUnit = (make: (unitId: string) => unknown) => ({ query }: { query: Record<string, string> }) => (query.unitId ? make(query.unitId) : choose);
     const { calls } = await renderApp(<HomeScreen />, {
       routes: routes({
-        'GET /api/portal/my-summary': ({ query }: { query: Record<string, string> }) =>
-          query.unitId
-            ? summary({ unitId: query.unitId, unitLabel: 'B Blok · Daire 9' })
-            : { status: 400, body: { error: 'unit_selection_required', message: 'Daire seçin', units: [{ unitId: 'u-3', label: 'A Blok · Daire 3', relationLabel: 'Malik' }, { unitId: 'u-9', label: 'B Blok · Daire 9', relationLabel: 'Kiracı' }] } },
+        'GET /api/portal/my-summary': perUnit((unitId) => summary({ unitId, unitLabel: 'B Blok · Daire 9' })),
+        'GET /api/portal/my-payment-reference': perUnit((unitId) =>
+          paymentReference({ unitId, unitLabel: 'B Blok · Daire 9', references: [{ liableParty: 'occupant', label: 'Sakin', code: 'B9KODU' }] }),
+        ),
+        'GET /api/portal/my-receipts': perUnit((unitId) => ({ ...receipts(), unitId })),
       }),
     });
     expect(await screen.findByText('Daire seçin')).toBeTruthy();
+    // Daire secilmeden hicbir daireye ait odeme kodu / makbuz gosterilmez.
+    expect(screen.queryByText('Havale / EFT ile Öde')).toBeNull();
+    expect(screen.queryByText(/B9KODU|K7M2QA/)).toBeNull();
+    expect(screen.queryByText('Son ödemeleriniz')).toBeNull();
+
     await fireEvent.press(screen.getByRole('button', { name: 'B Blok · Daire 9, Kiracı' }));
     expect(await screen.findByText('B Blok · Daire 9 · Malik')).toBeTruthy();
-    expect(calls.some((c) => c.path === '/api/portal/my-summary' && c.query.unitId === 'u-9')).toBe(true);
+    expect(await screen.findByText('B9KODU')).toBeTruthy();
+    // Kodun hangi daireye ait oldugu havale kartinda yazar.
+    expect(screen.getByTestId('bank-transfer-unit')).toHaveTextContent('B Blok · Daire 9');
+    for (const path of ['/api/portal/my-summary', '/api/portal/my-payment-reference', '/api/portal/my-receipts']) {
+      expect(calls.some((c) => c.path === path && c.query.unitId === 'u-9')).toBe(true);
+    }
   });
 
   it('daireye atanmamis sakin: bilgilendirici bos durum', async () => {
@@ -179,9 +215,18 @@ describe('Ana Sayfa: havale bilgileri (IBAN ve referans kodu)', () => {
     expect(screen.getByLabelText('IBAN: TR33 0006 1005 1978 6457 8413 26')).toBeTruthy();
     expect(screen.getByLabelText('Hesap sahibi: Gül Sitesi Yönetimi')).toBeTruthy();
 
+    // Kodun hangi daireye ait oldugu yazar; gruplu IBAN secilemez (bosluklu kopyalanirdi).
+    expect(screen.getByTestId('bank-transfer-unit')).toHaveTextContent('A Blok · Daire 3');
+    expect(screen.getByText('TR33 0006 1005 1978 6457 8413 26').props.selectable).toBe(false);
+
     await fireEvent.press(screen.getByRole('button', { name: 'IBAN kopyala' }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith('TR330006100519786457841326');
     expect(await screen.findByText('Kopyalandı')).toBeTruthy();
+    // Gorunur durum metni canli bolgede (Android TalkBack okur); iOS'ta VoiceOver'a ayrica duyurulur.
+    type Node = { props: Record<string, unknown>; parent: Node | null };
+    let node = screen.getByText('IBAN kopyalandı') as unknown as Node | null;
+    while (node && node.props.accessibilityLiveRegion === undefined) node = node.parent;
+    expect(node?.props.accessibilityLiveRegion).toBe('polite');
     expect(announce).toHaveBeenCalledWith('IBAN kopyalandı');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Ödeme referans kodu kopyala' }));
@@ -198,6 +243,10 @@ describe('Ana Sayfa: havale bilgileri (IBAN ve referans kodu)', () => {
     expect(await screen.findByText(COPY_FAILED_MESSAGE)).toBeTruthy();
     expect(announce).toHaveBeenCalledWith(COPY_FAILED_MESSAGE);
     expect(screen.queryByText('Kopyalandı')).toBeNull();
+    // Elle kopyalama icin bosluksuz deger secilebilir yazilir.
+    const raw = screen.getByTestId('copy-raw-value');
+    expect(raw).toHaveTextContent('TR330006100519786457841326');
+    expect(raw.props.selectable).toBe(true);
     announce.mockRestore();
   });
 
@@ -245,6 +294,36 @@ describe('Ana Sayfa: gider halka grafigi', () => {
     for (let i = 2; i < 12; i++) await fireEvent.press(screen.getByRole('button', { name: 'Önceki ay' }));
     expect(await screen.findByText(monthLabel(months[11]!))).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Önceki ay' })).toBeDisabled();
+  });
+
+  it('tutari olan ama payi %0,1 altinda kalem: "<%0,1" yazar ve dilimi cizilir', async () => {
+    await renderApp(<HomeScreen />, {
+      routes: routes({
+        'GET /api/portal/expense-breakdown': ({ query }: { query: Record<string, string> }) => ({
+          ...expenseBreakdown(query.month ?? ''),
+          total: 1_000_050,
+          items: [...expenseBreakdown(query.month ?? '').items, { category: 'water', label: 'Su', icon: 'droplets', amount: 50, shareBp: 0, percent: 0 }],
+        }),
+      }),
+    });
+    expect(await screen.findByLabelText('Su: ₺0,50, <%0,1')).toBeTruthy();
+    expect(screen.getByTestId('donut-segment-water')).toBeTruthy();
+  });
+
+  it('cevrimdisi ay degisimi: eski grafik yeni ayin adiyla kalmaz, not yazar; baglanti gelince gelir', async () => {
+    await renderApp(<HomeScreen />, { routes: routes() });
+    await screen.findByTestId('expense-donut');
+    const previous = recentMonths(thisMonth, 2)[1]!;
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await fireEvent.press(screen.getByRole('button', { name: 'Önceki ay' }));
+      expect(await screen.findByText(`İnternet bağlantısı yok. ${monthLabel(previous)} giderleri bağlantı gelince gösterilir.`)).toBeTruthy();
+      expect(screen.queryByTestId('expense-donut')).toBeNull();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    expect(await screen.findByTestId('expense-donut')).toBeTruthy();
+    expect(screen.getByTestId('expense-donut').props.accessibilityLabel).toContain(monthLabel(previous));
   });
 
   it('gider girilmemis ay: sade bos durum', async () => {

@@ -119,7 +119,7 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
             key={i.category}
             testID={`expense-row-${i.category}`}
             accessible
-            accessibilityLabel={`${i.label}: ${formatTRY(i.amount)}, ${formatShare(i.shareBp)}`}
+            accessibilityLabel={`${i.label}: ${formatTRY(i.amount)}, ${formatShare(i.shareBp, i.amount)}`}
             style={[styles.itemRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: colors.border }]}
           >
             <View style={[styles.swatch, { backgroundColor: colorOf(i.category) }]} />
@@ -132,7 +132,7 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
                 {formatTRY(i.amount)}
               </AppText>
               <AppText variant="small" tone="muted" tabular>
-                {formatShare(i.shareBp)}
+                {formatShare(i.shareBp, i.amount)}
               </AppText>
             </View>
           </View>
@@ -200,6 +200,8 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
   if (!on) return null;
   const data = q.data;
   const switching = !!q.isPlaceholderData;
+  // Cevrimdisi ay degisimi (istek bekliyor): onceki ayin grafigi yeni ayin adiyla soluk kalmasin; not yazar.
+  const waitingOffline = q.fetchStatus === 'paused' && (switching || !data);
 
   return (
     <Card>
@@ -212,7 +214,11 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
       <MonthStepper months={months} month={month} onChange={setMonth} />
 
       {q.isError && data && !switching && <RefetchErrorBanner error={q.error} onRetry={() => void q.refetch()} />}
-      {q.isPending ? (
+      {waitingOffline ? (
+        <AppText variant="small" tone="muted" style={[styles.empty, { backgroundColor: colors.surfaceMuted }]} accessibilityLiveRegion="polite">
+          {`İnternet bağlantısı yok. ${monthLabel(month)} giderleri bağlantı gelince gösterilir.`}
+        </AppText>
+      ) : q.isPending ? (
         <View accessible accessibilityRole="progressbar" accessibilityLabel="Gider dağılımı yükleniyor" style={styles.loading}>
           <Skeleton height={DRAWN} width={DRAWN} style={{ borderRadius: radii.full }} />
           <Skeleton height={16} width="70%" />

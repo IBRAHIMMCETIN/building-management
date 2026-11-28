@@ -20,8 +20,9 @@ function Row({ term, value, copyValue, mono }: { term: string; value: string; co
         <AppText variant="small" tone="muted">
           {term}
         </AppText>
-        {/* selectable: pano kullanilamazsa basili tutup elle kopyalanir. */}
-        <AppText weight="semibold" selectable style={mono && styles.mono}>
+        {/* selectable: pano kullanilamazsa basili tutup elle kopyalanir. Gruplu IBAN secilemez (bosluklu
+            kopyalanirdi); kopyalama basarisiz olursa dugmenin altinda bosluksuz deger secilebilir yazilir. */}
+        <AppText weight="semibold" selectable={!copyValue || copyValue === value} style={mono && styles.mono}>
           {value}
         </AppText>
       </View>
@@ -50,11 +51,17 @@ export function BankTransferCard() {
     );
   }
   if (!ref.data?.bank) return null;
-  const { bank, references } = ref.data;
+  const { bank, references, unitLabel } = ref.data;
 
   return (
     <Card>
-      <CardTitle icon={<Landmark size={20} color={colors.accent} aria-hidden />}>Havale / EFT ile Öde</CardTitle>
+      <View style={styles.titleBlock}>
+        <CardTitle icon={<Landmark size={20} color={colors.accent} aria-hidden />}>Havale / EFT ile Öde</CardTitle>
+        {/* Birden fazla dairesi olan sakin: referans kodu hangi dairenin (borc kartindaki gibi). */}
+        <AppText variant="small" weight="medium" tone="secondary" testID="bank-transfer-unit">
+          {unitLabel}
+        </AppText>
+      </View>
       {ref.isError && <RefetchErrorBanner error={ref.error} onRetry={() => void ref.refetch()} />}
       <AppText variant="small" tone="muted">
         Açıklamaya ödeme referans kodunuzu yazın; ödemeniz banka hesabına geçtiğinde otomatik olarak borcunuza işlenir.
@@ -78,6 +85,7 @@ export function BankTransferCard() {
 
 const styles = StyleSheet.create({
   list: { gap: space(2) },
+  titleBlock: { gap: space(1) },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(2), borderRadius: radii.md, padding: space(3) },
   text: { flexShrink: 1, minWidth: 0 },
   mono: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), letterSpacing: 0.5 },
