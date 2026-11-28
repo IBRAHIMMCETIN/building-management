@@ -369,6 +369,8 @@ export function financeRoutes({ authenticate, service, closures, offsets, plans,
       });
     }
     r.get('/dashboard', requireRole(READ_ROLES), async (c) => c.json(await reports.dashboard(ctx(c))));
+    // Genel Bakis: ayin gelir / gider dagilimi (sabit gruplar; hesap / kisi adi yok).
+    r.get('/dashboard/breakdown', requireRole(READ_ROLES), async (c) => c.json(await reports.dashboardBreakdown(ctx(c), c.req.query('month'))));
   }
 
   // Finans 2.4-4: butce / isletme projesi.
