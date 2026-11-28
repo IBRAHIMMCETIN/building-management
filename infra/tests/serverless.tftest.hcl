@@ -1958,8 +1958,8 @@ run "whatsapp_meta_enabled" {
     condition = alltrue([
       for doc in [data.aws_iam_policy_document.notification_worker, data.aws_iam_policy_document.api] :
       [for st in doc.statement : { actions = toset(st.actions), resources = toset(st.resources) } if st.sid == "ReadWhatsAppSecret"] == [{
-        actions   = toset(["secretsmanager:GetSecretValue"])
-        resources = toset(["arn:aws:secretsmanager:eu-central-1:123456789012:secret:building-management/whatsapp/meta-AbCdEf"])
+        actions                            = toset(["secretsmanager:GetSecretValue"])
+        resources                          = toset(["arn:aws:secretsmanager:eu-central-1:123456789012:secret:building-management/whatsapp/meta-AbCdEf"])
       }]
     ])
     error_message = "Worker ve API yalnizca WhatsApp secret'ini okuyabilmeli"
