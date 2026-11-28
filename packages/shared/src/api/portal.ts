@@ -79,6 +79,9 @@ export const myPaymentReferenceSchema = z.object({
 });
 export type MyPaymentReference = z.infer<typeof myPaymentReferenceSchema>;
 
+/** "TR330006100519786457841326" -> "TR33 0006 1005 1978 6457 8413 26" (yalnizca gosterim; panoya bosluksuz yazilir). */
+export const groupIban = (iban: string) => iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
+
 /** Sakinin makbuzlari (en yeni once): `GET /api/portal/my-receipts` (Adim 2 daire makbuz dizini). */
 export const myReceiptsSchema = z.object({
   unitId: z.string(),
