@@ -107,6 +107,11 @@ const BREAKDOWN = {
 const AUDIT = [
   { seq: 12, auditId: 'a12', at: '2026-11-28T07:30:00.000Z', action: 'ledger.payment', actor: { userId: 'mgr-1', role: 'apartment_manager' }, target: { type: 'transaction', id: 't1' }, reason: 'Ahmet Yılmaz elden ödedi', details: { payer: 'Ahmet Yılmaz' }, prevHash: 'x', hash: 'y' },
   { seq: 11, auditId: 'a11', at: '2026-11-27T12:00:00.000Z', action: 'mfa.reset', actor: { userId: 'co-1', role: 'management_company' }, target: { type: 'user', id: 'u2' }, prevHash: 'w', hash: 'x' },
+  // Sozlukte olmayan anahtarlar: ham metin degil, Turkce genel etiket.
+  { seq: 10, auditId: 'a10', at: '2026-11-27T10:00:00.000Z', action: 'bank.statement_commit', actor: { userId: 'mgr-1', role: 'apartment_manager' }, target: { type: 'x', id: 'y' }, prevHash: 'v', hash: 'w' },
+  { seq: 9, auditId: 'a9', at: '2026-11-27T09:00:00.000Z', action: 'ticket.transition', actor: { userId: 'st-1', role: 'building_staff' }, target: { type: 'x', id: 'y' }, prevHash: 'u', hash: 'v' },
+  { seq: 8, auditId: 'a8', at: '2026-11-27T08:00:00.000Z', action: 'yeni_modul.bir_islem', actor: { userId: 'sys', role: 'system' }, target: { type: 'x', id: 'y' }, prevHash: 't', hash: 'u' },
+  { seq: 7, auditId: 'a7', at: '2026-11-27T07:00:00.000Z', action: 'ledger.payment+mystery_kind', actor: { userId: 'sys', role: 'system' }, target: { type: 'x', id: 'y' }, prevHash: 's', hash: 't' },
 ];
 
 let container: HTMLDivElement;
@@ -179,6 +184,17 @@ describe('Genel Bakis (yonetici)', () => {
     expect(rows.at(-1)).toEqual(['Kasım 2026', formatTRY(230000), formatTRY(50000), '%21,7']);
     expect(rows[0]).toEqual(['Aralık 2025', formatTRY(200000), formatTRY(150000), '%75']);
 
+    // Klavye: grafik tek sekme duragi (son ay), ok tuslariyla aylar arasinda gezinilir.
+    const bands = () => [...(chart?.querySelectorAll('g[role="img"]') ?? [])] as SVGGElement[];
+    expect(bands().filter((b) => b.getAttribute('tabindex') === '0')).toHaveLength(1);
+    expect(bands().at(-1)?.getAttribute('tabindex')).toBe('0');
+    act(() => bands().at(-1)?.focus());
+    act(() => bands().at(-1)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(`Ekim 2026: tahakkuk ${formatTRY(200000)}, tahsilat ${formatTRY(150000)}`);
+    expect(bands().filter((b) => b.getAttribute('tabindex') === '0').map((b) => b.getAttribute('aria-label'))).toEqual([document.activeElement?.getAttribute('aria-label')]);
+    act(() => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })));
+    expect(document.activeElement).toBe(bands()[0]);
+
     act(() => button('Gelir ve gider')?.click());
     expect(button('Gelir ve gider')?.getAttribute('aria-pressed')).toBe('true');
     expect(container.querySelector('svg[aria-label^="Son 12 ay aylık gelir ve gider"]')).not.toBeNull();
@@ -240,6 +256,9 @@ describe('Genel Bakis (yonetici)', () => {
     expect(list?.textContent).toContain('Defter: tahsilat');
     expect(list?.textContent).toContain('Apartman Yöneticisi');
     expect(list?.textContent).toContain('İki adımlı doğrulama sıfırlandı');
+    const labels = [...(list?.querySelectorAll('li') ?? [])].map((li) => li.querySelector('span span')?.textContent);
+    expect(labels).toEqual(['Defter: tahsilat', 'İki adımlı doğrulama sıfırlandı', 'Banka işlemi', 'Arıza talebi işlemi', 'Sistem işlemi', 'Defter kaydı']);
+    for (const raw of ['statement', 'transition', 'yeni_modul', 'mystery', '.']) expect(labels.join('|')).not.toContain(raw);
     expect(text()).not.toContain('Ahmet');
     expect(container.querySelector('a[href="/admin/audit"]')).not.toBeNull();
   });
@@ -277,7 +296,8 @@ describe('Genel Bakis durumlari', () => {
     expect(text()).toContain('Gelir ve gider dağılımı');
     expect(text()).toContain('Defter: tahsilat');
     expect(pendingRows().join('|')).toContain('Açık acil arıza talebi');
-    expect(text()).toContain('Okunamadı: Finans.');
+    // Finans hatasi gosterge / grafik kartlarinda; bekleyen isler kartinda tekrarlanmaz.
+    expect(text()).not.toContain('Okunamadı: Finans');
     // Tekrar dene yalnizca o sorguyu yeniler.
     act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Tekrar dene')?.click());
     expect(finance.refetch).toHaveBeenCalled();
@@ -291,6 +311,18 @@ describe('Genel Bakis durumlari', () => {
     expect(text()).toContain('%21,7');
     expect(pendingRows().join('|')).toContain('Eşleşmemiş banka satırı');
     expect(text()).toContain('Okunamadı: Arıza talepleri.');
+  });
+
+  it('ay ozeti hazir olmayan site: kapali ayin tahsilati bilinmiyor (cubuk yok, "—", aciklama)', () => {
+    finance = ok({ ...DASHBOARD, collectionSeries: DASHBOARD.collectionSeries.map((c, i) => (i < 10 ? { period: c.period, charged: c.charged } : c)) });
+    render();
+    const rows = [...container.querySelectorAll('table tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(rows[0]).toEqual(['Aralık 2025', formatTRY(200000), '—', '—']);
+    expect(rows.at(-1)).toEqual(['Kasım 2026', formatTRY(230000), formatTRY(50000), '%21,7']);
+    const first = container.querySelector('svg g[role="img"]');
+    expect(first?.getAttribute('aria-label')).toBe(`Aralık 2025: tahakkuk ${formatTRY(200000)}, tahsilat bilinmiyor`);
+    expect(first?.querySelectorAll('path')).toHaveLength(1);
+    expect(text()).toContain('Kapatılmış ayların tahsilatı bu sitede henüz hesaplanmıyor');
   });
 
   it('bos site: bekleyen is yok, grafik ve dagilim bos durum metni', () => {

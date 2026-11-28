@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORIES } from '@bm/shared/api/portal';
+import { monthBreakdownSchema } from '@bm/shared/api/financeDashboard';
 import { z } from 'zod';
 import { apiClient } from './client';
 import { signedDownloadSchema } from './documentModel';
@@ -188,6 +188,9 @@ export type ReportData<K extends ReportKind> = z.infer<(typeof reportSchemas)[K]
 
 const monthCollectionSchema = z.object({ period: z.string(), charged: kurus, collected: kurus, collectionRatePct: z.number().optional() });
 export type MonthCollection = z.infer<typeof monthCollectionSchema>;
+/** Seri noktasi: kapali ayin tahsilati okunamiyorsa (ay ozeti hazir degil) `collected` yok. */
+const collectionPointSchema = monthCollectionSchema.extend({ collected: kurus.optional() });
+export type CollectionPoint = z.infer<typeof collectionPointSchema>;
 
 export const dashboardSchema = z.object({
   asOf: z.string(),
@@ -202,7 +205,7 @@ export const dashboardSchema = z.object({
   thisMonth: monthCollectionSchema,
   series: z.array(z.object({ period: z.string(), income: kurus, expense: kurus, result: kurus })),
   /** Genel Bakis: 12 aylik tahakkuk / tahsilat (her ay `thisMonth` ile ayni hesap). */
-  collectionSeries: z.array(monthCollectionSchema).default([]),
+  collectionSeries: z.array(collectionPointSchema).default([]),
   budget: z.object({ year: z.number().int(), expenseBudgetYtd: kurus, expenseActualYtd: kurus, utilizationPct: z.number().optional() }).nullable(),
   lockedThrough: z.string().nullable(),
   pending: z.array(z.object({ code: z.string(), count: z.number().int(), message: z.string() })),
@@ -210,20 +213,10 @@ export const dashboardSchema = z.object({
 export type FinanceDashboard = z.infer<typeof dashboardSchema>;
 
 /**
- * Genel Bakis ayin gelir / gider dagilimi (`GET /api/finance/dashboard/breakdown?month=`): sabit
- * gelir gruplari ve sakin gider grafiginin kategorileri; hesap / kisi adi yok.
+ * Genel Bakis ayin gelir / gider dagilimi (`GET /api/finance/dashboard/breakdown?month=`): sema ve
+ * sabit gruplar web + mobil ortak pakette; taninmayan grup / kategori "Diger"e katlanir.
  */
-export const INCOME_GROUPS = ['dues', 'late_fee', 'heating', 'fixtures', 'other'] as const;
-export type IncomeGroup = (typeof INCOME_GROUPS)[number];
-const shareItem = { label: z.string(), amount: kurus, shareBp: z.number().int(), percent: z.number() };
-export const monthBreakdownSchema = z.object({
-  month: z.string(),
-  closed: z.boolean(),
-  income: z.object({ total: kurus, items: z.array(z.object({ group: z.enum(INCOME_GROUPS), ...shareItem })) }),
-  expense: z.object({ total: kurus, items: z.array(z.object({ category: z.enum(EXPENSE_CATEGORIES), icon: z.string(), ...shareItem })) }),
-  result: kurus,
-});
-export type MonthBreakdown = z.infer<typeof monthBreakdownSchema>;
+export { INCOME_GROUPS, INCOME_GROUP_LABELS, type IncomeGroup, type MonthBreakdown, monthBreakdownSchema } from '@bm/shared/api/financeDashboard';
 
 // ---------------------------------------------------------------------------
 // Butce

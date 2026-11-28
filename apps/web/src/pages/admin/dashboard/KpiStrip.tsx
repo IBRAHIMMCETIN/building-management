@@ -3,7 +3,7 @@ import { Alert, Button, Card, Kpi, Skeleton } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { type FinanceDashboard, formatPeriod } from '@/lib/api/financePeriods';
 import type { TicketBoard } from '@/lib/api/tickets';
-import { formatPct, meterPct } from '@/lib/dashboard/chart';
+import { COLLECTION_SERIES, formatPct, meterPct } from '@/lib/dashboard/chart';
 import { formatTRY } from '@/lib/money';
 
 /** Cozum bekleyen (SLA isleyen) talep durumlari: panonun "cozuldu" sutunu acik sayilmaz. */
@@ -32,11 +32,12 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
   if (q.isPending) {
     return (
       <>
+        {/* Gosterge kutusu yuksekligi (etiket + deger + cubuk + ayrinti): veri gelince yerlesim kaymaz. */}
         <div role="status" aria-label="Finans göstergeleri yükleniyor">
-          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
         </div>
-        <Skeleton className="h-28 rounded-xl" />
-        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
       </>
     );
   }
@@ -69,7 +70,8 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
             aria-valuetext={formatPct(rate)}
             className="my-1 h-2 w-full overflow-hidden rounded-full bg-surface-muted"
           >
-            <div className="h-full rounded-full bg-accent" style={{ width: `${meterPct(rate)}%` }} />
+            {/* Grafikteki "Tahsilat" serisiyle ayni renk (dataviz: renk varliga bagli). */}
+            <div className="h-full rounded-full" style={{ width: `${meterPct(rate)}%`, background: COLLECTION_SERIES[1].color }} />
           </div>
         )}
       </Kpi>
@@ -88,7 +90,7 @@ function TicketTile({ q }: { q: UseQueryResult<TicketBoard> }) {
   if (q.isPending) {
     return (
       <div role="status" aria-label="Talep göstergesi yükleniyor">
-        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
       </div>
     );
   }

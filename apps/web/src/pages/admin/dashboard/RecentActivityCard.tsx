@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Alert, Button, Card, CardTitle, Skeleton } from '@/components/ui';
 import { useRecentActivity } from '@/hooks/useSecurity';
 import { errorMessage } from '@/lib/api/errors';
-import { actionLabel, roleLabel } from '@/lib/audit/labels';
+import { plainActionLabel, roleLabel } from '@/lib/audit/labels';
 import { formatDateTime } from '@/lib/dates';
 
 /**
@@ -40,7 +40,7 @@ export function RecentActivityCard() {
           {q.data.map((e) => (
             <li key={e.seq} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
               <span className="flex min-w-0 flex-col">
-                <span className="truncate">{actionLabel(e.action)}</span>
+                <span className="truncate">{plainActionLabel(e.action)}</span>
                 <span className="text-xs text-muted">
                   {roleLabel(e.actor.role)}
                   {e.actor.supportSessionId ? ' · destek' : ''}

@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/api/errors';
 import { formatDate } from '@/lib/dates';
 import { ROLE_LABELS } from '@/types/roles';
 import { KpiStrip } from './dashboard/KpiStrip';
+import { CHART_BLOCK_HEIGHT } from './dashboard/MonthlyBarsChart';
 import { MonthBreakdownCard } from './dashboard/MonthBreakdownCard';
 import { PendingCard } from './dashboard/PendingCard';
 import { QuickActions } from './dashboard/QuickActions';
@@ -58,8 +59,9 @@ function ManagerOverview({ now }: { now: Date }) {
               <ChartColumn className="size-5 text-muted" aria-hidden="true" />
               Son 12 ay
             </CardTitle>
+            {/* Grafik blogu kadar yuksek: veri gelince yerlesim kaymaz. */}
             <div role="status" aria-label="Grafik yükleniyor">
-              <Skeleton className="h-56 w-full" />
+              <Skeleton className="w-full" style={{ height: CHART_BLOCK_HEIGHT }} />
             </div>
           </Card>
         ) : finance.isError ? (

@@ -351,6 +351,23 @@ export function actionLabel(action: string): string {
   return fallbackLabel(action);
 }
 
+/**
+ * Sade ekranlar (Genel Bakis "Son hareketler"): her zaman Turkce, ham anahtar asla gosterilmez.
+ * Sozlukteki etiket; sozlukte yoksa alan adi biliniyorsa "<alan> işlemi", bilinmiyorsa "Sistem
+ * işlemi". (Denetim Gunlugu ekrani `actionLabel` ile anahtari da gosterir.)
+ */
+export function plainActionLabel(action: string): string {
+  const exact = EXACT[action];
+  if (exact) return exact;
+  const [domain = '', ...rest] = action.split('.');
+  if (domain === 'ledger') {
+    const kinds = rest.join('.').split('+').filter(Boolean);
+    return kinds.length > 0 && kinds.every((k) => LEDGER_KINDS[k]) ? actionLabel(action) : 'Defter kaydı';
+  }
+  const label = DOMAIN_LABELS[domain];
+  return label ? `${label} işlemi` : 'Sistem işlemi';
+}
+
 export function roleLabel(role: string): string {
   if (role === 'system') return 'Sistem';
   if (role === 'user') return 'Kullanıcı';

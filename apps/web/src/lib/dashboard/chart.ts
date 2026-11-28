@@ -8,7 +8,8 @@
 import type { FinanceDashboard, MonthBreakdown } from '@/lib/api/financePeriods';
 
 export type ChartSeries<K extends string> = { key: K; label: string; color: string };
-export type ChartRow<K extends string> = { period: string; values: Record<K, number> };
+/** `null`: deger bilinmiyor (ornegin ay ozeti hazir olmayan sitede kapali ayin tahsilati); cubuk cizilmez. */
+export type ChartRow<K extends string> = { period: string; values: Record<K, number | null> };
 
 export const COLLECTION_SERIES = [
   { key: 'charged', label: 'Tahakkuk', color: 'var(--color-series-other)' },
@@ -21,7 +22,7 @@ export const INCOME_EXPENSE_SERIES = [
 ] as const satisfies readonly ChartSeries<'income' | 'expense'>[];
 
 export function collectionRows(d: Pick<FinanceDashboard, 'collectionSeries'>): ChartRow<'charged' | 'collected'>[] {
-  return d.collectionSeries.map((c) => ({ period: c.period, values: { charged: c.charged, collected: c.collected } }));
+  return d.collectionSeries.map((c) => ({ period: c.period, values: { charged: c.charged, collected: c.collected ?? null } }));
 }
 
 export function incomeExpenseRows(d: Pick<FinanceDashboard, 'series'>): ChartRow<'income' | 'expense'>[] {

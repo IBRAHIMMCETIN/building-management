@@ -69,7 +69,10 @@ export function useDashboardPending(now: Date = new Date()) {
   // `isLoading`: etkin ve ilk kez okunuyor (kapali / yetkisiz sorgu beklemede sayilmaz).
   const loading = sources.filter(([, q]) => q.isLoading).length;
   const active = sources.filter(([, q]) => q.isLoading || q.isSuccess || q.isError).length;
-  const failed: PendingSourceState[] = sources.filter(([, q]) => q.isError).map(([label, q]) => ({ label, error: q.error, retry: () => void q.refetch() }));
+  // Finans ozeti okunamazsa hatayi gosterge ve grafik kartlari zaten soyler; burada tekrarlanmaz.
+  const failed: PendingSourceState[] = sources
+    .filter(([, q]) => q.isError && q !== finance)
+    .map(([label, q]) => ({ label, error: q.error, retry: () => void q.refetch() }));
 
   return {
     /** Bu rol icin en az bir kaynak etkin (guvenlik gorevlisinde hicbiri yok: kart gosterilmez). */
