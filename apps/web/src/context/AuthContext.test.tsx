@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, use } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,8 +7,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const sm = vi.hoisted(() => {
-  const state = { status: 'ready' as const, session: { claims: { sub: 'u1', role: 'management_company', apartmentId: 'apt-1', exp: 0 } } };
-  return { state, setActiveContext: vi.fn(), subscribe: () => () => {}, getState: () => state };
+  const base = { status: 'ready' as const, session: { claims: { sub: 'u1', role: 'management_company', apartmentId: 'apt-1', exp: 0 } } };
+  const holder: { state: Record<string, unknown> } = { state: base };
+  const listeners = new Set<() => void>();
+  return {
+    base,
+    setActiveContext: vi.fn(),
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    getState: () => holder.state,
+    /** Oturum durumunu degistirir (destek modu acilir / kapanir). */
+    set: (next: Record<string, unknown>) => {
+      holder.state = next;
+      for (const l of listeners) l();
+    },
+    reset: () => {
+      holder.state = base;
+    },
+  };
 });
 vi.mock('@/lib/auth/sessionManager', () => ({ sessionManager: sm }));
 vi.mock('@/lib/auth', () => ({ authAdapter: {} }));
@@ -47,6 +65,52 @@ async function render(client: QueryClient) {
 afterEach(() => {
   document.body.innerHTML = '';
   vi.clearAllMocks();
+  sm.reset();
+});
+
+describe('geri yuklenen oturum ve destek modu onbellegi', () => {
+  it('geri yuklenen oturumda ilk acilista baslayan sorgu silinmez; verisi gelir (site ozellikleri takilmaz)', async () => {
+    const client = new QueryClient();
+    let resolve: (v: { features: Record<string, boolean> }) => void = () => undefined;
+    const queryFn = vi.fn(() => new Promise<{ features: Record<string, boolean> }>((r) => (resolve = r)));
+    let seen: unknown;
+    function Child() {
+      const q = useQuery({ queryKey: ['site-features', 'apt-1', 'u1'], queryFn });
+      seen = q.data;
+      return null;
+    }
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <AuthProvider>
+            <Child />
+          </AuthProvider>
+        </QueryClientProvider>,
+      );
+    });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolve({ features: { 'resident.expenseChart': true } });
+      // React Query bildirimleri bir sonraki makro gorevde yayinlar.
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(seen).toEqual({ features: { 'resident.expenseChart': true } });
+    expect(client.getQueryCache().find({ queryKey: ['site-features', 'apt-1', 'u1'] })?.state.status).toBe('success');
+    await act(async () => root.unmount());
+  });
+
+  it('destek modu kapaninca (acik -> kapali) apartman verisi silinir; "me" kalir', async () => {
+    const client = new QueryClient();
+    sm.set({ ...sm.base, support: { sub: 'u1', apartmentId: 'apt-9', sessionId: 's1', expiresAt: '2099-01-01T00:00:00Z' } });
+    const view = await render(client);
+    seed(client);
+    await act(async () => sm.set(sm.base));
+    expect(keys(client)).toEqual(['["me","contexts","u1"]']);
+    await view.unmount();
+  });
 });
 
 describe('baglam degisiminde onbellek', () => {
@@ -66,7 +130,6 @@ describe('baglam degisiminde onbellek', () => {
     const client = new QueryClient();
     sm.setActiveContext.mockRejectedValueOnce(new Error('Seçilen apartman/rol doğrulanamadı.'));
     const view = await render(client);
-    // Destek modu kapaliyken saglayici acilista apartman verisini zaten temizler; once ac, sonra doldur.
     seed(client);
     await expect(view.value().setActiveContext({ apartmentId: 'apt-2', role: 'observer' })).rejects.toThrow(/doğrulanamadı/);
     expect(keys(client)).toEqual(['["portfolio","u1"]']);
