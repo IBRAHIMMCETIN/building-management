@@ -75,6 +75,17 @@ export function useFinanceDashboard() {
   return useQuery({ queryKey: periodKeys.dashboard(apt), queryFn: ({ signal }) => financePeriodsApi.dashboard(signal), enabled });
 }
 
+/** Genel Bakis ayin gelir / gider dagilimi; ay degisince onceki ay soluk tutulur (yerlesim kaymaz). */
+export function useDashboardBreakdown(month: string) {
+  const { apt, enabled } = useApt();
+  return useQuery({
+    queryKey: [...periodKeys.dashboard(apt), 'breakdown', month] as const,
+    queryFn: ({ signal }) => financePeriodsApi.dashboardBreakdown(month, signal),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useBudgets(year?: number) {
   const { apt, enabled } = useApt();
   return useQuery({ queryKey: periodKeys.budgets(apt, year), queryFn: ({ signal }) => financePeriodsApi.budgets(year, signal), enabled });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EXPENSE_CATEGORIES, type ExpenseCategory } from './breakdownCategories';
 import { ApiError } from './errors';
 
 /*
@@ -101,8 +102,7 @@ export type MyReceipts = z.infer<typeof myReceiptsSchema>;
  * Yalnizca sade kategori adlari ve ikon anahtarlari; kisi / tedarikci adi yok. `shareBp` toplami
  * tam 10.000 (%100,00).
  */
-export const EXPENSE_CATEGORIES = ['electricity', 'water', 'heating', 'cleaning', 'maintenance', 'security', 'garden', 'other'] as const;
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+export { EXPENSE_CATEGORIES, type ExpenseCategory };
 
 export const expenseBreakdownSchema = z.object({
   month: z.string(),

@@ -30,9 +30,10 @@ function useApt() {
   return { apt: user?.apartmentId ?? '', enabled: !!user?.apartmentId && canRead };
 }
 
-export function useTenders() {
+/** `active: false`: sorgu calismaz (Genel Bakis: `modules.tenders` kapali). */
+export function useTenders(active = true) {
   const { apt, enabled } = useApt();
-  return useQuery({ queryKey: tenderKeys.list(apt), queryFn: ({ signal }) => tendersApi.list(signal).then((r) => r.items), enabled });
+  return useQuery({ queryKey: tenderKeys.list(apt), queryFn: ({ signal }) => tendersApi.list(signal).then((r) => r.items), enabled: enabled && active });
 }
 
 export function useTender(id: string | undefined) {

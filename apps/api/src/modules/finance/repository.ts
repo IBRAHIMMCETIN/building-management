@@ -642,6 +642,8 @@ export type FinanceRepository = {
 
   /** P1-c: hesap-ay hareket ozetleri, `fromMonth`..`toMonth` (dahil, YYYY-MM; tutarli okuma). */
   listMonthSummaries?(apartmentId: string, fromMonth: string, toMonth?: string): Promise<MonthSummaryItem[]>;
+  /** Genel Bakis: belirli (ay, hesap) ozet kayitlari (BatchGet; kaydi olmayan anahtar donmez). */
+  getMonthSummaries?(apartmentId: string, keys: readonly { month: string; accountId: string }[]): Promise<MonthSummaryItem[]>;
   /** P1-c: P1-c oncesi islemlerin toplamlari (`ld/lc/lp`, SET; tekrar calistirilabilir). */
   setLegacyMonthSummary?(apartmentId: string, month: string, accountId: string, legacy: MonthDelta): Promise<void>;
   getMonthSummaryState?(apartmentId: string): Promise<MonthSummaryState | undefined>;
@@ -928,6 +930,38 @@ export async function queryMonthSummaries(apartmentId: string, fromMonth: string
   return items;
 }
 
+/**
+ * Genel Bakis: belirli (ay, hesap) ozet kayitlari, anahtarla (BatchGet, tutarli; 100'erli, islenmeyen
+ * anahtarlar ustel bekleme ile yeniden). Kapali aylarin tahsilati icin yalnizca kasa/banka hesaplari
+ * okunur: okuma ay x fon hesabi kadardir, bagimsiz bolum sayisindan bagimsizdir. Kaydi olmayan anahtar
+ * donmez (o ay o hesapta hareket yok).
+ */
+export async function batchGetMonthSummaries(apartmentId: string, keys: readonly { month: string; accountId: string }[]): Promise<MonthSummaryItem[]> {
+  const { client, tableName } = getDynamo();
+  const unique = [...new Map(keys.map((k) => [`${k.month}|${k.accountId}`, k])).values()];
+  const chunks: (typeof unique)[] = [];
+  for (let i = 0; i < unique.length; i += BATCH_GET_SIZE) chunks.push(unique.slice(i, i + BATCH_GET_SIZE));
+  const parts = await mapLimit(chunks, BATCH_GET_CONCURRENCY, async (chunk) => {
+    const out: MonthSummaryItem[] = [];
+    let pending: Record<string, unknown>[] | undefined = chunk.map((k) => monthSummaryKeys.item(apartmentId, k.month, k.accountId));
+    for (let round = 0; pending && pending.length > 0; round++) {
+      if (round >= MAX_BATCH_ROUNDS) throw toDataAccessError(new Error('BatchGet islenemeyen anahtarlar kaldi'));
+      if (round > 0) await sleep(50 * 2 ** round);
+      let res: BatchGetCommandOutput;
+      try {
+        res = await client.send(new BatchGetCommand({ RequestItems: { [tableName]: { Keys: pending, ConsistentRead: true } } }));
+      } catch (err) {
+        throw toDataAccessError(err);
+      }
+      out.push(...((res.Responses?.[tableName] ?? []) as MonthSummaryItem[]));
+      pending = res.UnprocessedKeys?.[tableName]?.Keys;
+    }
+    return out;
+  });
+  // Savunma: baska tenant'a ait kayit donmez (anahtar zaten tenant'tan turetildi).
+  return parts.flat().filter((item) => item.siteId === apartmentId);
+}
+
 async function putAccount(account: Account, ignoreExisting: boolean): Promise<void> {
   const { client, tableName } = getDynamo();
   try {
@@ -1073,6 +1107,7 @@ export function createFinanceRepository(): FinanceRepository {
     getTransactions: batchGetTransactions,
     listAccountSummaries: (apartmentId) => queryTenantAll<AccountSummaryItem>(apartmentId, ACCOUNT_SUMMARY_PREFIX),
     listMonthSummaries: queryMonthSummaries,
+    getMonthSummaries: batchGetMonthSummaries,
     async setLegacyMonthSummary(apartmentId, month, accountId, legacy) {
       const { client, tableName } = getDynamo();
       try {

@@ -42,9 +42,10 @@ export function useFacilityBookings(facilityId: string, from: string, to: string
   });
 }
 
-export function usePendingBookings() {
+/** `active: false`: sorgu calismaz (Genel Bakis: `modules.reservations` kapali). */
+export function usePendingBookings(active = true) {
   const { apt, enabled } = useApt();
-  return useQuery({ queryKey: reservationKeys.pending(apt), queryFn: ({ signal }) => reservationsApi.pending(signal), enabled });
+  return useQuery({ queryKey: reservationKeys.pending(apt), queryFn: ({ signal }) => reservationsApi.pending(signal), enabled: enabled && active });
 }
 
 /** Her yazim takvimi, kuyrugu ve alanlari etkiler; 409 sonrasi da guncel veri cekilir. */

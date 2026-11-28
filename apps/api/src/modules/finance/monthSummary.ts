@@ -7,8 +7,9 @@
  * bakiyesi gibi); defter (TX/LE) degismez, silme yoktur.
  *
  *  - `d` / `c`: hesabin o ayki borc / alacak satir toplami (kurus).
- *  - `p`: o ayki `payment` turu islemlerin bu hesaba BORC satirlari (kasa/banka hesaplarinda
- *    tahsilat girisi; Genel Bakis "bu ay tahsilat").
+ *  - `p`: o ayki `payment` turu islemlerin bu hesaba BORC satirlari, eksi tahsilat ters kayitlarinin
+ *    (`reversedKind: 'payment'`) bu hesaba ALACAK satirlari (kasa/banka hesaplarinda net tahsilat
+ *    girisi; Genel Bakis "bu ay tahsilat"). `reversedKind` oncesi ters kayitlar dusulmemistir.
  *  - `ld` / `lc` / `lp`: P1-c ONCESI yazilmis (`ms` isaretsiz) islemlerin ayni toplamlari; yalnizca
  *    backfill betigi `SET` eder (idempotent: dondurulmus kume, ayni deger). Toplam = canli + eski.
  *
@@ -52,6 +53,18 @@ export function monthTotals(item: Pick<MonthSummaryItem, 'd' | 'c' | 'p' | 'ld' 
 export const monthOf = (date: IsoDate): string => date.slice(0, 7);
 const key = (month: string, accountId: string) => `${month}|${accountId}`;
 
+/** Tahsilatin ters kaydi (`reversedKind: 'payment'`): alacak satirlari tahsilat girisini (`p`) dusurur. */
+export const isPaymentReversal = (tx: Pick<Transaction, 'kind' | 'reversedKind'>) => tx.kind === 'reversal' && tx.reversedKind === 'payment';
+
+/**
+ * Satirin tahsilat girisine etkisi (kurus, isaretli): `payment` borc satiri +, tahsilat ters kaydinin
+ * alacak satiri - (ayni hesapta ayni tutar: net tahsilat). Ozet ve islem yolu ayni kurali kullanir.
+ */
+export function paymentDelta(tx: Pick<Transaction, 'kind' | 'reversedKind'>, line: { side: 'debit' | 'credit'; amount: number }): number {
+  if (line.side === 'debit') return tx.kind === 'payment' ? line.amount : 0;
+  return isPaymentReversal(tx) ? -line.amount : 0;
+}
+
 /** Islemlerden (hesap, ay) -> borc / alacak / tahsilat-girisi toplamlari. */
 export function monthDeltas(transactions: Iterable<Transaction>): Map<string, MonthDelta & { month: string; accountId: string }> {
   const out = new Map<string, MonthDelta & { month: string; accountId: string }>();
@@ -60,10 +73,9 @@ export function monthDeltas(transactions: Iterable<Transaction>): Map<string, Mo
     for (const l of tx.lines) {
       const k = key(month, l.accountId);
       const cur = out.get(k) ?? { month, accountId: l.accountId, d: 0, c: 0, p: 0 };
-      if (l.side === 'debit') {
-        cur.d += l.amount;
-        if (tx.kind === 'payment') cur.p += l.amount;
-      } else cur.c += l.amount;
+      if (l.side === 'debit') cur.d += l.amount;
+      else cur.c += l.amount;
+      cur.p += paymentDelta(tx, l);
       out.set(k, cur);
     }
   }
