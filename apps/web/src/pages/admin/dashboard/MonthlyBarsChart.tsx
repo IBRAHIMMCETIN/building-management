@@ -25,6 +25,15 @@ function useWidth() {
   return [ref, width] as const;
 }
 
+/** Odak klavyeden mi (`:focus-visible`); secici desteklenmiyorsa klavye sayilir (cerceve gorunur kalir). */
+function keyboardFocus(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
 /** Yalnizca ust koseleri yuvarlak cubuk (taban eksene oturur). */
 function roundedTop(x: number, y: number, w: number, h: number, r: number) {
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
@@ -105,9 +114,10 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
                 className="outline-none"
                 onMouseEnter={() => setActive(i)}
                 onMouseLeave={() => setActive(null)}
-                onFocus={() => {
+                onFocus={(e) => {
                   setActive(i);
-                  setFocused(i);
+                  // Cerceve yalnizca klavye odaginda (diger kontrollerdeki focus-visible gibi); fare tiklamasinda yok.
+                  if (keyboardFocus(e.currentTarget)) setFocused(i);
                 }}
                 onBlur={() => {
                   setActive(null);

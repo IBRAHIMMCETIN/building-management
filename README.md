@@ -20,6 +20,7 @@ Türkiye'deki apartman, site ve profesyonel yönetim firmaları için çok kirac
 - [CI/CD](#cicd)
 - [İlk Kurulum (Bootstrap)](#ilk-kurulum-bootstrap)
 - [API Modülleri](#api-modülleri)
+- [Yönetim paneli: Genel Bakış (web `/admin`)](#yönetim-paneli-genel-bakış-web-admin)
 - [Roller ve Yetkilendirme](#roller-ve-yetkilendirme)
 - [Güvenlik ve izleme](#güvenlik-ve-izleme)
 - [Finansal Kurallar](#finansal-kurallar)
@@ -538,6 +539,27 @@ Tüm uçlar `/api` altındadır. `GET /api/health`, ödeme callback / webhook ro
 
 ---
 
+## Yönetim paneli: Genel Bakış (web `/admin`)
+
+Yöneticinin ve yönetim firmasının ilk ekranı (`apps/web/src/pages/admin/DashboardPage.tsx`, kartlar `pages/admin/dashboard/`, saf yardımcılar `lib/dashboard/`). Her kart kendi sorgusunu okur: biri okunamazsa yalnızca o kart hata ve "Tekrar dene" gösterir, sayfa ayakta kalır. Kapalı modülün (site özelliği) kartı / kalemi yoktur ve sorgusu hiç çalışmaz. **Borçlu, sakin veya tedarikçi adı bu ekranda gösterilmez** (ekran ortak bir ekranda açık kalabilir); adlar yalnızca Finans ekranlarında ve oradan açılan pencerelerde görünür.
+
+- **Hızlı işlemler** (başlığın sağında, role göre): Aidat tahakkuk et, Banka ekstresi yükle (Finans → Banka sekmesi), Duyuru yayınla, Arıza talebi aç, Tahsilat ekle. Pencereler Genel Bakış'ın üstünde açılır ve yalnızca açıkken veri okur; denetçide yoktur.
+- **Göstergeler:** bu ay tahsilatı (oran + çubuk, tahakkuk / tahsil), vadesi geçmiş alacak ve gecikmedeki bağımsız bölüm sayısı, kasa + banka, açık arıza talebi (SLA aşımı, acil). Kaynak `GET /api/finance/dashboard` ve `GET /api/tickets/board`.
+- **Son 12 ay:** tahakkuk / tahsilat (varsayılan; tahakkuk vurgusuz gri, tahsilat seri 1) ve gelir / gider (seri 1 / seri 2) aynı eksenli sütun grafiği. Grafik kapsayıcının gerçek piksel genişliğinde çizilir, dar ekranda son 6 ay; her ay bandı klavyeyle odaklanır ve kendi değerini okutur; "Tablo olarak göster" aynı veriyi (oran / sonuç sütunuyla) verir.
+- **Bekleyen işler:** acil olanlar önce (acil arıza, SLA aşımı, süresi dolmuş ekipman tarihi, yasal çağrı son gününe ≤ 3 gün kalan genel kurul), sonra onay / eşleştirme bekleyenler (geciken bakım, eşleşmemiş banka satırı, incelemedeki online ödeme, mahsup ve taksit talepleri, rezervasyon onayı ve ücret iadesi, teklif süresi dolup karar bekleyen ihale, çağrısı gönderilmemiş genel kurul, 14 gün içinde sona erecek yazılı rıza), sonra takip (sayaç dönemi, dönem kapanışı, 30 gün içinde dolacak ekipman tarihi). İlk 7 satır, fazlası "N iş daha göster"; her satır işin ekranına gider. Okunamayan kaynak adıyla bildirilir, diğerleri gösterilir.
+- **Gelir ve gider dağılımı:** seçilen ayın gelir grupları ve gider kategorileri aynı ölçekte yatay çubuklar (tutar + pay), gelir / gider / sonuç; yıllık gider bütçesi kullanımı (onaylı bütçe varsa). Hesap bazında ayrıntı Finans → Raporlar'da.
+- **Son hareketler:** denetim günlüğünün en yeni 8 kaydı, yalnızca işlem adı, rol ve zaman (kişi adı, gerekçe, ayrıntı yok); tamamı Denetim Günlüğü'nde.
+- **Diğer roller:** bina görevlisi aktif bağlamı ve görebildiği arıza / bakım / ekipman işlerini görür; güvenlik görevlisinde bekleyen iş kartı yoktur.
+
+| Uç | Yetki | Açıklama |
+| --- | --- | --- |
+| `GET /api/finance/dashboard` | `apartment_manager`, `management_company`, `observer` | Mevcut Genel Bakış özetine `collectionSeries` eklendi: 12 ay `{ period, charged, collected, collectionRatePct? }` (her ay `thisMonth` ile aynı hesap). Kapalı ayların tahsilatı da okunur (dönem anlık görüntüsünde tahsilat yok): hesap-ay özeti hazırsa `MSUM#` tek ardışık aralık, değilse o ayların işlemleri; hareketler yine anlık görüntüden |
+| `GET /api/finance/dashboard/breakdown?month=YYYY-MM` | aynı roller (sakin, görevli, güvenlik **403**) | Ayın gelir / gider dağılımı: gelir grupları (Aidat, Gecikme tazminatı, Isınma / yakıt, Demirbaş, Diğer gelirler) ve gider kategorileri (sakin gider grafiğiyle aynı, Adım 3 `buildExpenseBreakdown`; personel ve özel hesaplar "Diğer"), kuruş tutar + en büyük kalan yöntemiyle tam %100 eden paylar, gerçek net toplamlar ve `result`, `closed` (dönem kapalı mı). Gelir-gider raporuyla aynı ay hareketleri okunur (yeni yazım yok); hesap / tedarikçi / kişi adı dönmez. `month` yoksa bu ay; geçersiz, gelecek veya 24 aydan eski ay **400**. Apartman JWT claim'inden |
+
+Testler: `apps/api/test/genel-bakis-dashboard.test.ts` (kapalı ay tahsilatı, özet / işlem yolu eşitliği, gruplar ve paylar, ay doğrulaması, roller, kiracı yalıtımı), `apps/web/src/pages/admin/DashboardPage.test.tsx` (kart durumları, kısmi hata, kapalı modül, roller, ad gizliliği, grafik tablo eşlemesi), `apps/web/src/lib/dashboard/*.test.ts`.
+
+---
+
 ## Roller ve Yetkilendirme
 
 Yedi rol: `platform_admin`, `management_company`, `apartment_manager`, `resident`, `building_staff`, `security_guard`, `observer` (salt-okunur).
@@ -550,7 +572,7 @@ Yedi rol: `platform_admin`, `management_company`, `apartment_manager`, `resident
 | Yönetim paneli ekranı | `apartment_manager` | `management_company` | `observer` | `building_staff` | `security_guard` | `platform_admin` |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | Portföy (`/admin/portfolio`; menüde yalnızca bu rollerden biriyle **en az iki apartmanı** olana) | ✓ | ✓ | ✓ (yalnızca denetçi olduğu apartmanlar, salt okur) | — | — | — (destek oturumunda da yok) |
-| Genel Bakış (`/admin`) | ✓ | ✓ | ✓ (salt okur) | ✓ (bekleyen işler) | ✓ | — (platform paneli) |
+| Genel Bakış (`/admin`; bkz. [Yönetim paneli: Genel Bakış](#yönetim-paneli-genel-bakış-web-admin)) | ✓ (+ hızlı işlemler) | ✓ (+ hızlı işlemler) | ✓ (salt okur, hızlı işlem yok) | ✓ (bekleyen arıza / bakım / ekipman, arıza açma) | ✓ (aktif bağlam, arıza açma) | — (platform paneli) |
 | Daireler, Finans, Duyurular, Oylamalar (`/admin/polls`), Genel Kurul (`/admin/assemblies`), Toplu Aktarım, Ayarlar (`OFFICE_ROLES`) | ✓ | ✓ | ✓ (salt okur) | — | — | — |
 | Sayaç Dağıtımı (`/admin/meters`) | ✓ | ✓ | ✓ (salt okur) | — | — | — |
 | Sayaç Okuma (`/admin/meter-readings`) | ✓ | ✓ | — | ✓ | — | — |
