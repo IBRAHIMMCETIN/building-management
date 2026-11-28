@@ -100,7 +100,7 @@ function DebtCard() {
       )}
 
       <div className="mt-auto border-t border-border pt-3">
-        <Link to="/app/dues"className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
+        <Link to="/app/dues" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Borç ayrıntısı
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
@@ -150,7 +150,7 @@ function LatestAnnouncementsCard() {
         </ul>
       )}
       <div className="mt-auto border-t border-border pt-3">
-        <Link to="/app/announcements"className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
+        <Link to="/app/announcements" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Tüm duyurular
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
