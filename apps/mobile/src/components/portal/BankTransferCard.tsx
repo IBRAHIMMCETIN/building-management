@@ -54,8 +54,8 @@ export function BankTransferCard() {
 
   return (
     <Card>
-      {ref.isError && <RefetchErrorBanner error={ref.error} onRetry={() => void ref.refetch()} />}
       <CardTitle icon={<Landmark size={20} color={colors.accent} aria-hidden />}>Havale / EFT ile Öde</CardTitle>
+      {ref.isError && <RefetchErrorBanner error={ref.error} onRetry={() => void ref.refetch()} />}
       <AppText variant="small" tone="muted">
         Açıklamaya ödeme referans kodunuzu yazın; ödemeniz banka hesabına geçtiğinde otomatik olarak borcunuza işlenir.
       </AppText>
