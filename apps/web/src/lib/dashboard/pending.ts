@@ -7,6 +7,7 @@
  * kurul cagrisi), `warning` (onay / eslestirme bekleyen), `info` (takip: kapanis, sayac donemi,
  * yaklasan son tarih). Liste aciliyete, sonra kaynak sirasina gore dizilir.
  */
+import { formatDate } from '@/lib/dates';
 import type { OpsPendingItem } from '@/lib/tickets/pending';
 
 export type PendingTone = 'danger' | 'warning' | 'info';
@@ -59,10 +60,6 @@ export const daysBetween = (from: string, to: string) => Math.round((Date.parse(
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 /** Toplanti zamani (ISO, saat dilimli) -> Istanbul takvim gunu. */
 const istanbulDay = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).toISOString().slice(0, 10);
-const shortDate = (day: string) => {
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-};
 
 const TONE_ORDER: Record<PendingTone, number> = { danger: 0, warning: 1, info: 2 };
 
@@ -117,7 +114,7 @@ export function buildPending(s: PendingSources): PendingItem[] {
       tone: left <= 3 ? 'danger' : 'warning',
       message: 'Çağrısı gönderilmemiş genel kurul',
       to: '/admin/assemblies',
-      detail: left < 0 ? `Toplantı ${shortDate(meeting)}; çağrı için güvenli son gün geçti` : left === 0 ? `Toplantı ${shortDate(meeting)}; çağrı için son gün bugün` : `Toplantı ${shortDate(meeting)}; çağrı için ${left} gün kaldı`,
+      detail: left < 0 ? `Toplantı ${formatDate(meeting)}; çağrı için güvenli son gün geçti` : left === 0 ? `Toplantı ${formatDate(meeting)}; çağrı için son gün bugün` : `Toplantı ${formatDate(meeting)}; çağrı için ${left} gün kaldı`,
     });
   }
 

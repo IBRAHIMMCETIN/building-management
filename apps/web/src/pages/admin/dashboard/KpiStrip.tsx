@@ -67,7 +67,7 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
             aria-valuemax={100}
             aria-valuenow={meterPct(rate)}
             aria-valuetext={formatPct(rate)}
-            className="my-1 h-2 w-full overflow-hidden rounded-full bg-accent/15"
+            className="my-1 h-2 w-full overflow-hidden rounded-full bg-surface-muted"
           >
             <div className="h-full rounded-full bg-accent" style={{ width: `${meterPct(rate)}%` }} />
           </div>

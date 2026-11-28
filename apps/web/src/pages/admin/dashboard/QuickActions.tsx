@@ -32,10 +32,6 @@ export function QuickActions() {
     <div className="flex flex-wrap gap-2" role="group" aria-label="Hızlı işlemler">
       {finance.canWrite && (
         <>
-          <Button onClick={() => setModal('payment')}>
-            <HandCoins className="size-4" aria-hidden="true" />
-            Tahsilat ekle
-          </Button>
           <Button variant="secondary" onClick={() => setModal('charge')}>
             <FilePlus2 className="size-4" aria-hidden="true" />
             Aidat tahakkuk et
@@ -53,9 +49,16 @@ export function QuickActions() {
         </Button>
       )}
       {tickets.canCreate && (
-        <Button variant="secondary" onClick={() => setModal('ticket')}>
+        <Button variant={finance.canWrite ? 'secondary' : 'primary'} onClick={() => setModal('ticket')}>
           <Wrench className="size-4" aria-hidden="true" />
           Arıza talebi aç
+        </Button>
+      )}
+      {/* Ana islem en sonda (Finans ekranindaki dugme sirasi). */}
+      {finance.canWrite && (
+        <Button onClick={() => setModal('payment')}>
+          <HandCoins className="size-4" aria-hidden="true" />
+          Tahsilat ekle
         </Button>
       )}
 

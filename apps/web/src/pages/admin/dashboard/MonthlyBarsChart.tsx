@@ -51,6 +51,8 @@ type Props<K extends string> = {
 export function MonthlyBarsChart<K extends string>({ rows, series, label, readout, extraColumns = [] }: Props<K>) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
+  /** Klavye odagi: bant cercevesi vurgu renginde (diger odak halkalariyla ayni renk). */
+  const [focused, setFocused] = useState<number | null>(null);
   const shown = visibleRows(rows, width);
   const max = Math.max(1, ...shown.flatMap((r) => series.map((s) => r.values[s.key])));
   const step = niceStep(max / 4);
@@ -77,9 +79,8 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
             </li>
           ))}
         </ul>
-        <p className="ml-auto text-text-secondary tabular-nums" aria-live="polite">
-          {current ? readout(current) : ''}
-        </p>
+        {/* Gorsel okuma; klavye / ekran okuyucu her ay bandinin kendi adini okur (canli bolge yok). */}
+        <p className="ml-auto text-text-secondary tabular-nums">{current ? readout(current) : ''}</p>
       </div>
       <div ref={ref} className="w-full">
         <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} className="block max-w-full" role="group" aria-label={`${label}; ayrıntılar tablo görünümünde`}>
@@ -94,6 +95,7 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
           {shown.map((r, i) => {
             const x0 = PAD.left + i * band + (band - group) / 2;
             const isActive = active === i;
+            const isFocused = focused === i;
             return (
               <g
                 key={r.period}
@@ -103,8 +105,14 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
                 className="outline-none"
                 onMouseEnter={() => setActive(i)}
                 onMouseLeave={() => setActive(null)}
-                onFocus={() => setActive(i)}
-                onBlur={() => setActive(null)}
+                onFocus={() => {
+                  setActive(i);
+                  setFocused(i);
+                }}
+                onBlur={() => {
+                  setActive(null);
+                  setFocused(null);
+                }}
               >
                 <rect
                   x={PAD.left + i * band + 1}
@@ -113,7 +121,8 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
                   height={plotH}
                   rx={4}
                   fill={isActive ? 'var(--color-surface-muted)' : 'transparent'}
-                  stroke={isActive ? 'var(--color-border-strong)' : 'none'}
+                  stroke={isFocused ? 'var(--color-accent)' : isActive ? 'var(--color-border-strong)' : 'none'}
+                  strokeWidth={isFocused ? 2 : 1}
                 />
                 {series.map((s, j) => {
                   const v = r.values[s.key];

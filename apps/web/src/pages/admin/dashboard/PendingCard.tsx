@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, ClipboardList, Landmark, Lock, Scale, Tag, Vote, Wallet, Wrench } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronDown, ClipboardList, Landmark, Lock, Scale, Tag, Vote, Wallet, Wrench } from 'lucide-react';
 import { type ComponentType, useState } from 'react';
 import { Link } from 'react-router';
 import { Alert, Badge, Button, Card, CardTitle, Skeleton } from '@/components/ui';
@@ -60,10 +60,7 @@ export function PendingCard({ items, isPending, isLoadingMore, failed, lockedThr
       ) : items.length === 0 ? (
         failed.length === 0 &&
         !isLoadingMore && (
-          <p className="flex items-center gap-2 text-small text-muted">
-            <CircleCheck className="size-4 text-success" aria-hidden="true" />
-            Bekleyen iş yok.
-          </p>
+          <p className="text-small text-muted">Bekleyen iş yok.</p>
         )
       ) : (
         <>
@@ -72,7 +69,7 @@ export function PendingCard({ items, isPending, isLoadingMore, failed, lockedThr
               const Icon = AREA_ICON[p.area];
               return (
                 <li key={p.key}>
-                  <Link to={p.to} className="flex items-center gap-3 py-2.5 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                  <Link to={p.to} className="flex items-center gap-2 py-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                     <Icon className={`size-4 shrink-0 ${TONE_ICON[p.tone]}`} aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span>{p.message}</span>
@@ -105,7 +102,7 @@ export function PendingCard({ items, isPending, isLoadingMore, failed, lockedThr
           <Alert tone="danger">
             Okunamadı: {failed.map((f) => f.label).join(', ')}. {errorMessage(failed[0]?.error)}
           </Alert>
-          <Button variant="secondary" size="sm" onClick={() => failed.forEach((f) => f.retry())}>
+          <Button variant="secondary" onClick={() => failed.forEach((f) => f.retry())}>
             Tekrar dene
           </Button>
         </div>

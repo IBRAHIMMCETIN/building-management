@@ -75,8 +75,8 @@ describe('Genel Bakis bekleyen isler', () => {
       ],
     });
     expect(items.map((i) => [i.tone, i.message, i.detail])).toEqual([
-      ['danger', 'Çağrısı gönderilmemiş genel kurul', 'Toplantı 15 Aralık; çağrı için 1 gün kaldı'],
-      ['warning', 'Çağrısı gönderilmemiş genel kurul', 'Toplantı 20 Aralık; çağrı için 6 gün kaldı'],
+      ['danger', 'Çağrısı gönderilmemiş genel kurul', 'Toplantı 15 Ara 2026; çağrı için 1 gün kaldı'],
+      ['warning', 'Çağrısı gönderilmemiş genel kurul', 'Toplantı 20 Ara 2026; çağrı için 6 gün kaldı'],
       ['warning', 'Süresi dolmak üzere olan yazılı rıza', '14 gün içinde son kayıt günü'],
     ]);
     expect(items.every((i) => i.to === '/admin/assemblies')).toBe(true);

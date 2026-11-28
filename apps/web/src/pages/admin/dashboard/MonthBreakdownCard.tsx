@@ -94,7 +94,7 @@ export function MonthBreakdownCard({ budget, now }: { budget?: FinanceDashboard[
             aria-valuemax={100}
             aria-valuenow={meterPct(budget.utilizationPct)}
             aria-valuetext={formatPct(budget.utilizationPct)}
-            className="h-2 w-full overflow-hidden rounded-full bg-accent/15"
+            className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
           >
             <div className={`h-full rounded-full ${budget.utilizationPct > 100 ? 'bg-warning' : 'bg-accent'}`} style={{ width: `${meterPct(budget.utilizationPct)}%` }} />
           </div>
