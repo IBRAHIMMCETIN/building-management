@@ -268,6 +268,8 @@ function spec(n: Notification, ctx: EmailContext): Spec | undefined {
       return ticketSpec(n, ctx);
     case 'operations_digest':
       return digestSpec(n);
+    case 'bulk_job_summary':
+      return bulkJobSpec(n);
     // Guvenlik kapisi (portal 15 sn'de bir yenilemeye devam eder; e-posta ek kanaldir).
     case 'gate_courier_arrived': {
       const company = str(d.company);
@@ -311,14 +313,184 @@ function spec(n: Notification, ctx: EmailContext): Spec | undefined {
       return reservationSpec(n, ctx);
     case 'assembly_called':
       return assemblyCallSpec(n);
+    case 'assembly_cancelled':
+    case 'assembly_rescheduled':
+      return assemblyNoticeSpec(n);
     case 'tender_published':
     case 'tender_decided':
     case 'tender_cancelled':
     case 'tender_replied':
       return tenderSpec(n);
+    case 'billing_trial_ending':
+    case 'billing_invoice_issued':
+    case 'billing_past_due':
+    case 'billing_suspended':
+    case 'billing_reactivated':
+    case 'billing_cancelled':
+      return billingSpec(n);
+    case 'restructure_requested':
+    case 'restructure_approved':
+    case 'restructure_rejected':
+      return restructureSpec(n, ctx);
     default:
       return undefined;
   }
+}
+
+/** Abonelik (yonetici + yonetim firmasi): CTA yonetim panelindeki Ayarlar > Abonelik. */
+function billingSpec(n: Notification): Spec {
+  const d = n.data;
+  const cta = { label: 'Aboneliği görüntüle', path: '../admin/settings' };
+  switch (n.template) {
+    case 'billing_trial_ending': {
+      const left = num(d.daysLeft);
+      const when = left <= 0 ? 'bugün' : left === 1 ? 'yarın' : `${left} gün sonra`;
+      return {
+        subject: `Deneme süreniz ${when} bitiyor`,
+        heading: 'Deneme süreniz bitiyor',
+        preheader: `${str(d.planName)} planı denemesi ${formatDate(d.trialEndsAt)} tarihinde sona eriyor.`,
+        blocks: [
+          { kind: 'p', text: `YÖNESİST deneme süreniz ${formatDate(d.trialEndsAt)} tarihinde (${when}) bitiyor. Deneme bitince ${str(d.planName)} planının ilk dönem faturası kesilir.` },
+          { kind: 'rows', rows: [['Plan', str(d.planName)], ['Deneme bitişi', formatDate(d.trialEndsAt)]] },
+        ],
+        cta,
+      };
+    }
+    case 'billing_invoice_issued':
+      return {
+        subject: `Abonelik faturası: ${str(d.invoiceNumber)}`,
+        heading: 'Abonelik faturanız kesildi',
+        preheader: `${formatTL(num(d.totalKurus))}, son ödeme ${formatDate(d.dueDate)}.`,
+        blocks: [
+          { kind: 'p', text: 'YÖNESİST kullanım bedeli faturanız kesildi. Faturayı Ayarlar > Abonelik ekranından PDF olarak indirebilirsiniz.' },
+          {
+            kind: 'rows',
+            rows: [
+              ['Fatura no', str(d.invoiceNumber)],
+              ['Dönem', `${formatDate(d.periodStart)} - ${formatDate(d.periodEnd)}`],
+              ['Tutar (KDV dahil)', formatTL(num(d.totalKurus))],
+              ['Son ödeme tarihi', formatDate(d.dueDate)],
+            ],
+          },
+        ],
+        cta,
+      };
+    case 'billing_past_due':
+      return {
+        subject: 'Abonelik ödemeniz gecikti',
+        heading: 'Abonelik ödemeniz gecikti',
+        preheader: `Ödeme yapılmazsa hesabınız ${formatDate(d.suspendOn)} tarihinde salt okunur olur.`,
+        blocks: [
+          { kind: 'p', text: `Son ödeme tarihi geçmiş ${num(d.invoiceCount)} faturanız var. Ödeme ${formatDate(d.suspendOn)} tarihine kadar alınmazsa hesabınız salt okunur moda geçer.` },
+          { kind: 'rows', rows: [['Geciken tutar (KDV dahil)', formatTL(num(d.overdueTotalKurus))], ['Salt okunur olacağı gün', formatDate(d.suspendOn)]] },
+          { kind: 'note', text: 'Sakinlerin aidat ödemeleri ve kayıtların görüntülenmesi bu süreden etkilenmez.' },
+        ],
+        cta,
+      };
+    case 'billing_suspended':
+      return {
+        subject: 'Aboneliğiniz askıya alındı',
+        heading: 'Aboneliğiniz askıya alındı',
+        preheader: 'Hesabınız salt okunur modda.',
+        blocks: [
+          {
+            kind: 'p',
+            text:
+              d.reason === 'manual'
+                ? `Aboneliğiniz ${formatDate(d.suspendedAt)} tarihinde platform ekibi tarafından askıya alındı. Hesabınız salt okunur modda.`
+                : `Geciken abonelik ödemesi nedeniyle aboneliğiniz ${formatDate(d.suspendedAt)} tarihinde askıya alındı. Hesabınız salt okunur modda; ödeme alınınca kendiliğinden açılır.`,
+          },
+          { kind: 'note', text: 'Kayıtları görüntüleyebilir ve dışa aktarabilirsiniz; sakinlerin aidat ödemeleri alınmaya devam eder.' },
+        ],
+        cta,
+      };
+    case 'billing_cancelled':
+      return {
+        subject: 'Aboneliğiniz sona erdi',
+        heading: 'Aboneliğiniz sona erdi',
+        preheader: 'Hesabınız salt okunur modda.',
+        blocks: [
+          { kind: 'p', text: `Aboneliğiniz ${formatDate(d.cancelledAt)} tarihinde sona erdi. Hesabınız salt okunur modda.` },
+          { kind: 'note', text: 'Kayıtları görüntüleyebilir ve dışa aktarabilirsiniz; sakinlerin aidat ödemeleri alınmaya devam eder. Yeniden açmak için platform ekibiyle iletişime geçin.' },
+        ],
+        cta,
+      };
+    default:
+      return {
+        subject: 'Aboneliğiniz yeniden açıldı',
+        heading: 'Aboneliğiniz yeniden açıldı',
+        preheader: 'Tüm işlemleri yeniden yapabilirsiniz.',
+        blocks: [{ kind: 'p', text: `Aboneliğiniz ${formatDate(d.reactivatedOn)} tarihinde yeniden açıldı. Salt okunur mod kaldırıldı.` }],
+        cta,
+      };
+  }
+}
+
+/** Yapilandirma talebi: yeni talep (yonetim), onay / ret (talebi acan sakin). Sakin adi ve notu yok. */
+function restructureSpec(n: Notification, ctx: EmailContext): Spec {
+  const d = n.data;
+  const unit = ctx.unitLabel(str(d.unitId));
+  const party = d.liableParty === 'owner' ? 'Kat maliki' : 'Sakin (oturan)';
+  if (n.template === 'restructure_requested') {
+    return {
+      subject: `Yeni yapılandırma talebi - ${unit}`,
+      heading: 'Yeni borç yapılandırma talebi',
+      preheader: `${unit}: ${num(d.installments)} taksit, yaklaşık ${formatTL(num(d.total))}`,
+      blocks: [
+        { kind: 'p', text: `${unit} için gecikmiş borcun taksitlendirilmesi talep edildi. Talebi olduğu gibi veya değişiklikle onaylayabilir ya da gerekçe yazarak reddedebilirsiniz.` },
+        {
+          kind: 'rows',
+          rows: [
+            ['Bağımsız bölüm', unit],
+            ['Cari', party],
+            ['İstenen taksit', `${num(d.installments)} taksit`],
+            ['Tahmini toplam', formatTL(num(d.total))],
+            ['Tahmini aylık taksit', formatTL(num(d.installmentAmount))],
+          ],
+        },
+        { kind: 'note', text: 'Tutarlar talep anındaki tahmindir; onayda plan güncel borçtan yeniden hesaplanır. Vade farkı uygulanmaz.' },
+      ],
+      cta: { label: 'Talebi incele', path: '../admin/finance?tab=plans' },
+    };
+  }
+  if (n.template === 'restructure_approved') {
+    const changed = d.changed === 'true';
+    return {
+      subject: 'Yapılandırma talebiniz onaylandı',
+      heading: 'Taksit planınız oluşturuldu',
+      preheader: `${num(d.installments)} taksit${d.firstDueDate ? `, ilk taksit ${formatDate(d.firstDueDate)}` : ''}`,
+      blocks: [
+        {
+          kind: 'p',
+          text: changed
+            ? `${unit} için yapılandırma talebiniz yönetim tarafından değişiklikle onaylandı (istenen ${num(d.requestedInstallments)} taksit).`
+            : `${unit} için yapılandırma talebiniz onaylandı.`,
+        },
+        {
+          kind: 'rows',
+          rows: [
+            ['Taksit sayısı', `${num(d.installments)} taksit`],
+            ...(d.firstDueDate ? [['İlk taksit vadesi', formatDate(d.firstDueDate)] as [string, string]] : []),
+            ...(typeof d.total === 'number' ? [['Plan toplamı', formatTL(d.total)] as [string, string]] : []),
+          ],
+        },
+        { kind: 'note', text: 'Taksitlerinizi vadesinde ödediğiniz sürece yeni gecikme tazminatı yalnızca geciken taksitin anapara payına işler. Planın ayrıntıları Borçlarım ekranındadır.' },
+      ],
+      cta: { label: 'Taksit planımı görüntüle', path: 'dues' },
+    };
+  }
+  const reason = str(d.reason);
+  return {
+    subject: 'Yapılandırma talebiniz reddedildi',
+    heading: 'Yapılandırma talebiniz reddedildi',
+    preheader: unit,
+    blocks: [
+      { kind: 'p', text: `${unit} için yapılandırma talebiniz yönetim tarafından reddedildi.` },
+      ...(reason ? [{ kind: 'p' as const, text: `Gerekçe: ${reason}` }] : []),
+      { kind: 'note', text: 'Sorularınız için yönetimle iletişime geçebilir veya Borçlarım ekranından yeni bir talep oluşturabilirsiniz.' },
+    ],
+    cta: { label: 'Borçlarımı görüntüle', path: 'dues' },
+  };
 }
 
 /** Ihale: sakinlerle paylasim, karar ve yayindan sonra iptal (uyeler); soruya yonetim yaniti (soran sakin). */
@@ -428,6 +600,63 @@ function assemblyCallSpec(n: Notification): Spec {
       { kind: 'note', text: ASSEMBLY_CALL_DISCLAIMER },
     ],
     cta: { label: 'Toplantı ayrıntıları', path: str(d.assemblyId) ? `genel-kurul/${encodeURIComponent(str(d.assemblyId))}` : 'genel-kurul' },
+  };
+}
+
+/** Cagrisi gonderilmis toplantinin iptali veya ertelenmesi / yer degisikligi (cagri alicilarina). */
+function assemblyNoticeSpec(n: Notification): Spec {
+  const d = n.data;
+  const kind = d.kind === 'extraordinary' ? 'Olağanüstü' : 'Olağan';
+  const reason = str(d.reason);
+  const cta = { label: 'Toplantı ayrıntıları', path: str(d.assemblyId) ? `genel-kurul/${encodeURIComponent(str(d.assemblyId))}` : 'genel-kurul' };
+  if (n.template === 'assembly_cancelled') {
+    const when = formatDateTime(d.scheduledAt);
+    return {
+      subject: `İptal: kat malikleri kurulu toplantısı - ${when}`,
+      heading: `${kind} kat malikleri kurulu toplantısı iptal edildi`,
+      preheader: `${when} tarihli toplantı yapılmayacak`,
+      blocks: [
+        { kind: 'p', text: `${when} (Türkiye saati) tarihinde yapılması planlanan ${kind.toLocaleLowerCase('tr')} kat malikleri kurulu toplantısı yönetim tarafından iptal edildi. Bu tarihte toplantı yapılmayacaktır.` },
+        ...(reason ? [{ kind: 'p' as const, text: `Gerekçe: ${reason}` }] : []),
+        { kind: 'note', text: 'Yeni bir toplantı yapılacaksa ayrıca çağrı gönderilir. Bu e-posta bilgilendirme amaçlıdır.' },
+      ],
+      cta,
+    };
+  }
+  const when = formatDateTime(d.scheduledAt);
+  const prev = formatDateTime(d.previousScheduledAt);
+  const timeChanged = d.timeChanged === 'true';
+  // Ileri tarihe alma "erteleme"; one alma "tarih degisikligi" (ertelendi denmez).
+  const earlier = d.movedEarlier === 'true';
+  const secondAt = str(d.secondMeetingAt);
+  const secondPlace = [str(d.secondMeetingLocation), str(d.secondMeetingUrl)].filter(Boolean).join(' · ');
+  const rows: [string, string][] = [
+    ...(timeChanged ? [['Önceki tarih', `${prev} (Türkiye saati)`] as [string, string]] : []),
+    ['Yeni tarih ve saat', `${when} (Türkiye saati)`],
+    ...(str(d.location) ? [['Yer', str(d.location)] as [string, string]] : []),
+    ...(str(d.onlineUrl) ? [['Çevrim içi bağlantı', str(d.onlineUrl)] as [string, string]] : []),
+  ];
+  return {
+    subject: `${!timeChanged ? 'Yer değişikliği' : earlier ? 'Tarihi değişti' : 'Ertelendi'}: kat malikleri kurulu toplantısı - ${when}`,
+    heading: `${kind} kat malikleri kurulu toplantısı ${!timeChanged ? 'yeri değişti' : earlier ? 'tarihi değişti' : 'ertelendi'}`,
+    preheader: timeChanged ? `${prev} yerine ${when}` : `Yeni yer: ${str(d.location) || str(d.onlineUrl)}`,
+    blocks: [
+      {
+        kind: 'p',
+        text: !timeChanged
+          ? 'Kat malikleri kurulu toplantısının yeri değişti; toplantı aşağıdaki yerde yapılacaktır.'
+          : earlier
+            ? `${prev} tarihli kat malikleri kurulu toplantısının tarihi yönetim tarafından öne alındı. Toplantı aşağıdaki tarihte yapılacaktır.`
+            : `${prev} tarihli kat malikleri kurulu toplantısı yönetim tarafından ertelendi. Toplantı aşağıdaki tarihte yapılacaktır.`,
+      },
+      { kind: 'rows', rows },
+      ...(secondAt
+        ? [{ kind: 'p' as const, text: `İlk toplantıda yeter sayı sağlanamazsa ikinci toplantı ${formatDateTime(secondAt)} tarihinde${secondPlace ? ` (${secondPlace})` : ''} yapılacaktır (KMK m.29/3, m.30).` }]
+        : []),
+      ...(reason ? [{ kind: 'p' as const, text: `Gerekçe: ${reason}` }] : []),
+      { kind: 'note', text: ASSEMBLY_CALL_DISCLAIMER },
+    ],
+    cta,
   };
 }
 
@@ -562,6 +791,48 @@ function digestSpec(n: Notification): Spec {
       ...(sla.length > 25 || due.length > 25 || overdue.length > 25 || equipmentCount > 25 ? [{ kind: 'note', text: 'Listenin tamamı yönetim panelinde.' } as Block] : []),
     ],
     cta: { label: 'Arıza ve bakım ekranını aç', path: '../admin/tickets' },
+  };
+}
+
+/** Arka plan toplu isinin turu (e-posta ve push). */
+export const BULK_JOB_KIND_TEXT: Record<string, string> = {
+  dues_bulk: 'Toplu aidat tahakkuku',
+  meter_posting: 'Sayaç dönemi onayı (tahakkuk)',
+  meter_reversal: 'Sayaç dönemi geri alma',
+};
+
+/** Bildirim devami: toplu isin bitis ozeti (isi baslatan yonetici). */
+function bulkJobSpec(n: Notification): Spec {
+  const d = n.data;
+  const kind = BULK_JOB_KIND_TEXT[str(d.kind)] ?? 'Toplu işlem';
+  const label = str(d.label);
+  const title = label ? `${kind}: ${label}` : kind;
+  const fmt = (v: unknown) => num(v).toLocaleString('tr-TR');
+  const status = str(d.status);
+  const head =
+    status === 'failed'
+      ? { subject: `Toplu işlem tamamlanamadı - ${title}`, heading: 'Toplu işlem tamamlanamadı', text: `${title} işlemi tamamlanamadı. Yazılmış kalemler korunur; yönetim panelinden "Tekrar dene" ile kaldığı yerden devam edebilirsiniz.` }
+      : status === 'completed_with_errors'
+        ? { subject: `Toplu işlem hatalarla bitti - ${title}`, heading: 'Toplu işlem hatalarla bitti', text: `${title} işlemi bitti; bazı bölümler yazılamadı. Hatalı bölümleri yönetim panelinde görüp "Tekrar dene" ile yeniden deneyebilirsiniz.` }
+        : { subject: `Toplu işlem tamamlandı - ${title}`, heading: 'Toplu işlem tamamlandı', text: `${title} işlemi başarıyla tamamlandı.` };
+  const rows: [string, string][] = [
+    ['İşlem', kind],
+    ...(label ? [['Dönem / açıklama', label] as [string, string]] : []),
+    ['Toplam bölüm', fmt(d.total)],
+    ['Başarılı', fmt(d.succeeded)],
+    ['Hatalı', fmt(d.failed)],
+    ['Bu işlemle yeni yazılan', fmt(d.written)],
+  ];
+  return {
+    subject: head.subject,
+    heading: head.heading,
+    preheader: `${fmt(d.succeeded)} başarılı, ${fmt(d.failed)} hatalı`,
+    blocks: [
+      { kind: 'p', text: head.text },
+      { kind: 'rows', rows },
+      ...(status === 'failed' && str(d.errorMessage) ? [{ kind: 'note', text: `Hata: ${str(d.errorMessage)}` } as Block] : []),
+    ],
+    cta: { label: 'İşlemi görüntüle', path: `../${str(d.adminPath) || 'admin'}` },
   };
 }
 

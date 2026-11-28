@@ -57,8 +57,12 @@ import { type PeriodService, createPeriodService } from './modules/finance/perio
 import { type ReportService, createReportService } from './modules/finance/reportService.js';
 import { type BudgetService, createBudgetService } from './modules/finance/budgets.js';
 import { type PlanService, createPlanService } from './modules/finance/plans.js';
+import { type PlanRequestService, createPlanRequestService } from './modules/finance/planRequests.js';
+import { type SupplierAdvanceService, createSupplierAdvanceService } from './modules/finance/supplierAdvances.js';
 import { type FinanceService, createFinanceService } from './modules/finance/service.js';
 import { healthRoutes } from './modules/health/routes.js';
+import { platformDemoRequestRoutes, publicDemoRequestRoutes } from './modules/demo-requests/routes.js';
+import { type DemoRequestService, createDemoRequestService } from './modules/demo-requests/service.js';
 import { meRoutes } from './modules/me/routes.js';
 import { type MeService, createMeService } from './modules/me/service.js';
 import { type PreferencesService, createPreferencesService } from './modules/notifications/preferences.js';
@@ -87,6 +91,8 @@ import { meterPortalRoutes, meterReadingRoutes, meterRoutes } from './modules/me
 import { type MeterPortalService, createMeterPortalService } from './modules/meters/portalView.js';
 import { type MeterPostingService, createMeterPostingService } from './modules/meters/posting.js';
 import { bulkJobRoutes } from './modules/bulkjobs/routes.js';
+import { emailSuppressionRoutes } from './modules/notifications/suppressionRoutes.js';
+import { type SuppressionService, createDynamoSuppressionStore, createSuppressionService } from './modules/notifications/suppressions.js';
 import { createDynamoBulkJobRepository } from './modules/bulkjobs/repository.js';
 import { type BulkJobQueue, createInlineBulkJobQueue, loadBulkJobQueueFromEnv } from './modules/bulkjobs/queue.js';
 import { type BulkJobService, createBulkJobService } from './modules/bulkjobs/service.js';
@@ -94,6 +100,20 @@ import { type MeterReadingService, createMeterReadingService } from './modules/m
 import { type MeterReversalService, createMeterReversalService } from './modules/meters/reversal.js';
 import { type MeterService, createMeterService } from './modules/meters/service.js';
 import { createOwnershipReader } from './modules/ownership/reader.js';
+import {
+  type EntitlementReader,
+  type EntitlementSource,
+  assertStaffCapacity,
+  assertUnitCapacity,
+  createEntitlementReader,
+  createLicensedFeatureReader,
+  failOpenFromEnv,
+  legacyEntitlementReader,
+  withEntitlements,
+} from './modules/subscriptions/entitlements.js';
+import { subscriptionRepository } from './modules/subscriptions/repository.js';
+import { platformBillingRoutes, subscriptionRoutes } from './modules/subscriptions/routes.js';
+import { type SubscriptionService, createSubscriptionService } from './modules/subscriptions/service.js';
 import { ownershipRoutes } from './modules/ownership/routes.js';
 import { type OwnershipService, createOwnershipService } from './modules/ownership/service.js';
 
@@ -141,6 +161,9 @@ export type AppConfig = {
   /** Finans 2.2: avans mahsubu ve borc yapilandirma (testlerde sahte depolarla). */
   offsetService?: OffsetService;
   planService?: PlanService;
+  /** Finans 2.2 sonrasi: sakin yapilandirma talebi ve tedarikci avansi (testlerde sahte depolarla). */
+  planRequestService?: PlanRequestService;
+  supplierAdvanceService?: SupplierAdvanceService;
   /** Finans 2.4: mali donem kapanisi. */
   periodService?: PeriodService;
   reportService?: ReportService;
@@ -159,6 +182,10 @@ export type AppConfig = {
   bulkJobService?: BulkJobService;
   /** Finans 2.3-4: toplu geri alma ve duzeltilmis donem. */
   meterReversalService?: MeterReversalService;
+  /** Performans: sayac onizlemesinin arka plan isine alinacagi bolum esigi (testler; varsayilan 1.000). */
+  meterAsyncCalculateUnits?: number;
+  /** Bildirim devami: SES geri donus / sikayet e-posta engelleri (platform). */
+  suppressionService?: SuppressionService;
   /** Finans 2.3-5a: sakin tuketim gecmisi ve dagitim dokumu PDF. */
   meterPortalService?: MeterPortalService;
   portalService?: PortalService;
@@ -215,6 +242,22 @@ export type AppConfig = {
   whatsappWebhookSecrets?: (() => Promise<WebhookSecrets>) | null;
   /** Adim 1: platform / yonetici ozellik uclari (testlerde sahte depoyla). */
   featureService?: FeatureService;
+  /**
+   * Abonelik yetkileri (salt okunur, plan ozellikleri, limitler). Verilmezse: servis enjekte
+   * edilmisse (testler) veya veri deposu yapilandirilmamissa legacy (kisitsiz); production'da
+   * abonelik kaydindan (30 sn konteyner onbellegi; okuma hatasinda fail closed, yalnizca
+   * `ENTITLEMENTS_FAIL_OPEN=true` ile acik).
+   */
+  entitlements?: EntitlementReader;
+  /**
+   * Production okuyucusunun kaynaklari (testler: gercek okuyucu, sahte depo). Verilmezse
+   * production'da abonelik deposu; `entitlements` verilmisse kullanilmaz.
+   */
+  entitlementSource?: EntitlementSource;
+  /** Abonelik / lisans: platform plan / abonelik / fatura uclari ve yonetici gorunumu. */
+  subscriptionService?: SubscriptionService;
+  /** Tanitim sayfasi demo talepleri (herkese acik POST + platform listesi; testlerde sahte depoyla). */
+  demoRequestService?: DemoRequestService;
 };
 
 /** Testlerin sahte servislerle kurdugu uygulama mi? (production `createApp`'e servis vermez.) */
@@ -234,9 +277,23 @@ export function createApp(config: AppConfig) {
   const mfaPolicy = config.mfaPolicy ?? loadMfaPolicy();
   const metrics = config.metrics ?? noopMetrics;
   const mfaService = config.mfaService ?? createMfaService({ policy: mfaPolicy, metrics });
-  const authenticate = withSupportAccess(
-    withMfaPolicy(config.authenticate ?? denyAll, mfaPolicy, () => new Date(), metrics),
-    supportService,
+  // Abonelik yetkileri (platform ayari kapaliyken / abonelik yoksa legacy = bugunku davranis).
+  const entitlementSource: EntitlementSource | undefined =
+    config.entitlementSource ??
+    (hasInjectedServices(config) || !process.env.DYNAMODB_TABLE_NAME
+      ? undefined
+      : { getSubscription: (id) => subscriptionRepository.peekSubscription(id), getSettings: () => subscriptionRepository.getSettings() });
+  const entitlements: EntitlementReader =
+    config.entitlements ?? (entitlementSource ? createEntitlementReader({ ...entitlementSource, failOpen: failOpenFromEnv() }) : legacyEntitlementReader);
+  // Adim 1: site bazli ozellik anahtarlari; etkin deger = site ayari VE abonelik plani izni
+  // (plan modulleri ayni katalogun `licensable` anahtarlari; ayni guard ve hata kodu).
+  const baseSiteFeatures =
+    config.siteFeatures ?? (hasInjectedServices(config) ? legacySiteFeatureReader : createSiteFeatureReader({ getSite: (id) => coreRepository.getSite(id) }));
+  const siteFeatures = createLicensedFeatureReader(baseSiteFeatures, entitlements);
+  // Destek erisiminden SONRA (dis katman): kapali modul ve salt okunur karari aktif apartmana gore.
+  const authenticate = withEntitlements(
+    withSupportAccess(withMfaPolicy(config.authenticate ?? denyAll, mfaPolicy, () => new Date(), metrics), supportService),
+    { entitlements, features: siteFeatures },
   );
   // Modul rotalari kendi onError'unu baglar; kalan hatalar da (ornek MFA_REQUIRED) ayni bicimde.
   app.onError(handleError);
@@ -251,12 +308,20 @@ export function createApp(config: AppConfig) {
 
   app.route('/api/health', healthRoutes(config));
 
-  // Adim 1: site bazli ozellik anahtarlari (tum korumali modul rotalarindan once kurulur).
-  const siteFeatures =
-    config.siteFeatures ?? (hasInjectedServices(config) ? legacySiteFeatureReader : createSiteFeatureReader({ getSite: (id) => coreRepository.getSite(id) }));
-  const featureService = config.featureService ?? createFeatureService({ reader: siteFeatures });
+  // Tanitim sayfasi: kimliksiz demo talebi (API Gateway'de JWT'siz ayri rota) + platform listesi.
+  const demoRequestService = config.demoRequestService ?? createDemoRequestService({ metrics });
+  app.route('/api/public/demo-requests', publicDemoRequestRoutes({ service: demoRequestService }));
+  app.route('/api/platform/demo-requests', platformDemoRequestRoutes({ authenticate, service: demoRequestService }));
+
+  // Adim 1 uclari (tum korumali modul rotalarindan once). Yonetici gorunumu plan iznini de yansitir.
+  const featureService =
+    config.featureService ?? createFeatureService({ reader: siteFeatures, license: async (id) => (await entitlements.resolve(id)) });
   app.route('/api/site-features', siteFeatureRoutes({ authenticate, service: featureService }));
   app.route('/api/admin/site-features', platformFeatureRoutes({ authenticate, service: featureService }));
+  app.route(
+    '/api/admin/email-suppressions',
+    emailSuppressionRoutes({ authenticate, service: config.suppressionService ?? createSuppressionService({ store: createDynamoSuppressionStore() }) }),
+  );
   app.route(
     '/api/audit',
     auditRoutes({
@@ -287,9 +352,14 @@ export function createApp(config: AppConfig) {
       validateIncomeAccount: async (apartmentId, actor, accountId) => {
         await incomeAccountResolver?.({ apartmentId, userId: actor }, accountId, 'monthlyDuesPlan.incomeAccountId');
       },
+      assertUnitCapacity: (apartmentId, next) => assertUnitCapacity(entitlements, apartmentId, next),
     });
   app.route('/api/sites', coreRoutes({ authenticate, service: coreService }));
   app.route('/api/admin/apartments', coreAdminRoutes({ authenticate, service: coreService }));
+  // Abonelik / lisans: yonetici gorunumu (salt okunur durumda da acik) ve platform uclari.
+  const subscriptionService = config.subscriptionService ?? createSubscriptionService({ invalidate: (id) => entitlements.invalidate(id) });
+  app.route('/api/subscription', subscriptionRoutes({ authenticate, service: subscriptionService }));
+  app.route('/api/admin/billing', platformBillingRoutes({ authenticate, service: subscriptionService }));
 
   // Finans 2.1: mulkiyet sicili okuyucusu (split faturalama, portal paydas carisi, uyelik pay kurali).
   const ownershipReader = createOwnershipReader();
@@ -347,6 +417,8 @@ export function createApp(config: AppConfig) {
   const budgetService = config.budgetService ?? (config.financeService ? undefined : createBudgetService({ finance: financeService, core: coreService }));
   const reportService = config.reportService ?? (config.financeService ? undefined : createReportService({ ledger: financeService }));
   const planService = config.planService ?? (config.financeService ? undefined : createPlanService({ finance: financeService, portal: portalService }));
+  const planRequestService = config.planRequestService ?? (planService && !config.financeService ? createPlanRequestService({ plans: planService, portal: portalService }) : undefined);
+  const supplierAdvanceService = config.supplierAdvanceService ?? (config.financeService ? undefined : createSupplierAdvanceService({ finance: financeService }));
   app.route(
     '/api/finance',
     financeRoutes({
@@ -360,6 +432,8 @@ export function createApp(config: AppConfig) {
       ...(budgetService ? { budgets: budgetService } : {}),
       jobs: bulkJobService,
       features: siteFeatures,
+      ...(planRequestService ? { planRequests: planRequestService } : {}),
+      ...(supplierAdvanceService ? { supplierAdvances: supplierAdvanceService } : {}),
     }),
   );
   // Faz B1: banka ekstresi aktarimi (ekstre yukleme, onizleme, satir aktarimi, sutun eslemesi).
@@ -385,6 +459,7 @@ export function createApp(config: AppConfig) {
       posting: meterPostingService,
       jobs: bulkJobService,
       reversal: meterReversalService,
+      ...(config.meterAsyncCalculateUnits !== undefined ? { asyncCalculateUnits: config.meterAsyncCalculateUnits } : {}),
     }),
   );
   app.route('/api/meter-readings', meterReadingRoutes({ authenticate, service: config.meterReadingService ?? createMeterReadingService() }));
@@ -399,7 +474,8 @@ export function createApp(config: AppConfig) {
       residents: residentsService,
       finance: financeService,
       memberships: membershipService,
-      ...(config.coreService ? { core: config.coreService } : {}),
+      // Bolum ekleme ayni cekirdek servisle (abonelik bolum limiti dahil).
+      core: coreService,
     });
   app.route('/api/imports', importRoutes({ authenticate, service: importsService }));
 
@@ -407,7 +483,7 @@ export function createApp(config: AppConfig) {
     '/api/apartment-roles',
     apartmentRoleRoutes({
       authenticate,
-      service: config.apartmentRoleService ?? createApartmentRoleService(),
+      service: config.apartmentRoleService ?? createApartmentRoleService({ assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) }),
     }),
   );
 
@@ -430,7 +506,10 @@ export function createApp(config: AppConfig) {
   // Y1: anket / oylama. Oy hakki ve agirlik mulkiyet modulunun oy listesinden; sakin dairesi portal kuraliyla.
   const pollService = config.pollService ?? createPollService({ portal: portalService });
   app.route('/api/polls', pollRoutes({ authenticate, service: pollService }));
-  const assemblyService = config.assemblyService ?? createAssemblyService();
+  const assemblyService =
+    config.assemblyService ?? createAssemblyService({
+      documents: { prepare: documentsService.prepareAssemblyConsent, commit: documentsService.commitAssemblyConsent, sign: documentsService.signAssemblyDocument },
+    });
   app.route('/api/assemblies', assemblyRoutes({ authenticate, service: assemblyService }));
 
   // Faz 3 (O1): ariza / talep (yonetim, gorevli, guvenlik, denetci).
@@ -448,13 +527,14 @@ export function createApp(config: AppConfig) {
   const tenderService =
     config.tenderService ??
     createTenderService({ documents: { promote: documentsService.promoteTenderQuote, sign: documentsService.signTenderDocument }, finance: financeService });
-  app.route('/api/tenders', tenderRoutes({ authenticate, service: tenderService }));
+  app.route('/api/tenders', tenderRoutes({ authenticate, service: tenderService, features: siteFeatures }));
 
   // Yonetim firmasi portfoyu: kullanicinin yonettigi / denetledigi tum apartmanlarin ozetleri,
   // mevcut servislerin salt okunur ozetlerinden (yeniden hesaplama yok).
   const portfolioService =
     config.portfolioService ??
     createPortfolioService({
+      features: siteFeatures,
       sources: createPortfolioSources({
         core: coreRepository,
         ledger: financeRepository,
@@ -482,7 +562,7 @@ export function createApp(config: AppConfig) {
   app.route('/api/portal/polls', pollPortalRoutes({ authenticate, service: pollService }));
   // Genel kurul devami: kat maliki sakinler icin toplantilar, kararlar ve tutanak.
   app.route('/api/portal/assemblies', assemblyPortalRoutes({ authenticate, service: assemblyService }));
-  app.route('/api/portal/tenders', tenderPortalRoutes({ authenticate, service: tenderService }));
+  app.route('/api/portal/tenders', tenderPortalRoutes({ authenticate, service: tenderService, features: siteFeatures }));
   app.route(
     '/api/portal',
     portalRoutes({
@@ -491,6 +571,7 @@ export function createApp(config: AppConfig) {
       paymentReference: (ctx, unitId) => bankMatchService.paymentReference(ctx, unitId),
       ...(offsetService ? { offsets: offsetService } : {}),
       ...(planService ? { plans: planService } : {}),
+      ...(planRequestService ? { planRequests: planRequestService } : {}),
       features: siteFeatures,
       // Adim 3: aylik gider dagilimi (hesap-ay ozetinden; ozet hazir degilse yalnizca o ayin islemleri).
       expenseBreakdown: config.expenseBreakdown ?? ((ctx, month) => loadExpenseBreakdown(financeRepository, ctx.apartmentId, month)),

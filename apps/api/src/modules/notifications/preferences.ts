@@ -88,6 +88,7 @@ export const CATEGORY_ATTRIBUTES: Record<NotificationCategory, string> = {
   polls: 'emailPolls',
   assemblies: 'emailAssemblies',
   tenders: 'emailTenders',
+  billing: 'emailBilling',
 };
 
 /** Push kategori -> kayit ozniteligi. */
@@ -100,10 +101,22 @@ export const PUSH_CATEGORY_ATTRIBUTES: Record<NotificationCategory, string> = {
   polls: 'pushPolls',
   assemblies: 'pushAssemblies',
   tenders: 'pushTenders',
+  billing: 'pushBilling',
 };
 
+/**
+ * WhatsApp tercih kategorileri: yonetime ozel `billing` (abonelik / lisans) WhatsApp'tan hic gitmez,
+ * bu yuzden haritada ve kayitta yoktur. Yeni yonetim kategorisi eklenirse buraya da eklenmelidir
+ * (tip, eksik / fazla anahtari derlemede yakalar).
+ */
+export type WhatsAppPreferenceCategory = Exclude<NotificationCategory, 'billing'>;
+
+export const WHATSAPP_PREFERENCE_CATEGORIES: readonly WhatsAppPreferenceCategory[] = NOTIFICATION_CATEGORIES.filter(
+  (c): c is WhatsAppPreferenceCategory => c !== 'billing',
+);
+
 /** WhatsApp kategori -> kayit ozniteligi. */
-export const WHATSAPP_CATEGORY_ATTRIBUTES: Record<NotificationCategory, string> = {
+export const WHATSAPP_CATEGORY_ATTRIBUTES: Record<WhatsAppPreferenceCategory, string> = {
   finance: 'waFinance',
   announcements: 'waAnnouncements',
   tickets: 'waTickets',
@@ -146,7 +159,7 @@ export function createDynamoPreferencesRepository(): PreferencesRepository {
         if (!item) return structuredClone(DEFAULT_PREFERENCES);
         const stored = Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c, item[CATEGORY_ATTRIBUTES[c]]]));
         const pushStored = Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c, item[PUSH_CATEGORY_ATTRIBUTES[c]]]));
-        const waStored = Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c, item[WHATSAPP_CATEGORY_ATTRIBUTES[c]]]));
+        const waStored = Object.fromEntries(WHATSAPP_PREFERENCE_CATEGORIES.map((c) => [c, item[WHATSAPP_CATEGORY_ATTRIBUTES[c]]]));
         const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
         return {
           email: { enabled: item.emailEnabled !== false, ...categoriesOf(stored) },
@@ -192,7 +205,7 @@ export function createDynamoPreferencesRepository(): PreferencesRepository {
       if (wa?.consentVersion !== undefined) set('whatsappConsentVersion', wa.consentVersion);
       if (wa?.consentAt !== undefined) set('whatsappConsentAt', wa.consentAt);
       const waCategories = categoriesOf(wa?.categories);
-      for (const c of NOTIFICATION_CATEGORIES) if (waCategories[c] !== undefined) set(WHATSAPP_CATEGORY_ATTRIBUTES[c], waCategories[c] as boolean);
+      for (const c of WHATSAPP_PREFERENCE_CATEGORIES) if (waCategories[c] !== undefined) set(WHATSAPP_CATEGORY_ATTRIBUTES[c], waCategories[c] as boolean);
       // WhatsApp acik riza verme / geri alma ayri denetim eylemi (KVKK izi); numara maskelenir.
       const action = wa?.enabled === true ? 'whatsapp_consent.grant' : wa?.enabled === false ? 'whatsapp_consent.revoke' : 'notification_preferences.update';
       // Kullanici geneli tercih: PLATFORM zincirine denetlenir (apartmandan bagimsiz).
@@ -237,6 +250,8 @@ const isEmpty = (c: ChannelInput | undefined) => !c || Object.keys(c).length ===
 function parseWhatsApp(value: unknown): WhatsAppInput {
   const channel = parseChannel(value, 'whatsapp', ['phone', 'consentVersion']);
   const o = value as Record<string, unknown>;
+  // Yonetim kategorisi (abonelik / lisans) WhatsApp'tan gonderilmez: acikca reddedilir.
+  if (o.billing !== undefined) throw new ValidationError('Bilinmeyen alan: whatsapp.billing', 'whatsapp.billing');
   const out: WhatsAppInput = { ...channel };
   if (o.phone !== undefined) {
     const phone = normalizeTrMobile(o.phone);

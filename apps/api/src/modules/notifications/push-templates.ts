@@ -1,6 +1,6 @@
 import { type NotificationCategory, categoryOfTemplate } from './categories.js';
 import type { Notification, NotificationLine } from './notifier.js';
-import { formatDate, formatDateTime, formatPeriod, formatTL, ticketStatusText } from './templates.js';
+import { BULK_JOB_KIND_TEXT, formatDate, formatDateTime, formatPeriod, formatTL, ticketStatusText } from './templates.js';
 
 /**
  * Mobil bildirim (push) metinleri: kisa Turkce baslik + govde ve uygulama ici baglanti (`path`; mesajda `data.url`).
@@ -18,6 +18,9 @@ import { formatDate, formatDateTime, formatPeriod, formatTL, ticketStatusText } 
  *   /rezervasyonlar             ortak alan rezervasyonu
  *   /genel-kurul/<assemblyId>   kat malikleri kurulu cagrisi
  *   /ihaleler/<tenderId>        ihale
+ *   /abonelik                   abonelik (yalnizca yonetim rolleri; mobilde yonetim paneli ekrani)
+ *   /islemler/<jobId>           yonetim: arka plan toplu isinin bitis ozeti (mobilde ekrani yok;
+ *                               bilinmeyen yol uygulamanin acilis ekranina duser)
  *
  * Android bildirim kanallari (uygulama acilista olusturmali; olmayan kanaldaki bildirim gosterilmez):
  *   `default` (Genel bildirimler) ve `gate` (Kapı ve kurye, yuksek onem).
@@ -136,6 +139,14 @@ function spec(n: Notification, now: Date): Spec | undefined {
         body: `${formatDateTime(d.scheduledAt)} (Türkiye saati). Gündem ve ayrıntılar için dokunun.`,
         path: withId('/genel-kurul', d.assemblyId),
       };
+    case 'assembly_cancelled':
+      return { title: 'Kat malikleri kurulu toplantısı iptal edildi', body: `${formatDateTime(d.scheduledAt)} tarihli toplantı yapılmayacak.`, path: withId('/genel-kurul', d.assemblyId) };
+    case 'assembly_rescheduled':
+      return {
+        title: d.timeChanged !== 'true' ? 'Toplantı yeri değişti' : d.movedEarlier === 'true' ? 'Kat malikleri kurulu toplantısının tarihi değişti' : 'Kat malikleri kurulu toplantısı ertelendi',
+        body: `Yeni tarih: ${formatDateTime(d.scheduledAt)} (Türkiye saati). Ayrıntılar için dokunun.`,
+        path: withId('/genel-kurul', d.assemblyId),
+      };
     case 'tender_published':
       return { title: 'İhale teklifleri paylaşıldı', body: str(d.title), path: withId('/ihaleler', d.tenderId) };
     case 'tender_decided':
@@ -144,6 +155,32 @@ function spec(n: Notification, now: Date): Spec | undefined {
       return { title: 'İhale iptal edildi', body: str(d.title), path: withId('/ihaleler', d.tenderId) };
     case 'tender_replied':
       return { title: 'Sorunuz yanıtlandı', body: str(d.title), path: withId('/ihaleler', d.tenderId) };
+    // Abonelik (yonetim rolleri): mobilde yonetim paneli ekranina duser (bilinmeyen kok yol).
+    case 'billing_trial_ending':
+      return { title: 'Deneme süreniz bitiyor', body: `Deneme ${formatDate(d.trialEndsAt)} tarihinde bitiyor.`, path: '/abonelik' };
+    case 'billing_invoice_issued':
+      return { title: 'Abonelik faturası kesildi', body: `${formatTL(num(d.totalKurus))}, son ödeme ${formatDate(d.dueDate)}`, path: '/abonelik' };
+    case 'billing_past_due':
+      return { title: 'Abonelik ödemeniz gecikti', body: `Ödeme alınmazsa ${formatDate(d.suspendOn)} tarihinde salt okunur moda geçilir.`, path: '/abonelik' };
+    case 'billing_suspended':
+      return { title: 'Aboneliğiniz askıya alındı', body: 'Hesabınız salt okunur modda.', path: '/abonelik' };
+    case 'billing_reactivated':
+      return { title: 'Aboneliğiniz yeniden açıldı', body: 'Salt okunur mod kaldırıldı.', path: '/abonelik' };
+    case 'billing_cancelled':
+      return { title: 'Aboneliğiniz sona erdi', body: 'Hesabınız salt okunur modda.', path: '/abonelik' };
+    case 'bulk_job_summary': {
+      const kind = BULK_JOB_KIND_TEXT[str(d.kind)] ?? 'Toplu işlem';
+      const fmt = (v: unknown) => num(v).toLocaleString('tr-TR');
+      const title = d.status === 'failed' ? 'Toplu işlem tamamlanamadı' : d.status === 'completed_with_errors' ? 'Toplu işlem hatalarla bitti' : 'Toplu işlem tamamlandı';
+      return { title, body: `${kind}${str(d.label) ? ` (${str(d.label)})` : ''}: ${fmt(d.succeeded)} başarılı, ${fmt(d.failed)} hatalı`, path: withId('/islemler', d.jobId) };
+    }
+    // Yapilandirma talebi: tutar / gerekce kilit ekranina girmez (ayrinti uygulamada ve e-postada).
+    case 'restructure_requested':
+      return { title: 'Yeni yapılandırma talebi', body: `Bir bağımsız bölüm için ${num(d.installments)} taksitlik plan istendi.`, path: '/borclar' };
+    case 'restructure_approved':
+      return { title: 'Yapılandırma talebiniz onaylandı', body: `${num(d.installments)} taksitlik planınız oluşturuldu.`, path: '/borclar' };
+    case 'restructure_rejected':
+      return { title: 'Yapılandırma talebiniz reddedildi', body: 'Gerekçeyi Borçlarım ekranında görebilirsiniz.', path: '/borclar' };
     default:
       return undefined;
   }

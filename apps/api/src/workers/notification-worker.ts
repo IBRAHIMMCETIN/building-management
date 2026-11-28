@@ -1,6 +1,8 @@
 import { DataAccessError, getTenantItem, putNewItem, skKey, tenantPk } from '../config/dynamodb.js';
 import { type DomainEvent, EVENT_TYPES, type EventType } from '../events/publisher.js';
 import { type CoreRepository, coreRepository } from '../modules/core/repository.js';
+import type { FeatureKey } from '../modules/features/catalog.js';
+import { type SiteFeatureReader, createSiteFeatureReader, legacySiteFeatureReader } from '../modules/features/guard.js';
 import type { IsoDate, LiableParty } from '../modules/core/types.js';
 import { type MembershipRepository, membershipRepository } from '../modules/memberships/repository.js';
 import { categoryOfEvent } from '../modules/notifications/categories.js';
@@ -17,10 +19,33 @@ import { type GateRepository, gateRepository } from '../modules/gate/repository.
 import { type Courier, gateKeys } from '../modules/gate/types.js';
 import { type BookingSnapshot, isReservationEvent, refundSettling, reservationRecipients } from '../modules/reservations/notifications.js';
 import { type ReservationRepository, reservationRepository } from '../modules/reservations/repository.js';
-import { type AssemblyCallSnapshot, assemblyCallRecipients, isAssemblyEvent, meetingHash } from '../modules/assemblies/notifications.js';
+import {
+  type AssemblyCallSnapshot,
+  type AssemblyNoticeSnapshot,
+  assemblyCallRecipients,
+  assemblyNoticeRecipients,
+  isAssemblyEvent,
+  isAssemblyNoticeEvent,
+  meetingHash,
+} from '../modules/assemblies/notifications.js';
 import { type AssemblyRepository, assemblyRepository } from '../modules/assemblies/repository.js';
 import { type TenderSnapshot, isTenderEvent, tenderRecipients } from '../modules/tenders/notifications.js';
 import { type TenderRepository, tenderRepository } from '../modules/tenders/repository.js';
+import { billingRecipients, isBillingEvent } from '../modules/subscriptions/notifications.js';
+import { createEntitlementReader, type entitlementOf, licensedFeatures } from '../modules/subscriptions/entitlements.js';
+import { type SiteFeatureSettings, resolveFeatures } from '../modules/features/catalog.js';
+import { subscriptionRepository } from '../modules/subscriptions/repository.js';
+import { bulkJobRecipients, isBulkJobEvent } from '../modules/bulkjobs/notifications.js';
+import {
+  type SnsLambdaEvent,
+  type SuppressionService,
+  createDynamoSuppressionStore,
+  createSuppressionService,
+  handleSesFeedback,
+  isSnsEvent,
+} from '../modules/notifications/suppressions.js';
+import { type PlanRequestSnapshot, isRestructureEvent, restructureRecipients } from '../modules/finance/planRequestNotifications.js';
+import { type PlanRequestRepository, planRequestRepository } from '../modules/finance/planRequests.js';
 
 export type { DeliveryResult, Notification, NotificationTemplate, Notifier } from '../modules/notifications/notifier.js';
 export { createLogNotifier } from '../modules/notifications/notifier.js';
@@ -49,9 +74,19 @@ export { createLogNotifier } from '../modules/notifications/notifier.js';
  *                                 guncel durumu rezervasyon kaydindan (modules/reservations/notifications.ts)
  *       ASSEMBLY_CALLED        -> cagri kaydindaki malik kullanicilar (hala apartman uyesiyse); toplanti
  *                                 iptal edildiyse / basladiysa kimse (modules/assemblies/notifications.ts)
+ *       ASSEMBLY_CANCELLED / _RESCHEDULED -> toplantinin tum cagrilarindaki alicilar (hala uyeyse);
+ *                                 kayit olayla uyusmuyorsa (eski erteleme, iptal edilmemis) kimse
  *       TENDER_PUBLISHED / _DECIDED / _CANCELLED -> apartmanin guncel uyeleri; ihalenin guncel durumu
  *                                 olayla uyusmuyorsa kimse. TENDER_REPLIED -> yanitlanan acik sorularin
  *                                 yazarlari (hala uyeyse) (modules/tenders/notifications.ts)
+ *       SUBSCRIPTION_*         -> apartmanin guncel yoneticileri + yonetim firmasi (abonelik / lisans;
+ *                                 tercih kategorisi `billing`; modules/subscriptions/notifications.ts)
+ *       BULK_JOB_FINISHED      -> toplu isi baslatan yonetici (o gun aktif yonetim rolu varsa)
+ *                                 (modules/bulkjobs/notifications.ts)
+ *       RESTRUCTURE_REQUESTED  -> yonetim (yonetici + firma); RESTRUCTURE_APPROVED / _REJECTED -> talebi
+ *                                 acan sakin; talebin guncel durumu olayla uyusmuyorsa veya sitede
+ *                                 `admin.debtRestructure` kapaliysa kimse
+ *                                 (modules/finance/planRequestNotifications.ts)
  *  4. Her aliciya `Notifier` ile bildirim gonderilir: NOTIFICATION_CHANNEL=log (yapilandirilmis
  *     log) veya ses (e-posta; tercih, adres ve alici bazli tekrar korumasi kanal icinde, bkz.
  *     modules/notifications/email.ts). SMS / WhatsApp ayni arayuzle eklenecek.
@@ -65,6 +100,9 @@ export { createLogNotifier } from '../modules/notifications/notifier.js';
  *     Ek kanaldir: WhatsApp gitmese de e-posta ve push aynen gider; WhatsApp hatasi da olay sonunda
  *     firlatilir (alici bazli kayit ikinci mesaji engeller).
  *  6. Basariyla islenen olay icin `NOTIF#` kaydi yazilir (30 gun TTL).
+ *  Site ozellik anahtari (Adim 1): olayin modulu sitede kapaliysa (oylama / genel kurul
+ *  `modules.pollsAssemblies`, ihale `modules.tenders`) kimseye gonderilmez; olay islenmis sayilir (`skipped: feature_disabled`),
+ *  zamanlanmis islerdeki kuralla ayni.
  * Hatali mesajlar `batchItemFailures` ile yalnizca kendileri yeniden denenir; 5 denemeden
  * sonra DLQ'ya duser (Terraform: maxReceiveCount = 5) ve alarm uretir.
  *
@@ -147,7 +185,15 @@ const receives = (m: UnitMembership, item: { unitId: string; userId?: string }, 
  * Worker'in olay icin ayrica okudugu kayitlar (payload kisisel veri / serbest metin tasimaz).
  * `now`: zamana bagli kurallar (kurye yanit suresi); verilmezse su an.
  */
-export type NotificationRecords = { now?: Date; courier?: CourierSnapshot; booking?: BookingSnapshot; assemblyCall?: AssemblyCallSnapshot; tender?: TenderSnapshot };
+export type NotificationRecords = {
+  now?: Date;
+  courier?: CourierSnapshot;
+  booking?: BookingSnapshot;
+  assemblyCall?: AssemblyCallSnapshot;
+  assemblyNotice?: AssemblyNoticeSnapshot;
+  tender?: TenderSnapshot;
+  planRequest?: PlanRequestSnapshot;
+};
 
 /** Olaydan alici bazli bildirimleri uretir (ayni kullaniciya ayni olay icin tek bildirim). */
 export function buildNotifications(
@@ -168,6 +214,9 @@ export function buildNotifications(
 
   if (event.type === 'OPERATIONS_DIGEST') {
     return operationsDigestRecipients(event, roles, day).map((r) => ({ eventId: event.eventId, apartmentId: event.apartmentId, userId: r.userId, template: r.template, data: r.data }));
+  }
+  if (isBulkJobEvent(event)) {
+    return bulkJobRecipients(event, roles, day).map((r) => ({ eventId: event.eventId, apartmentId: event.apartmentId, userId: r.userId, template: r.template, data: r.data }));
   }
   if (isGateEvent(event)) {
     return gateRecipients(event, memberships, day, { now: records.now ?? new Date(), ...('courier' in records ? { courier: records.courier } : {}) }).map((r) => ({
@@ -196,8 +245,36 @@ export function buildNotifications(
       data: r.data,
     }));
   }
+  if (isAssemblyNoticeEvent(event)) {
+    return assemblyNoticeRecipients(event, memberships, day, records.now ?? new Date(), records.assemblyNotice).map((r) => ({
+      eventId: event.eventId,
+      apartmentId: event.apartmentId,
+      userId: r.userId,
+      template: r.template,
+      data: r.data,
+    }));
+  }
   if (isTenderEvent(event)) {
     return tenderRecipients(event, memberships, day, records.tender).map((r) => ({
+      eventId: event.eventId,
+      apartmentId: event.apartmentId,
+      userId: r.userId,
+      template: r.template,
+      data: r.data,
+    }));
+  }
+  if (isBillingEvent(event)) {
+    return billingRecipients(event, roles, day).map((r) => ({
+      eventId: event.eventId,
+      apartmentId: event.apartmentId,
+      userId: r.userId,
+      template: r.template,
+      data: r.data,
+      ...(r.essential ? { essential: true } : {}),
+    }));
+  }
+  if (isRestructureEvent(event)) {
+    return restructureRecipients(event, memberships, roles, day, records.planRequest).map((r) => ({
       eventId: event.eventId,
       apartmentId: event.apartmentId,
       userId: r.userId,
@@ -350,6 +427,13 @@ export function buildNotifications(
 
 const PROCESSED_TTL_SECONDS = 30 * 24 * 3600;
 
+/** Olay turu on eki -> modulun site ozellik anahtari (kapaliysa bildirim gitmez). */
+const EVENT_FEATURES: [prefix: string, key: FeatureKey][] = [
+  ['ASSEMBLY_', 'modules.pollsAssemblies'],
+  ['TENDER_', 'modules.tenders'],
+];
+export const featureOfEvent = (type: string): FeatureKey | undefined => EVENT_FEATURES.find(([p]) => type.startsWith(p))?.[1];
+
 export type WorkerDeps = {
   memberships: Pick<MembershipRepository, 'list'>;
   core: Pick<CoreRepository, 'listUnits'>;
@@ -359,15 +443,24 @@ export type WorkerDeps = {
   gate: Pick<GateRepository, 'get'>;
   /** Rezervasyon: gerekce / not ve ucret iadesinin guncel durumu. */
   reservations: Pick<ReservationRepository, 'getBooking'>;
-  /** Genel kurul cagrisi: cagri kaydi (alicilar) ve toplantinin guncel durumu. */
-  assemblies: Pick<AssemblyRepository, 'get' | 'getCall'>;
+  /** Genel kurul cagrisi: cagri kaydi (alicilar) ve toplantinin guncel durumu; iptal / ertelemede tum cagrilar. */
+  assemblies: Pick<AssemblyRepository, 'get' | 'getCall' | 'listCalls'>;
   /** Ihale: guncel durum (bayat olay elenir) ve yanit olayinda yorumlar. */
   tenders: Pick<TenderRepository, 'get' | 'listComments'>;
+  /** Yapilandirma talebi: guncel durum (bayat olay elenir), alici ve tutarlar. */
+  planRequests: Pick<PlanRequestRepository, 'get'>;
+  /**
+   * Site ozellikleri (yalnizca modulu anahtarli olaylarda okunur): `admin.debtRestructure` kapaliysa
+   * RESTRUCTURE_*, `modules.pollsAssemblies` kapaliysa ASSEMBLY_*, `modules.tenders` kapaliysa TENDER_* gonderilmez.
+   */
+  features: Pick<SiteFeatureReader, 'resolve'>;
   notifier: Notifier;
   /** Mobil bildirim kanali; null: kapali (PUSH_CHANNEL=off). */
   push: PushChannel | null;
   /** Adim 4: WhatsApp kanali; null: kapali (WHATSAPP_PROVIDER=disabled, varsayilan). */
   whatsapp: WhatsAppChannel | null;
+  /** Etkin `channels.push`: site ayari VE abonelik plani (aboneligi olmayan / legacy: site ayari). */
+  pushAllowed: (apartmentId: string) => Promise<boolean>;
   /** Olay daha once islendi mi? */
   isProcessed: (apartmentId: string, eventId: string) => Promise<boolean>;
   markProcessed: (apartmentId: string, eventId: string, info: { type: EventType; recipients: number }) => Promise<void>;
@@ -380,8 +473,41 @@ const processedKey = (apartmentId: string, eventId: string) => ({
   SK: skKey('NOTIF', eventId),
 });
 
+/**
+ * Etkin `channels.push` (site ayari VE abonelik plani), konteyner icinde onbellekli (60 sn). Abonelik
+ * sistemi kapaliyken / ayar okunamazken plan okunmaz (sifir etki); site anahtari okunamazsa push
+ * acik kalir (abonelik oncesi davranis). Sistem aciksa abonelik okuma hatasi olayi yeniden denetir.
+ */
+export function createPushGate(source: {
+  getSettings: () => Promise<{ enabled: boolean }>;
+  getSubscription: (apartmentId: string) => Promise<Parameters<typeof entitlementOf>[0]>;
+  getSiteFeatures: (apartmentId: string) => Promise<SiteFeatureSettings | undefined>;
+  ttlMs?: number;
+} = {
+  getSettings: () => subscriptionRepository.getSettings(),
+  getSubscription: (id) => subscriptionRepository.peekSubscription(id),
+  getSiteFeatures: (id) => subscriptionRepository.peekSiteFeatures(id),
+}) {
+  const ttlMs = source.ttlMs ?? 60_000;
+  const entitlements = createEntitlementReader({ getSubscription: source.getSubscription, getSettings: source.getSettings, ttlMs });
+  const sites = new Map<string, { at: number; value: SiteFeatureSettings | undefined }>();
+  return async (apartmentId: string): Promise<boolean> => {
+    let site = sites.get(apartmentId);
+    if (!site || Date.now() - site.at >= ttlMs) {
+      try {
+        site = { at: Date.now(), value: await source.getSiteFeatures(apartmentId) };
+        sites.set(apartmentId, site);
+      } catch {
+        site = { at: Date.now(), value: undefined };
+      }
+    }
+    return licensedFeatures(resolveFeatures(site.value), await entitlements.resolve(apartmentId))['channels.push'];
+  };
+}
+
 export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
   const now = overrides.now ?? (() => new Date());
+  let pushGate: ((apartmentId: string) => Promise<boolean>) | undefined;
   const deps: WorkerDeps = {
     memberships: membershipRepository,
     core: coreRepository,
@@ -390,9 +516,19 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
     reservations: reservationRepository,
     assemblies: assemblyRepository,
     tenders: tenderRepository,
+    planRequests: planRequestRepository,
+    // Sahte depolarla kurulan testler (core verilmis, ozellik okuyucu yok): eski davranis, tum ozellikler acik.
+    features: overrides.features ?? (overrides.core ? legacySiteFeatureReader : createSiteFeatureReader({ getSite: (id) => coreRepository.getSite(id) })),
     notifier: overrides.notifier ?? createNotifierFromEnv(),
     push: overrides.push !== undefined ? overrides.push : createPushChannelFromEnv(process.env, { now }),
     whatsapp: overrides.whatsapp !== undefined ? overrides.whatsapp : createWhatsAppChannelFromEnv(process.env, { now }),
+    // Etkin `channels.push` = site ayari VE abonelik plani (sistem kapaliyken / abonelik yoksa yalnizca
+    // site ayari). Veri deposu yapilandirilmamissa (yalnizca test) acik; okuma hatasi olayi yeniden denetir.
+    pushAllowed: async (apartmentId) => {
+      if (!process.env.DYNAMODB_TABLE_NAME) return true;
+      const gate = (pushGate ??= createPushGate());
+      return gate(apartmentId);
+    },
     isProcessed: async (apt, id) => Boolean(await getTenantItem(processedKey(apt, id))),
     markProcessed: async (apt, id, info) => {
       try {
@@ -419,7 +555,15 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
   const today = (): IsoDate =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(deps.now());
 
-  type Outcome = { skipped: boolean; recipients: number; sent?: number; skippedRecipients?: Record<string, number>; push?: PushOutcome; whatsapp?: WhatsAppOutcome };
+  type Outcome = {
+    skipped: boolean;
+    reason?: 'feature_disabled';
+    recipients: number;
+    sent?: number;
+    skippedRecipients?: Record<string, number>;
+    push?: PushOutcome;
+    whatsapp?: WhatsAppOutcome;
+  };
 
   /** Olayin ihtiyac duydugu kayitlar (yalnizca ilgili olay turlerinde okunur). */
   async function recordsFor(event: DomainEvent): Promise<NotificationRecords> {
@@ -466,6 +610,29 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
             : null,
       };
     }
+    if (isAssemblyNoticeEvent(event)) {
+      const { assemblyId } = event.payload;
+      const [a, calls] = await Promise.all([deps.assemblies.get(event.apartmentId, assemblyId), deps.assemblies.listCalls(event.apartmentId, assemblyId)]);
+      return {
+        now: deps.now(),
+        assemblyNotice:
+          a && a.apartmentId === event.apartmentId
+            ? {
+                assemblyId,
+                status: a.status,
+                kind: a.kind,
+                scheduledAt: a.scheduledAt,
+                ...(a.location ? { location: a.location } : {}),
+                ...(a.onlineUrl ? { onlineUrl: a.onlineUrl } : {}),
+                ...(a.cancelReason ? { cancelReason: a.cancelReason } : {}),
+                ...(a.secondMeetingPlan ? { secondMeetingPlan: a.secondMeetingPlan } : {}),
+                reschedules: a.reschedules ?? [],
+                currentMeetingHash: meetingHash(a),
+                recipientUserIds: [...new Set(calls.filter((c) => c.apartmentId === event.apartmentId).flatMap((c) => c.recipientUserIds))],
+              }
+            : null,
+      };
+    }
     if (isTenderEvent(event)) {
       const { tenderId } = event.payload;
       const [t, comments] = await Promise.all([
@@ -474,6 +641,12 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
       ]);
       return { now: deps.now(), tender: t && t.apartmentId === event.apartmentId ? { tender: t, ...(comments ? { comments: comments.filter((c) => c.apartmentId === event.apartmentId) } : {}) } : null };
     }
+    if (isRestructureEvent(event)) {
+      // Borc yapilandirma sitede kapatildiysa (sonradan da olsa) talep bildirimi gitmez.
+      if (!(await deps.features.resolve(event.apartmentId))['admin.debtRestructure']) return { now: deps.now(), planRequest: null };
+      const r = await deps.planRequests.get(event.apartmentId, event.payload.requestId);
+      return { now: deps.now(), planRequest: r && r.apartmentId === event.apartmentId ? r : null };
+    }
     return { now: deps.now() };
   }
 
@@ -481,13 +654,21 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
     if (await deps.isProcessed(event.apartmentId, event.eventId)) {
       return { skipped: true, recipients: 0 };
     }
+    const feature = featureOfEvent(event.type);
+    if (feature && !(await deps.features.resolve(event.apartmentId))[feature]) {
+      await deps.markProcessed(event.apartmentId, event.eventId, { type: event.type, recipients: 0 });
+      return { skipped: true, reason: 'feature_disabled', recipients: 0 };
+    }
     const memberships = await deps.memberships.list(event.apartmentId);
     const unitBlocks =
       event.type === 'ANNOUNCEMENT_PUBLISHED' && event.payload.blockIds.length > 0
         ? new Map((await deps.core.listUnits(event.apartmentId)).map((u) => [u.unitId, u.blockId]))
         : new Map<string, string>();
 
-    const roles = isTicketEvent(event) || event.type === 'OPERATIONS_DIGEST' ? await deps.roles.list(event.apartmentId) : [];
+    const roles =
+      isTicketEvent(event) || event.type === 'OPERATIONS_DIGEST' || isBillingEvent(event) || isBulkJobEvent(event) || event.type === 'RESTRUCTURE_REQUESTED'
+        ? await deps.roles.list(event.apartmentId)
+        : [];
     const records = await recordsFor(event);
     // Yonetim iptalinin hemen ardindaki ucret iadesi henuz yazilmadiysa sonucu beklenir (sinirli).
     if (refundSettling(event, records.booking, deps.now())) throw new DeferredEventError('Ucret iadesi sonucu bekleniyor');
@@ -510,7 +691,8 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
     // Push ayri saglayici: e-posta hatasi (or. SES kisitlamasi) push'u geciktirmez. Iki kanal da
     // gonderdiklerini kaydettigi icin yeniden denemede yalnizca kalanlar gider.
     let push: PushOutcome | undefined;
-    if (deps.push && notifications.length > 0) {
+    // Abonelik plani mobil bildirimi kapsamiyorsa push gonderilmez (e-posta etkilenmez).
+    if (deps.push && notifications.length > 0 && (await deps.pushAllowed(event.apartmentId))) {
       try {
         push = await deps.push.deliver(event.apartmentId, event.eventId, notifications);
       } catch (err) {
@@ -572,5 +754,26 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
   };
 }
 
+/**
+ * Lambda giris noktasi: SQS bildirim kuyrugu (event source mapping) ve SES geri bildirim SNS topic'i
+ * (infra/ses_feedback.tf; Lambda aboneligi, asenkron cagri). SNS kaydi gelirse geri donus / sikayet
+ * engeli yazilir (modules/notifications/suppressions.ts), aksi halde bildirim olaylari islenir.
+ */
+export function createWorkerEntry(
+  deps: { sqs?: (e: SqsEvent) => Promise<SqsBatchResponse>; suppressions?: Pick<SuppressionService, 'record'>; sesFeedbackTopicArn?: string } = {},
+) {
+  let sqs = deps.sqs;
+  let suppressions = deps.suppressions;
+  return async (event: SqsEvent | SnsLambdaEvent): Promise<SqsBatchResponse | Awaited<ReturnType<typeof handleSesFeedback>>> => {
+    if (isSnsEvent(event)) {
+      suppressions ??= createSuppressionService({ store: createDynamoSuppressionStore() });
+      // Yalnizca yapilandirilmis SES geri bildirim topic'i (infra/worker.tf SES_FEEDBACK_TOPIC_ARN).
+      return handleSesFeedback(event, { service: suppressions, topicArn: deps.sesFeedbackTopicArn ?? process.env.SES_FEEDBACK_TOPIC_ARN });
+    }
+    sqs ??= createNotificationWorker();
+    return sqs(event as SqsEvent);
+  };
+}
+
 /** Lambda giris noktasi (Terraform: handler = "notification-worker.handler"). */
-export const handler = createNotificationWorker();
+export const handler = createWorkerEntry();

@@ -203,14 +203,43 @@ run "prod_plan" {
       "POLL_PUBLISHED",
       "GATE_COURIER_ARRIVED", "GATE_GUEST_ENTERED",
       "RESERVATION_APPROVED", "RESERVATION_REJECTED", "RESERVATION_CANCELLED",
-      "ASSEMBLY_CALLED",
+      "ASSEMBLY_CALLED", "ASSEMBLY_CANCELLED", "ASSEMBLY_RESCHEDULED",
       "TENDER_PUBLISHED", "TENDER_DECIDED", "TENDER_CANCELLED", "TENDER_REPLIED",
+      "SUBSCRIPTION_TRIAL_ENDING", "SUBSCRIPTION_INVOICE_ISSUED", "SUBSCRIPTION_PAST_DUE", "SUBSCRIPTION_SUSPENDED", "SUBSCRIPTION_REACTIVATED", "SUBSCRIPTION_CANCELLED",
+      "BULK_JOB_FINISHED",
+      "RESTRUCTURE_REQUESTED", "RESTRUCTURE_APPROVED", "RESTRUCTURE_REJECTED",
     ]
-    error_message = "Bildirim kuyrugu worker'in isledigi tum olay turlerine abone olmali (ariza/talep, gunluk operasyon ozeti ve oylama yayini dahil)"
+    error_message = "Bildirim kuyrugu worker'in isledigi tum olay turlerine abone olmali (ariza/talep, gunluk operasyon ozeti, oylama yayini ve abonelik dahil)"
   }
   assert {
     condition     = aws_sns_topic_subscription.notification.raw_message_delivery
     error_message = "Raw delivery acik olmali (govde = olay JSON)"
+  }
+  # Kapi devami: bildirim olmayan olaylar zamanlanmis gorev kuyruguna (raw, filtreli).
+  assert {
+    condition     = jsondecode(aws_sns_topic_subscription.jobs_events.filter_policy).eventType == ["MEMBERSHIP_ENDED"]
+    error_message = "Zamanlanmis gorev kuyrugu yalnizca MEMBERSHIP_ENDED olayina abone olmali"
+  }
+  assert {
+    condition     = aws_sns_topic_subscription.jobs_events.raw_message_delivery && aws_sns_topic_subscription.jobs_events.protocol == "sqs"
+    error_message = "Olay aboneligi SQS'e raw delivery ile olmali"
+  }
+  # Bildirim devami: SES geri bildirimleri bildirim worker'ina (Lambda aboneligi).
+  assert {
+    condition     = aws_sns_topic_subscription.ses_feedback.protocol == "lambda" && aws_lambda_permission.ses_feedback.principal == "sns.amazonaws.com"
+    error_message = "SES geri bildirim topic'i bildirim worker'ina Lambda aboneligiyle baglanmali"
+  }
+  assert {
+    condition     = aws_sns_topic.ses_feedback.name == "building-management-ses-feedback"
+    error_message = "SES geri bildirim topic'i yigin adiyla olmali (dagitim politikasi <proje>* kapsami)"
+  }
+  assert {
+    condition     = aws_lambda_function_event_invoke_config.notification_worker.maximum_retry_attempts == 2 && aws_sqs_queue.ses_feedback_dlq.name == "building-management-ses-feedback-dlq"
+    error_message = "SES geri bildirim asenkron cagrisi basarisizlikta DLQ'ya dusmeli"
+  }
+  assert {
+    condition     = contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "SES_FEEDBACK_TOPIC_ARN")
+    error_message = "Bildirim worker'i SES geri bildirim topic'ini dogrulamak icin SES_FEEDBACK_TOPIC_ARN almali"
   }
   assert {
     condition     = aws_sqs_queue.notification.sqs_managed_sse_enabled && aws_sqs_queue.notification_dlq.sqs_managed_sse_enabled
@@ -270,6 +299,44 @@ run "prod_plan" {
   assert {
     condition     = aws_apigatewayv2_route.cors_preflight.route_key == "OPTIONS /api/{proxy+}" && aws_apigatewayv2_route.cors_preflight.authorization_type == "NONE"
     error_message = "CORS preflight (OPTIONS) kimliksiz olmali; aksi halde tarayici istekleri 401 ile engellenir"
+  }
+  # Tanitim sayfasi demo formu: tek kimliksiz yazma rotasi, yalnizca POST; rota kovasi platform geneli
+  # oldugundan mesru kullanimi kesmeyecek bir sinir (istemci basina sinir uygulamada).
+  assert {
+    condition = (
+      toset([for r in aws_apigatewayv2_route.public_form : r.route_key]) == toset(["POST /api/public/demo-requests"]) &&
+      alltrue([for r in aws_apigatewayv2_route.public_form : r.authorization_type == "NONE"])
+    )
+    error_message = "Kimliksiz demo talep rotasi yalnizca POST /api/public/demo-requests olmali (GET / ANY acilmamali)"
+  }
+  assert {
+    condition = anytrue([
+      for rs in aws_apigatewayv2_stage.default.route_settings :
+      rs.route_key == "POST /api/public/demo-requests" && rs.throttling_rate_limit == 10 && rs.throttling_burst_limit == 20
+    ])
+    error_message = "Demo talep rotasi 10/sn, burst 20 ile sinirlanmali"
+  }
+  # IP HMAC anahtari: yalnizca GenerateMac (HMAC_SHA_256), API ortaminda; supheli hacim alarmi.
+  assert {
+    condition = (
+      aws_kms_key.demo_ip_hmac.customer_master_key_spec == "HMAC_256" &&
+      aws_kms_key.demo_ip_hmac.key_usage == "GENERATE_VERIFY_MAC" &&
+      contains(keys(aws_lambda_function.api.environment[0].variables), "DEMO_IP_MAC_KEY_ID")
+    )
+    error_message = "Demo formu IP HMAC anahtari HMAC_256 olmali ve API'ye DEMO_IP_MAC_KEY_ID olarak verilmeli"
+  }
+  assert {
+    condition = (
+      [for st in data.aws_iam_policy_document.api.statement : {
+        actions = toset(st.actions)
+        ctx     = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"]
+      } if st.sid == "DemoIpMac"] == [{ actions = toset(["kms:GenerateMac"]), ctx = ["StringEquals|kms:MacAlgorithm|HMAC_SHA_256"] }]
+    )
+    error_message = "API Lambda demo IP anahtariyla yalnizca HMAC_SHA_256 ile kms:GenerateMac yapabilmeli"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.demo_request_suspect.metric_name == "DemoRequestSuspect" && contains(aws_cloudwatch_metric_alarm.demo_request_suspect.alarm_actions, aws_sns_topic.alerts.arn)
+    error_message = "Supheli demo talebi hacmi alarm uretmeli"
   }
   assert {
     condition     = aws_apigatewayv2_integration.api.payload_format_version == "2.0"
@@ -360,6 +427,21 @@ run "prod_plan" {
   }
   assert {
     condition = (
+      aws_cloudwatch_log_metric_filter.push_receipt_errors[0].log_group_name == aws_cloudwatch_log_group.scheduler_worker.name &&
+      aws_cloudwatch_log_metric_filter.push_receipt_errors[0].pattern == "\"push_receipt_errors\"" &&
+      one(aws_cloudwatch_log_metric_filter.push_receipt_errors[0].metric_transformation).name == "PushReceiptErrors" &&
+      one(aws_cloudwatch_log_metric_filter.push_receipt_errors[0].metric_transformation).namespace == aws_cloudwatch_metric_alarm.push_receipt_errors[0].namespace &&
+      aws_cloudwatch_metric_alarm.push_receipt_errors[0].metric_name == "PushReceiptErrors" &&
+      aws_cloudwatch_metric_alarm.push_receipt_errors[0].threshold == 1 &&
+      aws_cloudwatch_metric_alarm.push_receipt_errors[0].comparison_operator == "GreaterThanOrEqualToThreshold" &&
+      aws_cloudwatch_metric_alarm.push_receipt_errors[0].period == 3600 &&
+      aws_cloudwatch_metric_alarm.push_receipt_errors[0].treat_missing_data == "notBreaching" &&
+      aws_cloudwatch_metric_alarm.push_receipt_errors[0].alarm_actions == toset(["arn:aws:sns:eu-central-1:123456789012:building-management-alerts"])
+    )
+    error_message = "Scheduler loglarindaki push_receipt_errors satiri metrige donusmeli ve ilk bulguda alarm uretmeli"
+  }
+  assert {
+    condition = (
       aws_scheduler_schedule.jobs["push_receipts"].schedule_expression == "cron(20 * * * ? *)" &&
       jsondecode(aws_scheduler_schedule.jobs["push_receipts"].target[0].input).job == "push_receipts"
     )
@@ -444,6 +526,14 @@ run "prod_plan" {
       jsondecode(aws_scheduler_schedule.jobs["ticket_maintenance"].target[0].input).job == "ticket_maintenance"
     )
     error_message = "ticket_maintenance her gun 07:30 (Istanbul) calismali (O1-3 otomatik kapanis ve gunluk ozet)"
+  }
+  assert {
+    condition = (
+      aws_scheduler_schedule.jobs["subscriptions"].schedule_expression == "cron(15 6 * * ? *)" &&
+      aws_scheduler_schedule.jobs["subscriptions"].schedule_expression_timezone == "Europe/Istanbul" &&
+      jsondecode(aws_scheduler_schedule.jobs["subscriptions"].target[0].input).job == "subscriptions"
+    )
+    error_message = "subscriptions her gun 06:15 (Istanbul) calismali (abonelik durum makinesi)"
   }
   assert {
     condition = (
@@ -935,7 +1025,7 @@ run "bank_iban_hmac" {
         actions   = toset(st.actions)
         resources = toset(st.resources)
         ctx       = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"]
-      } if anytrue([for a in st.actions : startswith(a, "kms:")])] ==
+      } if st.sid != "DemoIpMac" && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
       [{
         sid       = "BankIbanMac"
         actions   = toset(["kms:GenerateMac"])
@@ -1015,8 +1105,9 @@ run "payments_disabled_by_default" {
       length(aws_kms_key.payee) == 0 && length(aws_kms_alias.payee) == 0 && output.payee_kms_key_arn == null &&
       !contains(keys(aws_scheduler_schedule.jobs), "payout_returns") && !contains(keys(aws_scheduler_schedule.jobs), "platform_invoices") &&
       length(aws_cloudwatch_metric_alarm.payout_returned) == 0 && length(aws_cloudwatch_metric_alarm.payout_failed) == 0 &&
-      # Odemeden bagimsiz tek KMS yetkisi: banka ekstresi IBAN HMAC'i (Faz B1, bank_iban_hmac testi).
-      length([for a in flatten([for st in data.aws_iam_policy_document.api.statement : st.actions if st.sid != "BankIbanMac"]) : a if startswith(a, "kms:")]) == 0
+      # Odemeden bagimsiz KMS yetkileri: banka ekstresi IBAN HMAC'i (Faz B1, bank_iban_hmac testi) ve
+      # tanitim sayfasi demo formu IP HMAC'i (prod_plan testi).
+      length([for a in flatten([for st in data.aws_iam_policy_document.api.statement : st.actions if st.sid != "BankIbanMac" && st.sid != "DemoIpMac"]) : a if startswith(a, "kms:")]) == 0
     )
     error_message = "Odeme kapaliyken alici anahtari, aktarim/fatura isleri ve alarmlari olusmamali"
   }
@@ -1175,8 +1266,8 @@ run "payments_iyzico" {
   # Yetki ayrimi: API yalnizca sifreler, worker yalnizca cozer; ikisi de payment-payee baglamina kosullu.
   assert {
     condition = (
-      # BankIbanMac (Faz B1) ayri anahtar ve ayri testte (bank_iban_hmac) dogrulanir.
-      [for st in data.aws_iam_policy_document.api.statement : { sid = st.sid, actions = toset(st.actions), ctx = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"] } if st.sid != "BankIbanMac" && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
+      # BankIbanMac (Faz B1) ve DemoIpMac (tanitim sayfasi) ayri anahtarlar, ayri testlerde dogrulanir.
+      [for st in data.aws_iam_policy_document.api.statement : { sid = st.sid, actions = toset(st.actions), ctx = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"] } if st.sid != "BankIbanMac" && st.sid != "DemoIpMac" && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
       [{ sid = "EncryptPaymentPayee", actions = toset(["kms:Encrypt"]), ctx = ["StringEquals|kms:EncryptionContext:purpose|payment-payee"] }]
     )
     error_message = "API Lambda alici anahtariyla yalnizca kms:Encrypt (payment-payee baglami) yapabilmeli"
@@ -1521,6 +1612,8 @@ run "push_disabled" {
       length([for st in data.aws_iam_policy_document.notification_worker.statement : st if contains(["PushDeviceUpdate", "ReadExpoAccessToken"], st.sid)]) == 0 &&
       length(aws_secretsmanager_secret.expo_access_token) == 0 &&
       length(aws_cloudwatch_metric_alarm.push_rejected) == 0 &&
+      length(aws_cloudwatch_metric_alarm.push_receipt_errors) == 0 &&
+      length(aws_cloudwatch_log_metric_filter.push_receipt_errors) == 0 &&
       !contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "EXPO_ACCESS_TOKEN_SECRET_ARN")
     )
     error_message = "Push kapaliyken UpdateItem / secret yetkisi, secret ve alarm olmamali"

@@ -1,4 +1,6 @@
+import { type ReactNode, Suspense } from 'react';
 import { createBrowserRouter } from 'react-router';
+import { FullPageSpinner } from '@/components/ui';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { ResidentLayout } from '@/layouts/ResidentLayout';
@@ -34,6 +36,7 @@ const TeamPage = lazyPage(() => import('@/pages/admin/team/TeamPage'), 'TeamPage
 const SecurityPage = lazyPage(() => import('@/pages/admin/security/SecurityPage'), 'SecurityPage');
 const SettingsPage = lazyPage(() => import('@/pages/admin/settings/SettingsPage'), 'SettingsPage');
 const PlatformUsersPage = lazyPage(() => import('@/pages/platform/users/PlatformUsersPage'), 'PlatformUsersPage');
+const PlatformEmailSuppressionsPage = lazyPage(() => import('@/pages/platform/emails/PlatformEmailSuppressionsPage'), 'PlatformEmailSuppressionsPage');
 const UnitsPage = lazyPage(() => import('@/pages/admin/units/UnitsPage'), 'UnitsPage');
 const ForgotPasswordPage = lazyPage(() => import('@/pages/auth/ForgotPasswordPage'), 'ForgotPasswordPage');
 const MfaSetupPage = lazyPage(() => import('@/pages/auth/MfaSetupPage'), 'MfaSetupPage');
@@ -42,6 +45,9 @@ const PlatformApartmentsPage = lazyPage(() => import('@/pages/platform/apartment
 const PlatformInvoicesPage = lazyPage(() => import('@/pages/platform/payments/PlatformInvoicesPage'), 'PlatformInvoicesPage');
 const PlatformPaymentsPage = lazyPage(() => import('@/pages/platform/payments/PlatformPaymentsPage'), 'PlatformPaymentsPage');
 const PlatformPayoutsPage = lazyPage(() => import('@/pages/platform/payments/PlatformPayoutsPage'), 'PlatformPayoutsPage');
+const PlatformPlansPage = lazyPage(() => import('@/pages/platform/billing/PlatformPlansPage'), 'PlatformPlansPage');
+const PlatformSubscriptionsPage = lazyPage(() => import('@/pages/platform/billing/PlatformSubscriptionsPage'), 'PlatformSubscriptionsPage');
+const PlatformSubscriptionInvoicesPage = lazyPage(() => import('@/pages/platform/billing/PlatformSubscriptionInvoicesPage'), 'PlatformSubscriptionInvoicesPage');
 const ResidentAnnouncementsPage = lazyPage(() => import('@/pages/resident/AnnouncementsPage'), 'ResidentAnnouncementsPage');
 const MyPollsPage = lazyPage(() => import('@/pages/resident/polls/MyPollsPage'), 'MyPollsPage');
 const MyPollDetailPage = lazyPage(() => import('@/pages/resident/polls/MyPollDetailPage'), 'MyPollDetailPage');
@@ -58,12 +64,38 @@ const NewTicketWizard = lazyPage(() => import('@/pages/resident/tickets/NewTicke
 const MyReservationsPage = lazyPage(() => import('@/pages/resident/reservations/MyReservationsPage'), 'MyReservationsPage');
 const MyTendersPage = lazyPage(() => import('@/pages/resident/tenders/MyTendersPage'), 'MyTendersPage');
 const MyTenderDetailPage = lazyPage(() => import('@/pages/resident/tenders/MyTenderDetailPage'), 'MyTenderDetailPage');
+// Herkese acik tanitim sayfasi ve hukuki metinler (uygulama kodundan ayri parcalar).
+const LandingPage = lazyPage(() => import('@/pages/public/landing/LandingPage'), 'LandingPage');
+const KvkkPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'KvkkPage');
+const PrivacyPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'PrivacyPage');
+const TermsPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'TermsPage');
+const DemoRequestsPage = lazyPage(() => import('@/pages/platform/demo-requests/DemoRequestsPage'), 'DemoRequestsPage');
+
+/** Tam sayfa (yerlesimsiz) herkese acik ekranlar: parca inerken ortada yukleniyor. */
+function PublicSuspense({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>;
+}
 
 export const router = createBrowserRouter([
   {
     errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <RootRedirect /> },
+      {
+        index: true,
+        element: (
+          <RootRedirect
+            landing={
+              <PublicSuspense>
+                <LandingPage />
+              </PublicSuspense>
+            }
+          />
+        ),
+      },
+      // Hukuki metinler (taslak): oturum gerektirmez.
+      { path: 'kvkk', element: <PublicSuspense><KvkkPage /></PublicSuspense> },
+      { path: 'gizlilik', element: <PublicSuspense><PrivacyPage /></PublicSuspense> },
+      { path: 'kullanim-kosullari', element: <PublicSuspense><TermsPage /></PublicSuspense> },
       {
         element: <RedirectIfAuthenticated />,
         children: [
@@ -118,11 +150,16 @@ export const router = createBrowserRouter([
                   // Ortak alan rezervasyonu (denetci salt okur).
                   { path: 'reservations', element: <ReservationsPage /> },
                   // Ihale / teklif toplama (denetci yalnizca paylasilanlari salt okur).
-                  { path: 'tenders', element: <TendersPage /> },
-                  { path: 'tenders/:tenderId', element: <TenderDetailPage /> },
+                  {
+                    element: <RequireFeature feature="modules.tenders" title="İhaleler" />,
+                    children: [
+                      { path: 'tenders', element: <TendersPage /> },
+                      { path: 'tenders/:tenderId', element: <TenderDetailPage /> },
+                    ],
+                  },
                   // Y1: anket / oylama (yonetici + yonetim firmasi yazar, denetci salt okur).
                   { path: 'polls', element: <PollsPage /> },
-                  { path: 'assemblies', element: <AssembliesPage /> },
+                  { element: <RequireFeature feature="modules.pollsAssemblies" title="Genel Kurul" />, children: [{ path: 'assemblies', element: <AssembliesPage /> }] },
                   { path: 'import', element: <ImportPage /> },
                   { path: 'settings', element: <SettingsPage /> },
                 ],
@@ -177,7 +214,12 @@ export const router = createBrowserRouter([
                   { path: 'payments', element: <PlatformPaymentsPage /> },
                   { path: 'payments/transfers', element: <PlatformPayoutsPage /> },
                   { path: 'payments/invoices', element: <PlatformInvoicesPage /> },
+                  { path: 'billing/subscriptions', element: <PlatformSubscriptionsPage /> },
+                  { path: 'billing/plans', element: <PlatformPlansPage /> },
+                  { path: 'billing/invoices', element: <PlatformSubscriptionInvoicesPage /> },
                   { path: 'users', element: <PlatformUsersPage /> },
+                  { path: 'email-suppressions', element: <PlatformEmailSuppressionsPage /> },
+                  { path: 'demo-requests', element: <DemoRequestsPage /> },
                 ],
               },
             ],
@@ -200,8 +242,13 @@ export const router = createBrowserRouter([
               { path: 'talepler/yeni', element: <NewTicketWizard /> },
               { path: 'talepler/:ticketId', element: <MyTicketDetailPage /> },
               { path: 'rezervasyon', element: <MyReservationsPage /> },
-              { path: 'ihale', element: <MyTendersPage /> },
-              { path: 'ihale/:tenderId', element: <MyTenderDetailPage /> },
+              {
+                element: <RequireFeature feature="modules.tenders" title="İhaleler" />,
+                children: [
+                  { path: 'ihale', element: <MyTendersPage /> },
+                  { path: 'ihale/:tenderId', element: <MyTenderDetailPage /> },
+                ],
+              },
               // Adim 1: online odeme baslatma `payments.online` ozelligine bagli; sonuc sayfasi her zaman acik.
               { element: <RequireFeature feature="payments.online" title="Online ödeme" />, children: [{ path: 'odeme', element: <PaymentPage /> }] },
               { path: 'odeme/sonuc', element: <PaymentResultPage /> },
@@ -210,8 +257,13 @@ export const router = createBrowserRouter([
               { path: 'oylamalar', element: <MyPollsPage /> },
               { path: 'oylamalar/:pollId', element: <MyPollDetailPage /> },
               // Genel kurul devami: kat maliklerine toplantilar, kararlar ve tutanak.
-              { path: 'genel-kurul', element: <MyAssembliesPage /> },
-              { path: 'genel-kurul/:assemblyId', element: <MyAssemblyDetailPage /> },
+              {
+                element: <RequireFeature feature="modules.pollsAssemblies" title="Genel Kurul" />,
+                children: [
+                  { path: 'genel-kurul', element: <MyAssembliesPage /> },
+                  { path: 'genel-kurul/:assemblyId', element: <MyAssemblyDetailPage /> },
+                ],
+              },
               { path: 'account', element: <AccountPage /> },
             ],
           },

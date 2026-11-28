@@ -43,10 +43,23 @@ export const EVENT_TYPES = [
   'RESERVATION_REJECTED',
   'RESERVATION_CANCELLED',
   'ASSEMBLY_CALLED',
+  'ASSEMBLY_CANCELLED',
+  'ASSEMBLY_RESCHEDULED',
   'TENDER_PUBLISHED',
   'TENDER_DECIDED',
   'TENDER_CANCELLED',
   'TENDER_REPLIED',
+  'SUBSCRIPTION_TRIAL_ENDING',
+  'SUBSCRIPTION_INVOICE_ISSUED',
+  'SUBSCRIPTION_PAST_DUE',
+  'SUBSCRIPTION_SUSPENDED',
+  'SUBSCRIPTION_REACTIVATED',
+  'SUBSCRIPTION_CANCELLED',
+  'MEMBERSHIP_ENDED',
+  'BULK_JOB_FINISHED',
+  'RESTRUCTURE_REQUESTED',
+  'RESTRUCTURE_APPROVED',
+  'RESTRUCTURE_REJECTED',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -273,6 +286,32 @@ export type AssemblyCalledPayload = {
   agenda: string[];
   secondMeetingPlan?: { scheduledAt: IsoDateTime; location?: string; onlineUrl?: string };
   resend: boolean;
+  /**
+   * Buyuk sitede bildirim parcalari: worker yalnizca `bucketOf(userId, parts) === part` alicilara
+   * gonderir (mesaj basina ~1.000 alici). Yoksa tek parca.
+   */
+  part?: number;
+  parts?: number;
+};
+
+/**
+ * Genel kurul sonrasi: cagrisi gonderilmis toplanti iptal edildi (`ASSEMBLY_CANCELLED:<id>`; iptal bir
+ * kez olur) veya ertelendi / yeri degisti (`ASSEMBLY_RESCHEDULED:<id>:<sira>`). Alicilar toplantinin
+ * TUM cagri kayitlarindaki (`ASMCALL#` + kovalar) kullanicilar, hala apartman uyesiyse. Iptal gerekcesi
+ * ve erteleme gerekcesi serbest metindir: TASINMAZ, worker toplanti kaydindan okur; toplanti bu arada
+ * yeniden degistiyse (eski erteleme) veya kayit olayla uyusmuyorsa bildirim gitmez.
+ */
+export type AssemblyCancelledPayload = { assemblyId: string; scheduledAt: IsoDateTime; kind: 'ordinary' | 'extraordinary'; part?: number; parts?: number };
+export type AssemblyRescheduledPayload = {
+  assemblyId: string;
+  seq: number;
+  kind: 'ordinary' | 'extraordinary';
+  previousScheduledAt: IsoDateTime;
+  scheduledAt: IsoDateTime;
+  location?: string;
+  onlineUrl?: string;
+  part?: number;
+  parts?: number;
 };
 
 /**
@@ -290,6 +329,68 @@ export type TenderEventPayload = { tenderId: string };
  * `eventId` = `TENDER_REPLIED:<tenderId>:<commentId>`.
  */
 export type TenderRepliedPayload = { tenderId: string; commentId: string };
+
+/**
+ * Abonelik / lisans (platform <-> apartman yonetimi). Alici: apartmanin guncel yoneticileri ve
+ * yonetim firmasi kullanicilari (tercih kategorisi `billing`). Yazimla ayni atomik islemde outbox;
+ * `eventId` abonelik kayit surumunu tasir (her gecis bir kez). Kisisel veri yok.
+ */
+export type SubscriptionTrialEndingPayload = { trialEndsAt: IsoDate; daysLeft: number; planName: string };
+export type SubscriptionInvoiceIssuedPayload = {
+  invoiceId: string;
+  invoiceNumber: string;
+  totalKurus: number;
+  dueDate: IsoDate;
+  periodStart: IsoDate;
+  periodEnd: IsoDate;
+};
+export type SubscriptionPastDuePayload = { pastDueSince: IsoDate; suspendOn: IsoDate; overdueTotalKurus: number; invoiceCount: number };
+export type SubscriptionSuspendedPayload = { suspendedAt: IsoDate; reason: 'non_payment' | 'manual' };
+export type SubscriptionReactivatedPayload = { reactivatedOn: IsoDate; from: string };
+export type SubscriptionCancelledPayload = { cancelledAt: IsoDate };
+
+/**
+ * Kapi devami: uyelik yazimi (PATCH / iptal) kullaniciyi bugun itibariyla bolumde oturmayan yapti
+ * (bitis tarihi gecmis, iptal, oturan malik artik oturmuyor). Cari kapama bu olayi yazmaz: geri alma
+ * payi nedeniyle karar gece taramasinindir. Bildirim DEGILDIR: SNS aboneligiyle zamanlanmis
+ * gorev kuyruguna gider (infra/scheduler.tf `scheduler_event_types`) ve worker gece taramasinin
+ * kuraliyla (`gate/departures.ts` `departureCandidates`) o kullanicinin o bolumdeki aktif gecis ve
+ * araclarini hemen pasife alir. `eventId` = `MEMBERSHIP_ENDED:<userId>:<unitId>:<surum>`.
+ */
+export type MembershipEndedPayload = {
+  userId: string;
+  unitId: string;
+  source: 'membership';
+  endDate?: IsoDate;
+};
+
+/**
+ * Bildirim devami: arka plan toplu isi (bulkjobs) bitti (`completed` / `completed_with_errors` /
+ * `failed`). Alici isi baslatan kullanici (sistem baslattiysa kimse); hala apartmanda aktif yonetim
+ * rolu varsa. Sayilar ve baglanti icin is ozeti tasinir, hatali bolum ornekleri tasinmaz.
+ * `eventId` = `BULK_JOB_FINISHED:<jobId>:<is surumu>` (yeniden denenen is yeniden bildirir).
+ */
+export type BulkJobFinishedPayload = {
+  jobId: string;
+  kind: string;
+  status: 'completed' | 'completed_with_errors' | 'failed';
+  startedBy: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  written: number;
+  periodId?: string;
+  label?: string;
+  errorMessage?: string;
+};
+
+/**
+ * Finans 2.2 sonrasi: sakin yapilandirma talebi (`planRequests.ts`). REQUESTED -> yonetim;
+ * APPROVED / REJECTED -> talebi acan sakin (hala dairenin uyesiyse). Payload yalnizca kimlik
+ * tasir; tutar, taksit ve ret gerekcesi worker'in okudugu guncel talep kaydindan gelir.
+ * `eventId` = `<TUR>:<requestId>`.
+ */
+export type RestructureEventPayload = { requestId: string };
 
 type PayloadByType = {
   DUE_GENERATED: DueGeneratedPayload;
@@ -311,10 +412,23 @@ type PayloadByType = {
   RESERVATION_REJECTED: ReservationDecisionPayload;
   RESERVATION_CANCELLED: ReservationDecisionPayload;
   ASSEMBLY_CALLED: AssemblyCalledPayload;
+  ASSEMBLY_CANCELLED: AssemblyCancelledPayload;
+  ASSEMBLY_RESCHEDULED: AssemblyRescheduledPayload;
   TENDER_PUBLISHED: TenderEventPayload;
   TENDER_DECIDED: TenderEventPayload;
   TENDER_CANCELLED: TenderEventPayload;
   TENDER_REPLIED: TenderRepliedPayload;
+  SUBSCRIPTION_TRIAL_ENDING: SubscriptionTrialEndingPayload;
+  SUBSCRIPTION_INVOICE_ISSUED: SubscriptionInvoiceIssuedPayload;
+  SUBSCRIPTION_PAST_DUE: SubscriptionPastDuePayload;
+  SUBSCRIPTION_SUSPENDED: SubscriptionSuspendedPayload;
+  SUBSCRIPTION_REACTIVATED: SubscriptionReactivatedPayload;
+  SUBSCRIPTION_CANCELLED: SubscriptionCancelledPayload;
+  MEMBERSHIP_ENDED: MembershipEndedPayload;
+  BULK_JOB_FINISHED: BulkJobFinishedPayload;
+  RESTRUCTURE_REQUESTED: RestructureEventPayload;
+  RESTRUCTURE_APPROVED: RestructureEventPayload;
+  RESTRUCTURE_REJECTED: RestructureEventPayload;
 };
 
 export type DomainEvent<T extends EventType = EventType> = {
