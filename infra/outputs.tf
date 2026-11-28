@@ -153,6 +153,16 @@ output "cors_allow_origins" {
   value = local.cors_allow_origins
 }
 
+output "whatsapp_webhook_url" {
+  description = "Adim 4: Meta uygulama paneline girilecek webhook adresi (yalnizca whatsapp_provider=meta; aksi halde null)."
+  value       = local.whatsapp_meta ? "${aws_apigatewayv2_api.http.api_endpoint}/api/webhooks/whatsapp" : null
+}
+
+output "whatsapp_secret_arn" {
+  description = "Adim 4: Meta anahtarlari secret'i ({accessToken, appSecret, verifyToken}; deger elle girilir). meta degilse null."
+  value       = local.whatsapp_secret_arn
+}
+
 output "web_app_url" {
   value = local.web_app_url
 }

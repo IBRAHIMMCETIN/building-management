@@ -1760,3 +1760,174 @@ run "rejects_invalid_custom_domain" {
 
   expect_failures = [var.custom_domain]
 }
+
+# ---------------------------------------------------------------------------
+# Adim 4 - WhatsApp kanali (whatsapp.tf)
+# ---------------------------------------------------------------------------
+
+run "whatsapp_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_lambda_function.notification_worker.environment[0].variables.WHATSAPP_PROVIDER == "disabled" &&
+      aws_lambda_function.api.environment[0].variables.WHATSAPP_PROVIDER == "disabled" &&
+      !contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "WHATSAPP_SECRET_ARN") &&
+      !contains(keys(aws_lambda_function.api.environment[0].variables), "WHATSAPP_SECRET_ARN") &&
+      !contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "WHATSAPP_PHONE_NUMBER_ID")
+    )
+    error_message = "WhatsApp varsayilan kapali olmali; gizli anahtar ARN'i ve numara kimligi verilmemeli"
+  }
+  assert {
+    condition = (
+      length(aws_secretsmanager_secret.whatsapp) == 0 &&
+      length(aws_apigatewayv2_route.whatsapp_webhook) == 0 &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_failed) == 0 &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_retry) == 0 &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_delivery_failed) == 0
+    )
+    error_message = "WhatsApp kapaliyken secret, kimliksiz webhook rotasi ve alarm olusturulmamali"
+  }
+  assert {
+    condition = (
+      length([for st in data.aws_iam_policy_document.notification_worker.statement : st if st.sid == "ReadWhatsAppSecret"]) == 0 &&
+      length([for st in data.aws_iam_policy_document.api.statement : st if st.sid == "ReadWhatsAppSecret"]) == 0 &&
+      length([for r in aws_apigatewayv2_stage.default.route_settings : r if strcontains(r.route_key, "/api/webhooks/whatsapp")]) == 0
+    )
+    error_message = "WhatsApp kapaliyken secret okuma yetkisi ve webhook throttling ayari olmamali"
+  }
+  assert {
+    condition     = output.whatsapp_webhook_url == null && output.whatsapp_secret_arn == null
+    error_message = "WhatsApp kapaliyken webhook adresi ve secret ciktisi null olmali"
+  }
+}
+
+run "whatsapp_mock_provider" {
+  command = plan
+
+  variables {
+    whatsapp_provider = "mock"
+  }
+
+  assert {
+    condition = (
+      aws_lambda_function.notification_worker.environment[0].variables.WHATSAPP_PROVIDER == "mock" &&
+      aws_lambda_function.api.environment[0].variables.WHATSAPP_PROVIDER == "mock" &&
+      !contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "WHATSAPP_SECRET_ARN")
+    )
+    error_message = "mock saglayici ortam degiskeniyle iletilmeli; secret gerekmez"
+  }
+  assert {
+    condition = (
+      length(aws_secretsmanager_secret.whatsapp) == 0 &&
+      length(aws_apigatewayv2_route.whatsapp_webhook) == 0 &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_failed) == 1 &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_retry) == 1 &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_delivery_failed) == 0
+    )
+    error_message = "mock saglayicida secret / kimliksiz webhook yok; gonderim alarmlari var"
+  }
+}
+
+run "whatsapp_meta_enabled" {
+  command = plan
+
+  variables {
+    whatsapp_provider        = "meta"
+    whatsapp_phone_number_id = "123456789012345"
+  }
+
+  override_resource {
+    target          = aws_secretsmanager_secret.whatsapp
+    override_during = plan
+    values = {
+      arn = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:building-management/whatsapp/meta-AbCdEf"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for vars in [aws_lambda_function.notification_worker.environment[0].variables, aws_lambda_function.api.environment[0].variables] :
+      vars.WHATSAPP_PROVIDER == "meta" &&
+      vars.WHATSAPP_SECRET_ARN == "arn:aws:secretsmanager:eu-central-1:123456789012:secret:building-management/whatsapp/meta-AbCdEf" &&
+      vars.WHATSAPP_PHONE_NUMBER_ID == "123456789012345" &&
+      vars.WHATSAPP_GRAPH_VERSION == "v21.0" &&
+      !contains(keys(vars), "WHATSAPP_ACCESS_TOKEN") &&
+      !contains(keys(vars), "WHATSAPP_APP_SECRET")
+    ])
+    error_message = "meta: worker ve API ayni WhatsApp degiskenlerini almali; anahtarlar ortamda degil yalnizca secret ARN'i"
+  }
+  assert {
+    condition     = aws_secretsmanager_secret.whatsapp[0].name == "building-management/whatsapp/meta" && aws_secretsmanager_secret.whatsapp[0].recovery_window_in_days == 30
+    error_message = "WhatsApp secret'i degersiz olusturulmali (prod: 30 gun geri alinabilir)"
+  }
+  assert {
+    condition = alltrue([
+      for doc in [data.aws_iam_policy_document.notification_worker, data.aws_iam_policy_document.api] :
+      [for st in doc.statement : { actions = toset(st.actions), resources = toset(st.resources) } if st.sid == "ReadWhatsAppSecret"] == [{
+        actions   = toset(["secretsmanager:GetSecretValue"])
+        resources = toset(["arn:aws:secretsmanager:eu-central-1:123456789012:secret:building-management/whatsapp/meta-AbCdEf"])
+      }]
+    ])
+    error_message = "Worker ve API yalnizca WhatsApp secret'ini okuyabilmeli"
+  }
+  assert {
+    condition     = toset(one([for st in data.aws_iam_policy_document.notification_worker.statement : st.actions if st.sid == "DynamoDb"])) == toset(["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem"])
+    error_message = "WhatsApp gonderim kayitlari yalnizca PutItem ile yazilmali (worker'a genel UpdateItem / silme verilmemeli)"
+  }
+  assert {
+    condition = (
+      toset(keys(aws_apigatewayv2_route.whatsapp_webhook)) == toset(["GET /api/webhooks/whatsapp", "POST /api/webhooks/whatsapp"]) &&
+      alltrue([for r in aws_apigatewayv2_route.whatsapp_webhook : r.authorization_type == "NONE"]) &&
+      aws_apigatewayv2_route.api.authorization_type == "JWT"
+    )
+    error_message = "Yalnizca WhatsApp webhook'unun iki tam yolu kimliksiz acilmali; genel rota JWT kalmali"
+  }
+  assert {
+    condition = (
+      length([for r in aws_apigatewayv2_stage.default.route_settings : r if strcontains(r.route_key, "/api/webhooks/whatsapp")]) == 2 &&
+      alltrue([for r in aws_apigatewayv2_stage.default.route_settings : r.throttling_rate_limit == 10 && r.throttling_burst_limit == 20 if strcontains(r.route_key, "/api/webhooks/whatsapp")])
+    )
+    error_message = "WhatsApp webhook rotalarinda rota bazli throttling (10/20) olmali"
+  }
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.whatsapp_failed[0].metric_name == "WhatsAppFailed" &&
+      aws_cloudwatch_metric_alarm.whatsapp_failed[0].threshold == 5 &&
+      aws_cloudwatch_metric_alarm.whatsapp_failed[0].dimensions.Stack == "building-management" &&
+      aws_cloudwatch_metric_alarm.whatsapp_retry[0].metric_name == "WhatsAppRetried" &&
+      aws_cloudwatch_metric_alarm.whatsapp_delivery_failed[0].metric_name == "WhatsAppDeliveryFailed"
+    )
+    error_message = "WhatsApp gonderim / teslim hatasi alarmlari tanimli olmali"
+  }
+}
+
+run "whatsapp_meta_requires_phone_number_id" {
+  command = plan
+
+  variables {
+    whatsapp_provider = "meta"
+  }
+
+  expect_failures = [aws_secretsmanager_secret.whatsapp]
+}
+
+run "rejects_unknown_whatsapp_provider" {
+  command = plan
+
+  variables {
+    whatsapp_provider = "twilio"
+  }
+
+  expect_failures = [var.whatsapp_provider]
+}
+
+run "rejects_invalid_whatsapp_phone_number_id" {
+  command = plan
+
+  variables {
+    whatsapp_phone_number_id = "+90 532"
+  }
+
+  expect_failures = [var.whatsapp_phone_number_id]
+}

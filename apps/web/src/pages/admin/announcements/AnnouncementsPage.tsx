@@ -1,13 +1,15 @@
-import { Archive, CalendarClock, CalendarX, Megaphone, Pencil, Plus, Send, Users } from 'lucide-react';
+import { Archive, CalendarClock, CalendarX, Megaphone, MessageCircle, Pencil, Plus, Send, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Dialog, FilterChips, Skeleton } from '@/components/ui';
-import { useAnnouncementPermissions, useAnnouncements, useApproveAnnouncement, useArchiveAnnouncement } from '@/hooks/useAnnouncements';
+import { useFeature } from '@/context/SiteFeaturesContext';
+import { useAnnouncementPermissions, useAnnouncementWhatsApp, useAnnouncements, useApproveAnnouncement, useArchiveAnnouncement } from '@/hooks/useAnnouncements';
 import { useBlocks } from '@/hooks/useUnits';
 import {
   type Announcement,
   type AnnouncementDisplayStatus,
   DISPLAY_STATUS_LABELS,
   displayStatus,
+  whatsAppBadges,
 } from '@/lib/api/announcements';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDateTime } from '@/lib/dates';
@@ -135,6 +137,35 @@ export function AnnouncementsPage() {
   );
 }
 
+/**
+ * Adim 4: WhatsApp secimi ve teslim rozetleri. `channels.whatsapp` kapaliysa hic gosterilmez.
+ * Taslakta "WhatsApp ile gidecek"; yayindan sonra iletildi / okundu / gonderilemedi / ulasilamadi sayilari.
+ */
+export function WhatsAppStatus({ item }: { item: Announcement }) {
+  const on = useFeature('channels.whatsapp');
+  const requested = item.whatsapp === true;
+  const published = item.status !== 'draft';
+  const summary = useAnnouncementWhatsApp(item.announcementId, requested && published);
+  if (!on || !requested) return null;
+  const badges = summary.data ? whatsAppBadges(summary.data.summary) : [];
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="WhatsApp teslim durumu">
+      <Badge tone="neutral">
+        <MessageCircle className="size-3.5" aria-hidden="true" />
+        {item.urgent ? 'WhatsApp · acil' : 'WhatsApp'}
+      </Badge>
+      {!published && <span className="text-xs text-muted">Yayınlanınca izin veren sakinlere WhatsApp ile de gidecek.</span>}
+      {published && summary.isPending && <span className="text-xs text-muted">Teslim durumu yükleniyor…</span>}
+      {published && summary.data && badges.length === 0 && <span className="text-xs text-muted">Henüz WhatsApp gönderimi yok.</span>}
+      {badges.map((b) => (
+        <Badge key={b.key} tone={b.tone} data-testid={`wa-${b.key}`}>
+          {b.label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 type CardProps = {
   item: Announcement;
   target: string;
@@ -179,6 +210,8 @@ function AnnouncementCard({ item, target, canWrite, onEdit, onApprove, onArchive
         )}
       </p>
       <p className="line-clamp-4 text-sm leading-relaxed whitespace-pre-line break-words text-text-secondary">{item.body}</p>
+
+      <WhatsAppStatus item={item} />
 
       {canWrite && item.status !== 'archived' && (
         <div className="-mx-2.5 -mb-1.5 flex flex-wrap items-center justify-end gap-1 pt-1">

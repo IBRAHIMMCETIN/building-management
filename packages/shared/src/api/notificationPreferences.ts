@@ -27,23 +27,37 @@ const channelSchema = z.object({
 
 /** Kanallar: e-posta ve mobil bildirim (Expo push). Birbirinden bagimsiz; ayni kategoriler. */
 export type NotificationChannel = 'email' | 'push';
+/** Adim 4: WhatsApp dahil tum kanallar (WhatsApp ana anahtari acik riza; ayri ekrandan). */
+export type AnyNotificationChannel = NotificationChannel | 'whatsapp';
+
+/** Adim 4: WhatsApp kanali (acik riza; numara maskeli). Kayit yoksa alan yok = KAPALI. */
+const whatsappChannelSchema = channelSchema.extend({
+  phone: z.string().optional(),
+  consentVersion: z.string().optional(),
+  consentAt: z.string().optional(),
+});
+
+/** WhatsApp sablonu olan kategoriler (tercih ekraninda yalnizca bunlar gosterilir). */
+export const WHATSAPP_CATEGORIES = ['finance', 'announcements'] as const satisfies readonly NotificationCategory[];
 
 export const notificationPreferencesSchema = z.object({
   email: channelSchema,
   /** Mobil bildirim tercihi (push altyapisindan once yazilmis API yanitinda yok: varsayilan acik). */
   push: channelSchema.optional(),
+  whatsapp: whatsappChannelSchema.optional(),
   updatedAt: z.string().optional(),
 });
 export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 export type ChannelPreferencesInput = { enabled?: boolean } & Partial<Record<NotificationCategory, boolean>>;
 /** PUT govdesi: yalnizca degisen alan (en az bir alan; `email` ve/veya `push`). */
-export type NotificationPreferencesInput = { email?: ChannelPreferencesInput; push?: ChannelPreferencesInput };
+export type NotificationPreferencesInput = { email?: ChannelPreferencesInput; push?: ChannelPreferencesInput; whatsapp?: Partial<Record<NotificationCategory, boolean>> };
 
-/** Kanalin ana anahtari: kayitli tercih yoksa acik. */
-export const channelEnabled = (p: NotificationPreferences, channel: NotificationChannel = 'email') => p[channel]?.enabled !== false;
+/** Kanalin ana anahtari: kayitli tercih yoksa acik (WhatsApp: acik riza yoksa KAPALI). */
+export const channelEnabled = (p: NotificationPreferences, channel: AnyNotificationChannel = 'email') =>
+  channel === 'whatsapp' ? p.whatsapp?.enabled === true : p[channel]?.enabled !== false;
 
 /** Kategori bildirimleri (varsayilan e-posta): kayitli tercih yoksa acik. */
-export const categoryEnabled = (p: NotificationPreferences, category: NotificationCategory, channel: NotificationChannel = 'email') =>
+export const categoryEnabled = (p: NotificationPreferences, category: NotificationCategory, channel: AnyNotificationChannel = 'email') =>
   p[channel]?.[category] !== false;
 
 /** Ariza e-postalari: kayitli tercih yoksa acik. */

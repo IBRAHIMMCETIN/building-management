@@ -114,6 +114,10 @@ export type AnnouncementPublishedPayload = {
   blockIds: string[];
   publishAt: IsoDateTime;
   expiresAt?: IsoDateTime;
+  /** Adim 4: yonetici "WhatsApp ile de gonder" secti (site `channels.whatsapp` aciksa gider). */
+  whatsapp?: boolean;
+  /** Adim 4: acil duyuru (WhatsApp'ta "ACİL duyuru" sablonu). */
+  urgent?: boolean;
 };
 
 /** Zamanlanmis gorev: ay basinda kesinlestirilen gecikme tazminatlari. */

@@ -7,6 +7,7 @@ import { categoryOfEvent } from '../modules/notifications/categories.js';
 import { createNotifierFromEnv } from '../modules/notifications/email.js';
 import type { DeliveryResult, Notification, NotificationLine, NotificationTemplate, Notifier } from '../modules/notifications/notifier.js';
 import { type PushChannel, type PushOutcome, createPushChannelFromEnv } from '../modules/notifications/push.js';
+import { type WhatsAppChannel, type WhatsAppOutcome, createWhatsAppChannelFromEnv } from '../modules/whatsapp/channel.js';
 import { type UnitMembership, visibleParties } from '../modules/portal/types.js';
 import { type ApartmentRoleRepository, apartmentRoleRepository } from '../modules/apartment-roles/repository.js';
 import type { ApartmentRole } from '../modules/apartment-roles/types.js';
@@ -58,6 +59,11 @@ export { createLogNotifier } from '../modules/notifications/notifier.js';
  *     olarak da gider (push tercihi e-postadan bagimsiz; cihaz bazli `NOTIFPUSH#` tekrar korumasi;
  *     bkz. modules/notifications/push.ts). E-posta kanali hata verse de push denenir; hata olay
  *     sonunda firlatilir.
+ *  5b. WhatsApp (Adim 4, WHATSAPP_PROVIDER=mock|meta): site `channels.whatsapp` aciksa ayni bildirimlerden
+ *     onayli sablonu olanlar (aidat hatirlatma, yeni aidat, odeme alindi, gecikme, yoneticinin WhatsApp
+ *     istedigi duyuru) acik riza veren sakinin numarasina gider (bkz. modules/whatsapp/channel.ts).
+ *     Ek kanaldir: WhatsApp gitmese de e-posta ve push aynen gider; WhatsApp hatasi da olay sonunda
+ *     firlatilir (alici bazli kayit ikinci mesaji engeller).
  *  6. Basariyla islenen olay icin `NOTIF#` kaydi yazilir (30 gun TTL).
  * Hatali mesajlar `batchItemFailures` ile yalnizca kendileri yeniden denenir; 5 denemeden
  * sonra DLQ'ya duser (Terraform: maxReceiveCount = 5) ve alarm uretir.
@@ -314,7 +320,12 @@ export function buildNotifications(
       for (const m of current) {
         const blockId = unitBlocks.get(m.unitId);
         if (blocks.size === 0 || (blockId !== undefined && blocks.has(blockId))) {
-          add(m.userId, 'announcement_published', { announcementId: p.announcementId, title: p.title });
+          add(m.userId, 'announcement_published', {
+            announcementId: p.announcementId,
+            title: p.title,
+            ...(p.whatsapp ? { whatsapp: 1 } : {}),
+            ...(p.urgent ? { urgent: 1 } : {}),
+          });
         }
       }
       break;
@@ -355,6 +366,8 @@ export type WorkerDeps = {
   notifier: Notifier;
   /** Mobil bildirim kanali; null: kapali (PUSH_CHANNEL=off). */
   push: PushChannel | null;
+  /** Adim 4: WhatsApp kanali; null: kapali (WHATSAPP_PROVIDER=disabled, varsayilan). */
+  whatsapp: WhatsAppChannel | null;
   /** Olay daha once islendi mi? */
   isProcessed: (apartmentId: string, eventId: string) => Promise<boolean>;
   markProcessed: (apartmentId: string, eventId: string, info: { type: EventType; recipients: number }) => Promise<void>;
@@ -379,6 +392,7 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
     tenders: tenderRepository,
     notifier: overrides.notifier ?? createNotifierFromEnv(),
     push: overrides.push !== undefined ? overrides.push : createPushChannelFromEnv(process.env, { now }),
+    whatsapp: overrides.whatsapp !== undefined ? overrides.whatsapp : createWhatsAppChannelFromEnv(process.env, { now }),
     isProcessed: async (apt, id) => Boolean(await getTenantItem(processedKey(apt, id))),
     markProcessed: async (apt, id, info) => {
       try {
@@ -405,7 +419,7 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
   const today = (): IsoDate =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(deps.now());
 
-  type Outcome = { skipped: boolean; recipients: number; sent?: number; skippedRecipients?: Record<string, number>; push?: PushOutcome };
+  type Outcome = { skipped: boolean; recipients: number; sent?: number; skippedRecipients?: Record<string, number>; push?: PushOutcome; whatsapp?: WhatsAppOutcome };
 
   /** Olayin ihtiyac duydugu kayitlar (yalnizca ilgili olay turlerinde okunur). */
   async function recordsFor(event: DomainEvent): Promise<NotificationRecords> {
@@ -503,9 +517,19 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
         failure ??= err;
       }
     }
+    // WhatsApp ek kanal: e-posta / push hatasindan bagimsiz denenir; kendi hatasi da diger kanallari
+    // geri almaz (alici bazli kayitlar sayesinde yeniden denemede yalnizca kalanlar gider).
+    let whatsapp: WhatsAppOutcome | undefined;
+    if (deps.whatsapp && notifications.length > 0) {
+      try {
+        whatsapp = await deps.whatsapp.deliver(event.apartmentId, event.eventId, notifications);
+      } catch (err) {
+        failure ??= err;
+      }
+    }
     if (failure) throw failure;
     await deps.markProcessed(event.apartmentId, event.eventId, { type: event.type, recipients: notifications.length });
-    return { skipped: false, recipients: notifications.length, sent, skippedRecipients, ...(push ? { push } : {}) };
+    return { skipped: false, recipients: notifications.length, sent, skippedRecipients, ...(push ? { push } : {}), ...(whatsapp ? { whatsapp } : {}) };
   }
 
   return async (sqsEvent: SqsEvent): Promise<SqsBatchResponse> => {

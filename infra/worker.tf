@@ -99,6 +99,16 @@ data "aws_iam_policy_document" "notification_worker" {
     resources = [aws_sqs_queue.notification.arn]
   }
 
+  # WhatsApp (whatsapp.tf): yalnizca Meta anahtar secret'i (yalnizca meta saglayicida).
+  dynamic "statement" {
+    for_each = local.whatsapp_meta ? [1] : []
+    content {
+      sid       = "ReadWhatsAppSecret"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [local.whatsapp_secret_arn]
+    }
+  }
+
   # E-posta: yalnizca dogrulanmis SES kimligi (ve varsa yapilandirma seti) uzerinden, yalnizca
   # yapilandirilmis gonderen adresle. Kanal `log` iken SES yetkisi yok.
   dynamic "statement" {
@@ -125,7 +135,7 @@ resource "aws_iam_role_policy" "notification_worker" {
 
 resource "aws_lambda_function" "notification_worker" {
   function_name    = local.worker_function
-  description      = "SQS bildirim kuyrugu tuketicisi: e-posta / log ve Expo mobil bildirim (push)"
+  description      = "SQS bildirim kuyrugu tuketicisi: e-posta / log, Expo mobil bildirim (push) ve WhatsApp"
   role             = aws_iam_role.notification_worker.arn
   runtime          = var.lambda_runtime
   architectures    = ["arm64"]
@@ -141,7 +151,7 @@ resource "aws_lambda_function" "notification_worker" {
       DYNAMODB_TABLE_NAME = aws_dynamodb_table.main.name
       # EMF metriklerinin `Stack` boyutu (push.tf alarmlari ayni degeri bekler).
       METRICS_STACK = local.name
-    }, local.notification_env, local.push_worker_env)
+    }, local.notification_env, local.push_worker_env, local.whatsapp_env)
   }
 
   depends_on = [

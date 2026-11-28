@@ -4,7 +4,8 @@ import { type DomainEvent, buildEvent } from '../../events/publisher.js';
 import { type CoreRepository, coreRepository } from '../core/repository.js';
 import { CoreError } from '../core/service.js';
 import type { IsoDateTime } from '../core/types.js';
-import { type Obj, ValidationError, asObject, assertId, optEnum, reqInt, reqString } from '../core/validation.js';
+import { type Obj, ValidationError, asObject, assertId, optBool, optEnum, reqInt, reqString } from '../core/validation.js';
+import { containsPromotionalContent } from '../whatsapp/templates.js';
 import { ANNOUNCEMENT_STATUSES, type Announcement } from '../portal/types.js';
 import { type AnnouncementRepository, announcementKeys, announcementRepository } from './repository.js';
 
@@ -18,6 +19,9 @@ import { type AnnouncementRepository, announcementKeys, announcementRepository }
  *    yayinlanir (portal pencere disindakileri gostermez).
  *  - Onaylaninca `ANNOUNCEMENT_PUBLISHED` olayi yayinlanir (bildirim worker'i icin).
  *  - Silme yok: arsivleme. Tum degisiklikler `version` ile optimistic locking kullanir.
+ *  - Adim 4: `whatsapp: true` yayinda WhatsApp ile de gonderilir (yalnizca onayli duyuru sablonu;
+ *    basligi reklam / kampanya / baglanti icermemeli), `urgent: true` "ACİL duyuru" sablonunu secer.
+ *    Ozellik kontrolu (`channels.whatsapp`) rotadadir; worker gonderimde ayrica kontrol eder.
  */
 
 const MAX_BLOCKS = 50;
@@ -33,6 +37,13 @@ export type AnnouncementServiceDeps = {
 };
 
 /** Saat dilimi icermeyen tarih-saat belirsizdir; `Z` veya `+03:00` zorunlu. */
+/** WhatsApp ile gidecek duyurunun basligi reklam icermemeli (Meta pazarlama sayar, IYS). */
+function assertWhatsAppTitle(title: string): void {
+  if (containsPromotionalContent(title)) {
+    throw new ValidationError('WhatsApp ile gönderilecek duyurunun başlığında reklam, kampanya, yüzde veya bağlantı olamaz', 'title');
+  }
+}
+
 function parseDateTime(o: Obj, key: string): IsoDateTime {
   const v = reqString(o, key, 40);
   const hasZone = /(Z|[+-]\d{2}:\d{2})$/.test(v);
@@ -113,6 +124,9 @@ export function createAnnouncementService(overrides: Partial<AnnouncementService
     const expiresAt = o.expiresAt == null ? undefined : parseDateTime(o, 'expiresAt');
     assertWindow(publishAt, expiresAt);
     const blockIds = await parseBlockIds(ctx, o.blockIds);
+    const whatsapp = optBool(o, 'whatsapp') === true;
+    const urgent = optBool(o, 'urgent') === true;
+    if (whatsapp) assertWhatsAppTitle(title);
 
     const ts = stamp();
     const announcementId = deps.newId();
@@ -127,6 +141,8 @@ export function createAnnouncementService(overrides: Partial<AnnouncementService
       blockIds,
       publishAt,
       expiresAt,
+      ...(whatsapp ? { whatsapp } : {}),
+      ...(urgent ? { urgent } : {}),
       createdAt: ts,
       createdBy: ctx.userId,
       updatedAt: ts,
@@ -165,15 +181,21 @@ export function createAnnouncementService(overrides: Partial<AnnouncementService
       o.expiresAt === undefined ? current.expiresAt : o.expiresAt === null ? undefined : parseDateTime(o, 'expiresAt');
     assertWindow(publishAt, expiresAt);
 
+    const whatsapp = o.whatsapp === undefined ? current.whatsapp === true : optBool(o, 'whatsapp') === true;
+    const urgent = o.urgent === undefined ? current.urgent === true : optBool(o, 'urgent') === true;
+    const { whatsapp: _w, urgent: _u, ...base } = current;
     const next: Announcement = {
-      ...current,
+      ...base,
       title: o.title === undefined ? current.title : reqString(o, 'title', 150),
       body: o.body === undefined ? current.body : reqString(o, 'body', 5000),
       blockIds: o.blockIds === undefined ? current.blockIds : await parseBlockIds(ctx, o.blockIds),
       publishAt,
       expiresAt,
+      ...(whatsapp ? { whatsapp } : {}),
+      ...(urgent ? { urgent } : {}),
       ...touch(ctx, current),
     };
+    if (whatsapp) assertWhatsAppTitle(next.title);
     return save(next, current.version);
   }
 
@@ -215,6 +237,8 @@ export function createAnnouncementService(overrides: Partial<AnnouncementService
           blockIds: next.blockIds ?? [],
           publishAt: next.publishAt,
           expiresAt: next.expiresAt,
+          ...(next.whatsapp ? { whatsapp: true } : {}),
+          ...(next.urgent ? { urgent: true } : {}),
         },
       },
       deps.now,

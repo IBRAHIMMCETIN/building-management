@@ -5,7 +5,7 @@ import { setRequestActor } from '../audit/context.js';
 import { accessTokenFrom } from '../mfa/routes.js';
 import type { MfaService } from '../mfa/service.js';
 import { DeviceRateLimitError, type DeviceService } from '../notifications/devices.js';
-import type { PreferencesService } from '../notifications/preferences.js';
+import { type PreferencesService, whatsappView } from '../notifications/preferences.js';
 import type { MeService } from './service.js';
 import { type SiteFeatureReader, featureAllowed, featureDisabledBody } from '../features/guard.js';
 import type { FeatureKey } from '../features/catalog.js';
@@ -44,6 +44,10 @@ export type MeRoutesDeps = {
  *                                -> 201 (yeni / yeniden etkin / baska kullanicidan tasindi) | 200 (tazeleme) { device }
  *                                   (yeni kayit gunde en fazla 20: 429 + Retry-After; tazeleme sayilmaz)
  *   DELETE /devices/:deviceId    -> { device } (pasife alir; oturum kapatmada; baska kullanicinin cihazi 404)
+ *   GET /whatsapp               -> { enabled, phone? (maskeli), consentVersion?, consentAt?, currentConsentVersion, consentCurrent }
+ *   PUT /whatsapp                 { enabled: true, phone?, consentVersion } (acik riza) | { enabled: false } (geri alma)
+ *                                 Adim 4: aktif sitede `channels.whatsapp` kapaliysa 403 feature_disabled (tum roller).
+ *                                 Bildirim tercih ekrani kapali sade sitelerde de calisir (riza burada alinir).
  * Tercih ve cihazlar kullanicinin kendisine aittir: kimlik JWT'den gelir, govdede kullanici kimligi yoktur.
  *
  * Zorunlu MFA (G2) kurulumu da buradadir; `MFA_REQUIRED` durumundaki kullanici yalnizca bu
@@ -77,6 +81,16 @@ export function meRoutes({ identify, service, preferences, devices, mfa, feature
     await next();
   };
 
+  // Adim 4: WhatsApp aktif sitenin ozelligine baglidir (rol fark etmez; baglam yoksa 403).
+  const whatsappFeature: MiddlewareHandler<MeEnv> = async (c, next) => {
+    const claims = c.get('identity').claims;
+    if (!claims?.apartmentId || !(await featureAllowed(features, claims, 'channels.whatsapp'))) {
+      c.header('cache-control', 'no-store');
+      return c.json(featureDisabledBody('channels.whatsapp'), 403);
+    }
+    await next();
+  };
+
   r.get('/contexts', async (c) => {
     c.header('cache-control', 'no-store');
     return c.json(await service.contexts(c.get('identity')));
@@ -90,7 +104,23 @@ export function meRoutes({ identify, service, preferences, devices, mfa, feature
     });
     r.put('/notification-preferences', async (c) => {
       const body = await c.req.json().catch(() => undefined);
+      // WhatsApp alani yalnizca `channels.whatsapp` acik sitede kabul edilir.
+      const claims = c.get('identity').claims;
+      if (body && typeof body === 'object' && 'whatsapp' in body && (!claims?.apartmentId || !(await featureAllowed(features, claims, 'channels.whatsapp')))) {
+        return c.json(featureDisabledBody('channels.whatsapp'), 403);
+      }
       return c.json(await preferences.update(c.get('identity').userId, body));
+    });
+
+    r.use('/whatsapp', whatsappFeature);
+    r.get('/whatsapp', async (c) => {
+      c.header('cache-control', 'no-store');
+      return c.json(whatsappView(await preferences.get(c.get('identity').userId)));
+    });
+    r.put('/whatsapp', async (c) => {
+      const body = await c.req.json().catch(() => undefined);
+      c.header('cache-control', 'no-store');
+      return c.json(whatsappView(await preferences.update(c.get('identity').userId, { whatsapp: body })));
     });
   }
 

@@ -21,3 +21,5 @@ cors_allow_origins = [
 payments_provider = "iyzico"
 iyzico_base_url   = "https://sandbox-api.iyzipay.com"
 web_app_url       = "https://building-management-apx.pages.dev"
+
+whatsapp_provider = "mock"

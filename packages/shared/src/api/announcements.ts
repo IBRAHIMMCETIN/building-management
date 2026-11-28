@@ -29,6 +29,10 @@ export const announcementSchema = z.object({
   expiresAt: z.string().optional(),
   approvedAt: z.string().optional(),
   archivedAt: z.string().optional(),
+  /** Adim 4: yayinda WhatsApp ile de gonderilsin (site `channels.whatsapp` aciksa). */
+  whatsapp: z.boolean().optional(),
+  /** Adim 4: acil duyuru (WhatsApp'ta "ACİL duyuru" sablonu). */
+  urgent: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   version: z.number().int(),
@@ -52,6 +56,9 @@ export type CreateAnnouncementInput = {
   blockIds?: string[];
   publishAt?: string;
   expiresAt?: string;
+  /** Adim 4: yalnizca `channels.whatsapp` acik sitede gonderilir (kapaliysa API 403). */
+  whatsapp?: boolean;
+  urgent?: boolean;
 };
 
 /** Guncelleme: `null` alani temizler (blockIds -> tum apartman, expiresAt -> suresiz). */
@@ -62,7 +69,45 @@ export type UpdateAnnouncementInput = {
   blockIds: string[] | null;
   publishAt: string;
   expiresAt: string | null;
+  /** Adim 4: verilmezse onceki secim korunur. */
+  whatsapp?: boolean;
+  urgent?: boolean;
 };
+
+/**
+ * Adim 4 - GET /api/announcements/:id/whatsapp: WhatsApp teslim ozeti (yalnizca sayilar; kisi / numara yok).
+ * `sent`: Meta kabul etti (henuz teslim bildirimi yok), `delivered`: telefona ulasti, `read`: okundu,
+ * `failed`: gonderilemedi, `skipped`: WhatsApp'a gonderilmedi (izin / numara yok, reklam kontrolu...).
+ */
+export const WHATSAPP_SKIP_REASONS = ['no_consent', 'opted_out', 'no_phone', 'invalid_phone', 'no_template', 'not_requested', 'blocked_content', 'rejected'] as const;
+export type WhatsAppSkipReason = (typeof WHATSAPP_SKIP_REASONS)[number];
+
+export const announcementWhatsAppSchema = z.object({
+  announcementId: z.string(),
+  requested: z.boolean(),
+  summary: z.object({
+    total: z.number().int(),
+    sent: z.number().int(),
+    delivered: z.number().int(),
+    read: z.number().int(),
+    failed: z.number().int(),
+    skipped: z.number().int(),
+    skippedReasons: z.record(z.string(), z.number().int()),
+  }),
+});
+export type AnnouncementWhatsApp = z.infer<typeof announcementWhatsAppSchema>;
+
+/** Yonetici ekranindaki WhatsApp rozetleri (sifir olanlar gosterilmez). */
+export function whatsAppBadges(s: AnnouncementWhatsApp['summary']): { key: 'delivered' | 'read' | 'pending' | 'failed' | 'unreachable'; label: string; tone: 'success' | 'accent' | 'neutral' | 'danger' | 'warning' }[] {
+  const reached = s.delivered + s.read;
+  const out: ReturnType<typeof whatsAppBadges> = [];
+  if (reached > 0) out.push({ key: 'delivered', label: `İletildi: ${reached}`, tone: 'success' });
+  if (s.read > 0) out.push({ key: 'read', label: `Okundu: ${s.read}`, tone: 'accent' });
+  if (s.sent > 0) out.push({ key: 'pending', label: `Gönderildi: ${s.sent}`, tone: 'neutral' });
+  if (s.failed > 0) out.push({ key: 'failed', label: `Gönderilemedi: ${s.failed}`, tone: 'danger' });
+  if (s.skipped > 0) out.push({ key: 'unreachable', label: `WhatsApp'a ulaşılamadı: ${s.skipped}`, tone: 'warning' });
+  return out;
+}
 
 /** Ekranda gosterilen durum: yayindaki duyurunun zamanlamasi da hesaba katilir. */
 export type AnnouncementDisplayStatus = 'draft' | 'scheduled' | 'published' | 'expired' | 'archived';

@@ -152,6 +152,15 @@ data "aws_iam_policy_document" "api" {
       resources = statement.value
     }
   }
+  # Adim 4 (whatsapp.tf): webhook imza anahtari ve dogrulama jetonu; yalnizca bu secret, yalnizca okuma.
+  dynamic "statement" {
+    for_each = local.whatsapp_meta ? [1] : []
+    content {
+      sid       = "ReadWhatsAppSecret"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [local.whatsapp_secret_arn]
+    }
+  }
   # Faz B1 (bank.tf): banka ekstresindeki karsi taraf IBAN'inin HMAC ozeti. Yalnizca bu anahtar ve
   # yalnizca HMAC_SHA_256; VerifyMac / Encrypt / Decrypt YOK.
   statement {
@@ -223,7 +232,7 @@ resource "aws_lambda_function" "api" {
       BANK_IBAN_MAC_KEY_ID = aws_kms_key.bank_iban_hmac.arn
       # Buyuk toplu tahakkuk / sayac onayi arka plan isi (bulk_jobs.tf).
       BULK_JOBS_QUEUE_URL = aws_sqs_queue.bulk_jobs.url
-    }, local.payments_env)
+    }, local.payments_env, local.whatsapp_env)
   }
 
   tracing_config {
@@ -427,6 +436,16 @@ resource "aws_apigatewayv2_stage" "default" {
       route_key              = route_settings.key
       throttling_rate_limit  = route_settings.value.rate
       throttling_burst_limit = route_settings.value.burst
+    }
+  }
+
+  # Kimliksiz WhatsApp webhook rotalari (whatsapp.tf).
+  dynamic "route_settings" {
+    for_each = local.whatsapp_public_routes
+    content {
+      route_key              = route_settings.value
+      throttling_rate_limit  = var.whatsapp_webhook_rate_limit
+      throttling_burst_limit = var.whatsapp_webhook_rate_limit * 2
     }
   }
 

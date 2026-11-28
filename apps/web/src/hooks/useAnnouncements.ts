@@ -5,6 +5,7 @@ import {
   type UpdateAnnouncementInput,
   announcementsApi,
 } from '@/lib/api/announcements';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import type { Role } from '@/types/roles';
 import { useAuth } from './useAuth';
 import { unitKeys } from './useUnits';
@@ -22,6 +23,7 @@ export function useAnnouncementPermissions() {
 export const announcementKeys = {
   all: (apt: string) => [...unitKeys.apartment(apt), 'announcements'] as const,
   list: (apt: string, status: AnnouncementStatusFilter) => [...announcementKeys.all(apt), 'list', status] as const,
+  whatsapp: (apt: string, id: string) => [...announcementKeys.all(apt), 'whatsapp', id] as const,
 };
 
 function useApt() {
@@ -36,6 +38,21 @@ export function useAnnouncements(status: AnnouncementStatusFilter) {
     queryKey: announcementKeys.list(apt, status),
     queryFn: ({ signal }) => announcementsApi.list(status, signal).then((r) => r.items),
     enabled,
+  });
+}
+
+/**
+ * Adim 4: yayindaki duyurunun WhatsApp teslim ozeti. Ozellik kapaliysa veya duyuru WhatsApp istemiyorsa
+ * istek gonderilmez; teslim bildirimleri geldikce 60 sn'de bir yenilenir.
+ */
+export function useAnnouncementWhatsApp(id: string, requested: boolean) {
+  const { apt, enabled } = useApt();
+  const on = useFeature('channels.whatsapp');
+  return useQuery({
+    queryKey: announcementKeys.whatsapp(apt, id),
+    queryFn: ({ signal }) => announcementsApi.whatsapp(id, signal),
+    enabled: enabled && on && requested,
+    refetchInterval: 60_000,
   });
 }
 

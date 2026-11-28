@@ -88,3 +88,19 @@ describe('gosterim durumu', () => {
     expect(displayStatus(draft({ status: 'published', expiresAt: '2026-11-09T09:00:00.000Z' }), NOW)).toBe('expired');
   });
 });
+
+describe('Adim 4 - WhatsApp secimi', () => {
+  it('yalnizca secilirse gonderilir; acil WhatsApp olmadan gitmez', () => {
+    const v = schema.parse({ ...valid, whatsapp: true, urgent: true });
+    expect(toCreateInput(v)).toMatchObject({ whatsapp: true, urgent: true });
+    expect(toCreateInput(schema.parse({ ...valid, urgent: true }))).not.toHaveProperty('urgent');
+    expect(schema.parse(valid)).toMatchObject({ whatsapp: false, urgent: false });
+  });
+
+  it('guncellemede daha once secili WhatsApp kapatilirsa false gonderilir; hic secilmediyse alan yok', () => {
+    const v = schema.parse(valid);
+    expect(toUpdateInput(v, 2, NOW)).not.toHaveProperty('whatsapp');
+    expect(toUpdateInput(v, 2, NOW, { whatsapp: true, urgent: true })).toMatchObject({ whatsapp: false, urgent: false });
+    expect(formDefaults(draft({ whatsapp: true, urgent: true }), NOW)).toMatchObject({ whatsapp: true, urgent: true });
+  });
+});

@@ -5,6 +5,9 @@ import { handleError } from './http/helpers.js';
 import { mfaAdminRoutes } from './modules/mfa/routes.js';
 import { type MfaService, createMfaService } from './modules/mfa/service.js';
 import { announcementRoutes } from './modules/announcements/routes.js';
+import { loadWhatsAppConfig } from './modules/whatsapp/provider.js';
+import { type WhatsAppStore, createDynamoWhatsAppStore } from './modules/whatsapp/store.js';
+import { type WebhookSecrets, createWhatsAppWebhookService, webhookSecretsFromConfig, whatsappWebhookRoutes } from './modules/whatsapp/webhook.js';
 import { auditRoutes, requestContext } from './modules/audit/routes.js';
 import type { AuditReader, CheckpointStore } from './modules/audit/repository.js';
 import { type MetricsEmitter, noopMetrics } from './observability/metrics.js';
@@ -206,6 +209,10 @@ export type AppConfig = {
   siteFeatures?: SiteFeatureReader;
   /** Adim 3: sakin gider dagilimi (testlerde sahte kaynakla). */
   expenseBreakdown?: (ctx: { apartmentId: string }, month?: string) => Promise<ExpenseBreakdown>;
+  /** Adim 4: WhatsApp teslim kayitlari (testler bellek ici depo verir). */
+  whatsappStore?: WhatsAppStore;
+  /** Adim 4: webhook gizli anahtarlari; `null` -> webhook kapali (404). Verilmezse WHATSAPP_PROVIDER'dan. */
+  whatsappWebhookSecrets?: (() => Promise<WebhookSecrets>) | null;
   /** Adim 1: platform / yonetici ozellik uclari (testlerde sahte depoyla). */
   featureService?: FeatureService;
 };
@@ -404,11 +411,20 @@ export function createApp(config: AppConfig) {
     }),
   );
 
+  // Adim 4: WhatsApp teslim kayitlari ve Meta webhook'u (kimliksiz; imza dogrulamali).
+  const whatsappStore = config.whatsappStore ?? createDynamoWhatsAppStore();
+  const whatsappSecrets = config.whatsappWebhookSecrets === undefined ? webhookSecretsFromConfig(loadWhatsAppConfig()) : (config.whatsappWebhookSecrets ?? undefined);
+  app.route(
+    '/api/webhooks/whatsapp',
+    whatsappWebhookRoutes({ ...(whatsappSecrets ? { secrets: whatsappSecrets } : {}), service: createWhatsAppWebhookService({ store: whatsappStore, metrics }) }),
+  );
   app.route(
     '/api/announcements',
     announcementRoutes({
       authenticate,
       service: config.announcementService ?? createAnnouncementService(),
+      features: siteFeatures,
+      whatsappDeliveries: (apartmentId, eventId) => whatsappStore.listDeliveries(apartmentId, eventId),
     }),
   );
   // Y1: anket / oylama. Oy hakki ve agirlik mulkiyet modulunun oy listesinden; sakin dairesi portal kuraliyla.

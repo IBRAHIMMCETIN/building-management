@@ -481,6 +481,62 @@ variable "payments_pos_fixed_fee_kurus" {
   }
 }
 
+# Adim 4 - WhatsApp kanali (whatsapp.tf). Varsayilan kapali; gizli anahtarlar degisken DEGILDIR (Secrets Manager).
+variable "whatsapp_provider" {
+  type        = string
+  default     = "disabled"
+  description = "WhatsApp saglayicisi: disabled | mock | meta."
+
+  validation {
+    condition     = contains(["disabled", "mock", "meta"], var.whatsapp_provider)
+    error_message = "whatsapp_provider disabled, mock veya meta olmalidir."
+  }
+}
+
+variable "whatsapp_phone_number_id" {
+  type        = string
+  default     = ""
+  description = "Meta WhatsApp telefon numarasi kimligi (Phone number ID; gizli degil). meta icin zorunlu."
+
+  validation {
+    condition     = can(regex("^([0-9]{5,32})?$", var.whatsapp_phone_number_id))
+    error_message = "whatsapp_phone_number_id bos ya da 5-32 haneli sayi olmalidir."
+  }
+}
+
+variable "whatsapp_graph_version" {
+  type        = string
+  default     = "v21.0"
+  description = "Meta Graph API surumu (or. v21.0)."
+
+  validation {
+    condition     = can(regex("^v[0-9]{1,3}\\.[0-9]$", var.whatsapp_graph_version))
+    error_message = "whatsapp_graph_version vNN.N biciminde olmalidir."
+  }
+}
+
+variable "whatsapp_webhook_rate_limit" {
+  type        = number
+  default     = 10
+  description = "Kimliksiz WhatsApp webhook rotalari icin saniyede ortalama istek (rota bazli throttling; patlama 2 kati)."
+
+  validation {
+    condition     = var.whatsapp_webhook_rate_limit > 0
+    error_message = "whatsapp_webhook_rate_limit pozitif olmalidir."
+  }
+}
+
+variable "whatsapp_failed_alarm_threshold" {
+  type        = number
+  default     = 5
+  description = "15 dakikada kalici WhatsApp gonderim / teslim hatasi alarm esigi."
+
+  validation {
+    condition     = var.whatsapp_failed_alarm_threshold >= 1
+    error_message = "whatsapp_failed_alarm_threshold en az 1 olmalidir."
+  }
+}
+
 variable "payments_callback_rate_limit" {
   type        = number
   default     = 5

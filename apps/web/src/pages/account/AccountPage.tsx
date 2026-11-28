@@ -11,6 +11,7 @@ import { MFA_SETUP_PATH } from '@/lib/auth/mfa';
 import { formatDateTime } from '@/lib/dates';
 import { ROLE_LABELS } from '@/types/roles';
 import { NotificationPreferencesCard } from './NotificationPreferencesCard';
+import { WhatsAppConsentCard } from './WhatsAppConsentCard';
 
 const MFA_STATUS_META: Record<MfaStatus['status'], { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
   enabled: { label: 'Açık', tone: 'success' },
@@ -61,6 +62,9 @@ export function AccountPage() {
       </Card>
 
       {showPrefs && <NotificationPreferencesCard />}
+
+      {/* Adim 4: sakinin WhatsApp izni (site `channels.whatsapp` acik degilse kart kendini gizler). */}
+      {isResident && <WhatsAppConsentCard />}
 
       {showMfa && (
         <Card className="flex flex-col gap-3">

@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Alert, Button, Dialog, FormField, Input, Textarea } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import { useApproveAnnouncement, useCreateAnnouncement, useUpdateAnnouncement } from '@/hooks/useAnnouncements';
 import type { Announcement } from '@/lib/api/announcements';
 import { errorMessage } from '@/lib/api/errors';
@@ -29,6 +30,8 @@ export function AnnouncementDialog({ open, onClose, announcement, blocks }: Prop
   const [intent, setIntent] = useState<Intent>('draft');
   const [outcome, setOutcome] = useState<Outcome>(null);
   const editing = Boolean(announcement);
+  // Adim 4: WhatsApp secenegi yalnizca site `channels.whatsapp` aciksa gorunur.
+  const whatsappOn = useFeature('channels.whatsapp');
 
   const form = useForm<AnnouncementForm, unknown, AnnouncementValues>({
     resolver: zodResolver(announcementSchema),
@@ -37,6 +40,7 @@ export function AnnouncementDialog({ open, onClose, announcement, blocks }: Prop
   const { errors } = form.formState;
   const timing = form.watch('timing');
   const selectedBlocks = form.watch('blockIds');
+  const whatsapp = form.watch('whatsapp');
 
   useEffect(() => {
     if (!open) return;
@@ -62,8 +66,8 @@ export function AnnouncementDialog({ open, onClose, announcement, blocks }: Prop
       let saved: Announcement;
       try {
         saved = announcement
-          ? await update.mutateAsync({ id: announcement.announcementId, input: toUpdateInput(v, announcement.version) })
-          : await create.mutateAsync(toCreateInput(v));
+          ? await update.mutateAsync({ id: announcement.announcementId, input: toUpdateInput(whatsappOn ? v : { ...v, whatsapp: false, urgent: false }, announcement.version, new Date(), announcement) })
+          : await create.mutateAsync(toCreateInput(whatsappOn ? v : { ...v, whatsapp: false, urgent: false }));
       } catch (err) {
         applyApiFieldError(err, form.setError, FORM_FIELDS);
         return;
@@ -169,6 +173,31 @@ export function AnnouncementDialog({ open, onClose, announcement, blocks }: Prop
             <Input type="datetime-local" min={nowIstanbulLocal()} {...form.register('expiresAt')} />
           </FormField>
         </div>
+
+        {whatsappOn && (
+          <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">
+            <legend className="flex items-center gap-1.5 px-1 text-small font-medium">
+              <MessageCircle className="size-4 text-muted" aria-hidden="true" />
+              WhatsApp
+            </legend>
+            <label className="inline-flex items-start gap-2 text-body">
+              <input type="checkbox" className="mt-1 size-4 accent-accent" {...form.register('whatsapp')} />
+              <span>
+                WhatsApp ile de gönder
+                <span className="block text-small text-muted">
+                  Yalnızca WhatsApp izni veren sakinlere, onaylı şablonla başlık gider; metnin tamamı uygulamada okunur. Başlıkta reklam, kampanya, yüzde veya bağlantı olamaz.
+                </span>
+              </span>
+            </label>
+            <label className={`inline-flex items-start gap-2 text-body ${whatsapp ? '' : 'opacity-60'}`}>
+              <input type="checkbox" className="mt-1 size-4 accent-accent" disabled={!whatsapp} {...form.register('urgent')} />
+              <span>
+                Acil duyuru
+                <span className="block text-small text-muted">WhatsApp mesajı "ACİL duyuru" olarak gider. Su kesintisi, asansör arızası gibi durumlar için kullanın.</span>
+              </span>
+            </label>
+          </fieldset>
+        )}
 
         <p className="text-small text-muted">Yayınlanan duyuru değiştirilemez. Düzeltme için arşivleyip yenisini oluşturun.</p>
 

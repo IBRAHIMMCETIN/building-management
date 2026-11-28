@@ -74,6 +74,10 @@ export type Announcement = TableKeys &
   approvedBy?: string;
   approvedAt?: IsoDateTime;
   archivedAt?: IsoDateTime;
+  /** Adim 4: yayinda WhatsApp ile de gonderilsin (site `channels.whatsapp` aciksa). */
+  whatsapp?: boolean;
+  /** Adim 4: acil duyuru (WhatsApp'ta "ACİL duyuru" sablonu). */
+  urgent?: boolean;
 };
 
 /** Sakinin gorebilecegi alt cariler (iliski + oturma durumuna gore). */

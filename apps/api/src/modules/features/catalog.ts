@@ -108,9 +108,9 @@ export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = 
     key: 'channels.whatsapp',
     area: 'channels',
     label: 'WhatsApp bildirimleri',
-    description: 'Bildirimlerin WhatsApp kanalından gönderilmesi (Adım 4).',
+    description:
+      'Aidat hatırlatma, yeni aidat, ödeme alındı, gecikme ve yöneticinin seçtiği duyurular onaylı WhatsApp şablonlarıyla, yalnızca izin veren sakinlere gönderilir. Kapalıyken e-posta ve mobil bildirim aynen sürer.',
     defaults: { legacy: false, simple: false },
-    upcoming: true,
   },
   'auth.phoneOtp': {
     key: 'auth.phoneOtp',

@@ -19,6 +19,9 @@ export function makeAnnouncementSchema(now: () => Date = () => new Date()) {
       timing: z.enum(TIMINGS),
       publishAt: z.string(),
       expiresAt: z.string(),
+      /** Adim 4: yalnizca `channels.whatsapp` acik sitede gosterilir. */
+      whatsapp: z.boolean().default(false),
+      urgent: z.boolean().default(false),
     })
     .superRefine((v, ctx) => {
       const current = nowIstanbulLocal(now());
@@ -48,7 +51,7 @@ export const FORM_FIELDS = ['title', 'body', 'blockIds', 'publishAt', 'expiresAt
 
 /** Duzenlenen taslagin yayin zamani 1 dakikadan daha ilerideyse "planli" sayilir. */
 export function formDefaults(a?: Announcement, now: Date = new Date()): AnnouncementForm {
-  if (!a) return { title: '', body: '', blockIds: [], timing: 'now', publishAt: '', expiresAt: '' };
+  if (!a) return { title: '', body: '', blockIds: [], timing: 'now', publishAt: '', expiresAt: '', whatsapp: false, urgent: false };
   const scheduled = Date.parse(a.publishAt) > now.getTime() + 60_000;
   return {
     title: a.title,
@@ -57,6 +60,8 @@ export function formDefaults(a?: Announcement, now: Date = new Date()): Announce
     timing: scheduled ? 'scheduled' : 'now',
     publishAt: scheduled ? isoToIstanbulLocal(a.publishAt) : '',
     expiresAt: a.expiresAt ? isoToIstanbulLocal(a.expiresAt) : '',
+    whatsapp: a.whatsapp === true,
+    urgent: a.urgent === true,
   };
 }
 
@@ -68,12 +73,21 @@ export function toCreateInput(v: AnnouncementValues): CreateAnnouncementInput {
     blockIds: v.blockIds.length ? v.blockIds : undefined,
     publishAt: v.timing === 'scheduled' ? istanbulLocalToIso(v.publishAt) : undefined,
     expiresAt: v.expiresAt ? istanbulLocalToIso(v.expiresAt) : undefined,
+    ...(v.whatsapp ? { whatsapp: true } : {}),
+    ...(v.whatsapp && v.urgent ? { urgent: true } : {}),
   };
 }
 
-/** Guncellemede bos alan `null` ile temizlenir; "hemen" -> simdi (onayda zaten simdiye cekilir). */
-export function toUpdateInput(v: AnnouncementValues, version: number, now: Date = new Date()): UpdateAnnouncementInput {
+/**
+ * Guncellemede bos alan `null` ile temizlenir; "hemen" -> simdi (onayda zaten simdiye cekilir).
+ * WhatsApp secimi yalnizca acik ya da daha once acik olduysa gonderilir (kapatma `false` ile).
+ */
+export function toUpdateInput(v: AnnouncementValues, version: number, now: Date = new Date(), previous?: Pick<Announcement, 'whatsapp' | 'urgent'>): UpdateAnnouncementInput {
+  const whatsapp = v.whatsapp;
+  const urgent = v.whatsapp && v.urgent;
   return {
+    ...(whatsapp || previous?.whatsapp ? { whatsapp } : {}),
+    ...(urgent || previous?.urgent ? { urgent } : {}),
     version,
     title: v.title,
     body: v.body,
