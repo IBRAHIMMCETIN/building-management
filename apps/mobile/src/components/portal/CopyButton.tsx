@@ -44,7 +44,8 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
         onPress={() => void copy()}
       />
       {state === 'failed' && (
-        <AppText variant="caption" tone="danger" style={styles.failed}>
+        // Soluk satir zemininde danger tonu AA'nin altinda kalir (4.4:1): metin rengi, orta kalinlik.
+        <AppText variant="caption" weight="medium" style={styles.failed}>
           {COPY_FAILED_MESSAGE}
         </AppText>
       )}
@@ -55,5 +56,5 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
 const styles = StyleSheet.create({
   // marginLeft auto: dar ekranda uzun IBAN'in altina inince de saga hizali kalir.
   wrap: { marginLeft: 'auto', alignItems: 'flex-end', gap: space(1) },
-  failed: { maxWidth: space(50), textAlign: 'right' },
+  failed: { maxWidth: space(48), textAlign: 'right' },
 });

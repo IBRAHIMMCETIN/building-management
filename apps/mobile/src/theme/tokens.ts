@@ -113,8 +113,8 @@ export const typeScale = {
   heading: { fontSize: 20, lineHeight: 26 },
   title: { fontSize: 32, lineHeight: 38 },
   caption: { fontSize: 12, lineHeight: 16 },
-  /** Ana sayfa "Borcunuz" tutari (web `text-4xl`): tek bakista okunan en buyuk rakam. */
-  display: { fontSize: 40, lineHeight: 46 },
+  /** Ana sayfa "Borcunuz" tutari (web telefonda `text-4xl`, 2.25rem / 2.5rem): tek bakista okunan en buyuk rakam. */
+  display: { fontSize: 36, lineHeight: 40 },
 } as const;
 
 /** Tailwind bosluk tabani (4 pt): space(4) = 16. */

@@ -11,7 +11,7 @@ import {
   monthLabel,
 } from '@bm/shared/portal/expenseChart';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import {
   ChartPie,
@@ -148,23 +148,29 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
   );
 }
 
-/** Onceki / sonraki ay: buyuk dokunma alani, sinirda pasif; ay adi degisince ekran okuyucuya okunur. */
+/**
+ * Onceki / sonraki ay (DateField takvimindeki ay dugmeleriyle ayni: yuvarlak, 44 pt, sinirda soluk).
+ * Ay adi degisince ekran okuyucuya okunur (Android canli bolge; iOS'ta VoiceOver duyurusu).
+ */
 function MonthStepper({ months, month, onChange }: { months: string[]; month: string; onChange: (m: string) => void }) {
   const { colors } = useTheme();
   const idx = months.indexOf(month);
   const older = months[idx + 1];
   const newer = idx > 0 ? months[idx - 1] : undefined;
+  const go = (target: string) => {
+    onChange(target);
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(monthLabel(target));
+  };
   const arrow = (label: string, Icon: LucideIcon, target: string | undefined) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !target }}
       disabled={!target}
-      hitSlop={4}
-      onPress={() => target && onChange(target)}
-      style={({ pressed }) => [styles.arrow, { borderColor: colors.borderStrong }, pressed && { backgroundColor: colors.surfaceMuted }, !target && styles.inactive]}
+      onPress={() => target && go(target)}
+      style={({ pressed }) => [styles.arrow, pressed && { backgroundColor: colors.surfaceMuted }, !target && styles.dim]}
     >
-      <Icon size={22} color={colors.text} aria-hidden />
+      <Icon size={20} color={colors.text} aria-hidden />
     </Pressable>
   );
   return (
@@ -239,8 +245,8 @@ const styles = StyleSheet.create({
   gap4: { gap: space(4) },
   titleBlock: { gap: space(1) },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
-  arrow: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: radii.md, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
-  inactive: { opacity: 0.4 },
+  arrow: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
+  dim: { opacity: 0.5 },
   monthLabel: { flex: 1, textAlign: 'center' },
   loading: { alignItems: 'center', gap: space(3) },
   empty: { borderRadius: radii.md, paddingHorizontal: space(4), paddingVertical: space(6), textAlign: 'center' },

@@ -152,6 +152,7 @@ function LatestAnnouncementsCard() {
   return (
     <Card>
       <CardTitle icon={<Megaphone size={20} color={colors.muted} aria-hidden />}>Son duyurular</CardTitle>
+      {list.isError && list.data && <RefetchErrorBanner error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending ? (
         <View accessible accessibilityRole="progressbar" accessibilityLabel="Duyurular yükleniyor" style={styles.gap2}>
           <Skeleton height={16} width="70%" />
