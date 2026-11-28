@@ -3,17 +3,25 @@
  * aylarin tahsilati dahil) ve ayin gelir / gider dagilimi (`GET /api/finance/dashboard/breakdown`):
  * sabit gruplar, hesap / kisi adi yok, roller ve kiraci (apartman) yalitimi.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import type { AuthClaims } from '../src/auth/claims.js';
 import type { Block, Site, Unit } from '../src/modules/core/types.js';
 import { ValidationError } from '../src/modules/core/validation.js';
 import { createMemoryDocumentStore } from '../src/modules/documents/store.js';
 import type { BudgetReader } from '../src/modules/finance/budgetModel.js';
-import { INCOME_GROUP_LABELS, buildMonthBreakdown, incomeGroupOf } from '../src/modules/finance/dashboardBreakdown.js';
+import { INCOME_GROUPS, INCOME_GROUP_LABELS, buildMonthBreakdown, incomeGroupOf } from '../src/modules/finance/dashboardBreakdown.js';
+import { EXPENSE_CATEGORIES } from '../src/modules/portal/expenseBreakdown.js';
+import {
+  EXPENSE_CATEGORIES as SHARED_EXPENSE_CATEGORIES,
+  INCOME_GROUPS as SHARED_INCOME_GROUPS,
+  INCOME_GROUP_LABELS as SHARED_INCOME_GROUP_LABELS,
+} from '../../../packages/shared/src/api/breakdownCategories.js';
+import { monthDeltas, paymentDelta } from '../src/modules/finance/monthSummary.js';
 import { type PeriodCheckSources, createPeriodService } from '../src/modules/finance/periods.js';
 import { createReportService } from '../src/modules/finance/reportService.js';
 import { type FinanceContext, createFinanceService } from '../src/modules/finance/service.js';
+import type { Transaction } from '../src/modules/finance/types.js';
 import { createFakeFinanceRepo } from './fakes/financeRepo.js';
 import { createFakeFiscalRepo } from './fakes/fiscalRepo.js';
 
@@ -46,10 +54,12 @@ function world(nowIso = '2026-11-25T09:00:00.000Z') {
   const now = new Date(nowIso);
   const fake = createFakeFinanceRepo(APT);
   const fiscal = createFakeFiscalRepo(fake.docs);
+  const aptUnits = [unit(APT, 'u1'), unit(APT, 'u2')];
   const units = new Map([
-    [APT, [unit(APT, 'u1'), unit(APT, 'u2')]],
+    [APT, aptUnits],
     [OTHER, [unit(OTHER, 'x1')]],
   ]);
+  const listTransactions = vi.spyOn(fake.repo, 'listTransactions');
   const unitsOf = (apt: string) => units.get(apt) ?? [];
   const core = { getUnit: async (apt: string, id: string) => unitsOf(apt).find((u) => u.unitId === id), listUnits: async (apt: string) => unitsOf(apt) };
   let n = 0;
@@ -109,7 +119,7 @@ function world(nowIso = '2026-11-25T09:00:00.000Z') {
     await expense('2026-11-03', 12000, 'exp-elevator');
     await expense('2026-11-04', 8000, 'exp-staff');
   }
-  return { fake, finance, reports, seed, close, charge, pay };
+  return { fake, finance, reports, seed, close, charge, pay, units: aptUnits, listTransactions };
 }
 
 const SEP_TO_NOV = [
@@ -130,7 +140,7 @@ describe('Genel Bakis tahakkuk / tahsilat serisi', () => {
     expect(d.collectionSeries.map((c) => c.period)).toEqual(d.series.map((s) => s.period));
   });
 
-  it('kapali aylarin tahsilati da gelir (anlik goruntude tahsilat yok); ozet ve islem yolu ayni', async () => {
+  it('kapali aylarin tahsilati kasa/banka ay ozetlerinden; ozet hazir degilse kapali ayda tahsilat bilinmiyor', async () => {
     const w = world();
     await w.seed();
     await w.close('2026-09');
@@ -138,11 +148,90 @@ describe('Genel Bakis tahakkuk / tahsilat serisi', () => {
     const summaryPath = await w.reports.dashboard(ctx);
     expect(summaryPath.lockedThrough).toBe('2026-10-31');
     expect(summaryPath.collectionSeries.slice(-3)).toEqual(SEP_TO_NOV);
-    // Ozet hazir degilse (eski site) islemlerden okunur: sonuc kurus kurus ayni.
+    // Ozet hazir degilse (eski site, backfill oncesi): acik ay islemlerden ayni; kapali ay icin tam
+    // tarama yapilmaz, tahsilat "bilinmiyor" (`collected` yok), tahakkuk anlik goruntuden.
     w.fake.monthStates.delete(APT);
-    const txPath = await w.reports.dashboard(ctx);
-    expect(txPath.collectionSeries).toEqual(summaryPath.collectionSeries);
-    expect(txPath.series).toEqual(summaryPath.series);
+    const legacy = await w.reports.dashboard(ctx);
+    expect(legacy.series).toEqual(summaryPath.series);
+    expect(legacy.collectionSeries.slice(-3)).toEqual([{ period: '2026-09', charged: 200000 }, { period: '2026-10', charged: 200000 }, SEP_TO_NOV[2]]);
+  });
+
+  it('okuma hacmi sinirli: kapali aylar icin yalnizca ay x kasa/banka anahtari; bolum sayisi artsa da ayni', async () => {
+    const w = world();
+    await w.seed();
+    // 40 ek bolum: her biri bir cari (alacak) hesabi acar; kapali ay okumasi bunlardan etkilenmemeli.
+    for (let i = 0; i < 40; i++) {
+      w.units.push(unit(APT, `x${i}`));
+      await w.charge(`x${i}`, '2026-09-01', 1000);
+    }
+    await w.close('2026-09');
+    await w.close('2026-10');
+    const ranges: [string, string | undefined][] = [];
+    const keySets: { month: string; accountId: string }[][] = [];
+    const list = w.fake.repo.listMonthSummaries?.bind(w.fake.repo);
+    const get = w.fake.repo.getMonthSummaries?.bind(w.fake.repo);
+    w.fake.repo.listMonthSummaries = async (apt, from, to) => {
+      ranges.push([from, to]);
+      return (await list?.(apt, from, to)) ?? [];
+    };
+    w.fake.repo.getMonthSummaries = async (apt, keys) => {
+      keySets.push([...keys]);
+      return (await get?.(apt, keys)) ?? [];
+    };
+    const txCalls = w.listTransactions.mock.calls.length;
+    const d = await w.reports.dashboard(ctx);
+    expect(d.collectionSeries.find((c) => c.period === '2026-09')).toEqual({ period: '2026-09', charged: 240000, collected: 100000, collectionRatePct: 41.67 });
+    expect(d.series.at(-1)).toMatchObject({ period: '2026-11', income: 230000, expense: 20000 });
+    // Ay araligi taramasi yok (acilis okunmaz); islem listesi okunmaz.
+    expect(ranges).toEqual([]);
+    expect(w.listTransactions.mock.calls.length).toBe(txCalls);
+    // Yalnizca gelir / gider / kasa / banka hesaplarinin (ay, hesap) anahtarlari: cari (bolum) hesabi yok.
+    const typeOf = new Map([...w.fake.accounts.values()].filter((a) => a.siteId === APT).map((a) => [a.accountId, a.type]));
+    const relevant = [...typeOf.values()].filter((t) => ['income', 'expense', 'cash', 'bank'].includes(t)).length;
+    const all = keySets.flat();
+    expect(all.every((k) => ['income', 'expense', 'cash', 'bank'].includes(typeOf.get(k.accountId) ?? ''))).toBe(true);
+    expect(all.length).toBeLessThanOrEqual(12 * relevant);
+    expect([...typeOf.values()].filter((t) => t === 'receivable').length).toBeGreaterThan(40);
+    // Kapali aylarin tahsilati: tek toplu okuma, (kapali ay sayisi) x (kasa + banka) anahtar.
+    const closedBatch = keySets.find((ks) => ks.every((k) => k.month === '2026-09' || k.month === '2026-10'));
+    expect(closedBatch).toHaveLength(2 * 2);
+    expect(new Set(closedBatch?.map((k) => k.accountId))).toEqual(new Set(['cash', 'bank']));
+  });
+
+  it('tahsilatin ters kaydi tahsilattan duser (ozet ve islem yolu ayni)', async () => {
+    const w = world();
+    await w.seed();
+    const extra = await w.pay('u2', '2026-11-12', 40000);
+    expect((await w.reports.dashboard(ctx)).thisMonth.collected).toBe(90000);
+    const rev = await w.finance.reverseTransaction(ctx, extra.transaction.transactionId, { reason: 'Hatali kayit', date: '2026-11-20' });
+    expect(rev.transaction).toMatchObject({ kind: 'reversal', reversedKind: 'payment' });
+    const summaryPath = await w.reports.dashboard(ctx);
+    expect(summaryPath.thisMonth).toEqual({ period: '2026-11', charged: 230000, collected: 50000, collectionRatePct: 21.74 });
+    expect(summaryPath.collectionSeries.at(-1)).toEqual(summaryPath.thisMonth);
+    // Kasa ay ozetinde net tahsilat girisi (p) 50.000.
+    expect(w.fake.monthSummaries.get(`${APT}|2026-11|cash`)?.p).toBe(50000);
+    w.fake.monthStates.delete(APT);
+    expect((await w.reports.dashboard(ctx)).thisMonth).toEqual(summaryPath.thisMonth);
+    // Kapandiktan sonra da (kasa/banka ay ozetinden) ayni.
+    w.fake.monthStates.set(APT, { PK: `APT#${APT}`, SK: 'MSUMSTATE', entityType: 'MONTH_SUMMARY_STATE', siteId: APT, ready: true, source: 'new_site', readyAt: '2026-01-01T00:00:00.000Z' });
+    await w.close('2026-09');
+    await w.close('2026-10');
+    expect((await w.reports.dashboard(ctx)).collectionSeries.slice(-3)).toEqual([SEP_TO_NOV[0], SEP_TO_NOV[1], summaryPath.thisMonth]);
+  });
+
+  it('ay ozeti kurali: tahsilat ters kaydi p dusurur; diger ters kayitlar ve tahakkuk p degistirmez', () => {
+    const line = (accountId: string, side: 'debit' | 'credit', amount: number) => ({ accountId, side, amount }) as Transaction['lines'][number];
+    const tx = (kind: Transaction['kind'], lines: Transaction['lines'], reversedKind?: Transaction['kind']) =>
+      ({ kind, date: '2026-11-05', lines, ...(reversedKind ? { reversedKind } : {}) }) as Transaction;
+    const deltas = monthDeltas([
+      tx('payment', [line('cash', 'debit', 1000), line('recv-u1', 'credit', 1000)]),
+      tx('reversal', [line('cash', 'credit', 400), line('recv-u1', 'debit', 400)], 'payment'),
+      tx('reversal', [line('cash', 'credit', 300), line('exp-cleaning', 'debit', 300)], 'expense'),
+      tx('dues_charge', [line('recv-u1', 'debit', 500), line('income-dues', 'credit', 500)]),
+    ]);
+    expect(deltas.get('2026-11|cash')).toMatchObject({ d: 1000, c: 700, p: 600 });
+    expect(deltas.get('2026-11|recv-u1')?.p).toBe(0);
+    expect(paymentDelta({ kind: 'reversal' }, { side: 'credit', amount: 10 })).toBe(0);
   });
 });
 
@@ -179,6 +268,12 @@ describe('Genel Bakis ayin gelir / gider dagilimi', () => {
     expect(b.result).toBe(204500 - 100000);
     expect(incomeGroupOf('income-heating')).toBe('heating');
     expect(Object.keys(INCOME_GROUP_LABELS)).toEqual(['dues', 'late_fee', 'heating', 'fixtures', 'other']);
+  });
+
+  it('web / mobil ortak paketle esit: gelir gruplari, etiketleri ve gider kategorileri (API ortak paketi import etmez)', () => {
+    expect([...SHARED_INCOME_GROUPS]).toEqual([...INCOME_GROUPS]);
+    expect(SHARED_INCOME_GROUP_LABELS).toEqual(INCOME_GROUP_LABELS);
+    expect([...SHARED_EXPENSE_CATEGORIES]).toEqual([...EXPENSE_CATEGORIES]);
   });
 
   it('bu ay varsayilan; personel gideri "Diger"de; hesap ve kisi adi donmez; kapali ay isaretli', async () => {

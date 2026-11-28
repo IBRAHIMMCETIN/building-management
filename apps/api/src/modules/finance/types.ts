@@ -231,6 +231,12 @@ export type Transaction = TableKeys & {
   reference?: string;
   batchId?: string;
   reversalOf?: string;
+  /**
+   * Ters kaydin geri aldigi islemin turu (`kind: 'reversal'`; tahsilat / banka ters kaydi yollarinda
+   * yazilir). Tahsilat ters kaydi hesap-ay ozetinin tahsilat girisini (`p`) dusurur: Genel Bakis
+   * tahsilati net olur. Bu alandan once yazilmis ters kayitlarda yoktur (README "Genel Bakis").
+   */
+  reversedKind?: TransactionKind;
   reason?: string;
   lines: TransactionLine[];
   totalAmount: Kurus;

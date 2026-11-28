@@ -276,6 +276,11 @@ export function createFakeFinanceRepo(defaultApartmentId = 'apt-1') {
         .filter((x) => x.siteId === apt && x.month >= fromMonth && x.month <= toMonth)
         .sort((a, b) => a.SK.localeCompare(b.SK))
         .map((x) => structuredClone(x)),
+    getMonthSummaries: async (apt, keys) =>
+      keys.flatMap((key) => {
+        const item = monthSummaries.get(`${apt}|${key.month}|${key.accountId}`);
+        return item ? [structuredClone(item)] : [];
+      }),
     setLegacyMonthSummary: async (apt, month, accountId, legacy) => {
       const mk = `${apt}|${month}|${accountId}`;
       const cur = monthSummaries.get(mk);
