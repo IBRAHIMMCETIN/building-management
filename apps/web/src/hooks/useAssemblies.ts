@@ -42,9 +42,10 @@ function useApt() {
   return { apt: user?.apartmentId ?? '', enabled: !!user?.apartmentId && canRead };
 }
 
-export function useAssemblies() {
+/** `active: false`: sorgu calismaz (Genel Bakis: `modules.pollsAssemblies` kapali). */
+export function useAssemblies(active = true) {
   const { apt, enabled } = useApt();
-  return useQuery({ queryKey: assemblyKeys.list(apt), queryFn: ({ signal }) => assembliesApi.list(signal).then((r) => r.items), enabled });
+  return useQuery({ queryKey: assemblyKeys.list(apt), queryFn: ({ signal }) => assembliesApi.list(signal).then((r) => r.items), enabled: enabled && active });
 }
 
 export function useAssembly(id: string | undefined) {
@@ -146,9 +147,9 @@ export function useUpdateServiceAttempt(id: string) {
 // Toplanti disinda yazili riza
 // ---------------------------------------------------------------------------
 
-export function useConsents() {
+export function useConsents(active = true) {
   const { apt, enabled } = useApt();
-  return useQuery({ queryKey: assemblyKeys.consents(apt), queryFn: ({ signal }) => assembliesApi.consents(signal).then((r) => r.items), enabled });
+  return useQuery({ queryKey: assemblyKeys.consents(apt), queryFn: ({ signal }) => assembliesApi.consents(signal).then((r) => r.items), enabled: enabled && active });
 }
 
 export function useConsent(cid: string | undefined) {

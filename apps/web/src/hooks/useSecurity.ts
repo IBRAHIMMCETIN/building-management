@@ -36,6 +36,28 @@ export function useAuditLog(filters: AuditFilters) {
   });
 }
 
+/** API ile ayni (audit/routes.ts `AUDIT_READ_ROLES`): apartman zincirini okuyan roller. */
+const AUDIT_READ: readonly string[] = ['apartment_manager', 'management_company', 'observer'];
+
+/**
+ * Genel Bakis "Son hareketler": apartman zincirinin en yeni kayitlari. Yalnizca okuma rolleri;
+ * kayit gorunumu sade tutulur (islem adi, rol, zaman), kisi adi ve gerekce gosterilmez.
+ */
+export function useRecentActivity(limit = 8) {
+  const { user } = useAuth();
+  const enabled = !!user?.apartmentId && !!user.role && AUDIT_READ.includes(user.role);
+  return {
+    enabled,
+    query: useQuery({
+      queryKey: [...securityKeys.audit('apartment', user?.apartmentId, {}), 'recent', limit] as const,
+      queryFn: ({ signal }) => auditApi.recent(limit, signal).then((r) => r.items),
+      enabled,
+      retry,
+      staleTime: 30_000,
+    }),
+  };
+}
+
 export function useAuditIntegrity() {
   const scope = useAuditScope();
   const { user } = useAuth();

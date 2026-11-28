@@ -37,9 +37,10 @@ export function useEquipmentList(q: EquipmentListQuery) {
   return useQuery({ queryKey: equipmentKeys.list(apt, q), queryFn: ({ signal }) => equipmentApi.list(q, signal), enabled, placeholderData: keepPreviousData });
 }
 
-export function useEquipmentExpiring() {
+/** `active: false`: sorgu calismaz (Genel Bakis: `modules.equipment` kapali). */
+export function useEquipmentExpiring(active = true) {
   const { apt, enabled } = useApt();
-  return useQuery({ queryKey: equipmentKeys.expiring(apt), queryFn: ({ signal }) => equipmentApi.expiring(30, signal).then((r) => r.items), enabled });
+  return useQuery({ queryKey: equipmentKeys.expiring(apt), queryFn: ({ signal }) => equipmentApi.expiring(30, signal).then((r) => r.items), enabled: enabled && active });
 }
 
 export function useEquipment(id: string | null) {
