@@ -1,9 +1,14 @@
+import { FEATURE_KEYS, type FeatureKey } from '@bm/shared/features/catalog';
+import { recentMonths } from '@bm/shared/api/portal';
+import { currentIstanbulMonth, monthLabel } from '@bm/shared/portal/expenseChart';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
-import { announcements, quote, summary, ticket } from '@/test/fixtures';
-import { renderApp } from '@/test/renderApp';
-import { AppState } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
+import { COPY_FAILED_MESSAGE } from '@/components/portal/CopyButton';
 import { PortalForegroundRefresh } from '@/hooks/useAppForeground';
+import { announcements, expenseBreakdown, paymentReference, quote, receipts, summary, ticket } from '@/test/fixtures';
+import { renderApp } from '@/test/renderApp';
 import { HomeScreen } from './HomeScreen';
 
 const mockRouter = { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
@@ -19,20 +24,54 @@ const routes = (over: Record<string, unknown> = {}) => ({
   'GET /api/portal/tickets': { items: [ticket('1', 'resolved', ['confirm']), ticket('2', 'assigned')], total: 2 },
   'GET /api/portal/announcements': announcements(4),
   'GET /api/portal/payments/quote': quote(true),
+  'GET /api/portal/my-payment-reference': paymentReference(),
+  'GET /api/portal/my-receipts': receipts(),
+  'GET /api/portal/expense-breakdown': ({ query }: { query: Record<string, string> }) => expenseBreakdown(query.month ?? ''),
   ...over,
 });
+
+/** `GET /api/site-features`: verilen anahtarlar kapali, digerleri acik. */
+const siteFeatures = (off: FeatureKey[] = []) => ({
+  apartmentId: 'apt-dev-1',
+  version: 1,
+  profile: 'simple',
+  inherited: false,
+  overrides: {},
+  features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, !off.includes(k)])),
+});
+
+const thisMonth = currentIstanbulMonth();
 
 beforeEach(() => jest.clearAllMocks());
 
 describe('Ana Sayfa', () => {
-  it('borc karti: tutar, durum, gecikme uyarisi, siradaki ve son odeme', async () => {
+  it('Borcunuz karti: buyuk tutar, durum, gecikme uyarisi (sade dil)', async () => {
     await renderApp(<HomeScreen />, { routes: routes() });
-    expect(await screen.findByText('₺3.000,00')).toBeTruthy();
+    expect(await screen.findByText('Borcunuz')).toBeTruthy();
+    expect(screen.getByTestId('debt-amount')).toHaveTextContent('₺3.000,00');
+    expect(screen.getByLabelText('Borcunuz ₺3.000,00')).toBeTruthy();
     expect(screen.getByText('Gecikmede')).toBeTruthy();
     expect(screen.getByText('A Blok · Daire 3 · Malik')).toBeTruthy();
-    expect(screen.getByText(/₺1\.500,00 tutarın son ödeme tarihi 49 gün önce geçti\. Bugüne kadar işleyen gecikme tazminatı ₺73,50/)).toBeTruthy();
-    expect(screen.getByText(/Sıradaki: Aralık aidatı · son ödeme 10 Ara 2026/)).toBeTruthy();
-    expect(screen.getByText('Son ödeme: 7 Eyl 2026 · ₺1.500,00 (MKB-2026-0138)')).toBeTruthy();
+    expect(screen.getByText("₺1.500,00 tutarın son ödeme günü 49 gün önce geçti. Gecikme bedeli bugüne kadar ₺73,50; ayın 1'inde borcunuza eklenir.")).toBeTruthy();
+    // Muhasebe terimi yok; son odeme "Son ödemeleriniz" kartinda.
+    expect(screen.queryByText(/tazminat|avans|tahakkuk|cari/i)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Borç ayrıntısı' }));
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/resident/dues');
+  });
+
+  it('gecikme yoksa son odeme gunu', async () => {
+    await renderApp(<HomeScreen />, {
+      routes: routes({ 'GET /api/portal/my-summary': summary({ status: 'pending', overdueAmount: 0, accruedLateFee: 0, daysOverdue: 0, oldestOverdueDueDate: undefined }) }),
+    });
+    expect(await screen.findByText('10 Ara 2026')).toBeTruthy();
+    expect(screen.getByText(/Son ödeme günü:/)).toBeTruthy();
+  });
+
+  it('"Arıza bildir" buyuk birincil dugme yeni talep ekranini acar', async () => {
+    await renderApp(<HomeScreen />, { routes: routes() });
+    const [primary] = await screen.findAllByRole('button', { name: 'Arıza bildir' });
+    await fireEvent.press(primary!);
+    expect(mockRouter.push).toHaveBeenCalledWith('/resident/tickets/new');
   });
 
   it('talep ozeti ve son 3 duyuru', async () => {
@@ -79,18 +118,25 @@ describe('Ana Sayfa', () => {
     spy.mockRestore();
   });
 
-  it('online odeme kapaliysa elden / havale notu', async () => {
+  it('online odeme kapaliysa IBAN / elden notu; yonetim IBAN girmemisse yalnizca elden ve havale karti yok', async () => {
     await renderApp(<HomeScreen />, { routes: routes({ 'GET /api/portal/payments/quote': quote(false) }) });
-    expect(await screen.findByText('Ödemelerinizi apartman yöneticinize elden veya banka havalesiyle yapabilirsiniz.')).toBeTruthy();
+    expect(await screen.findByText("Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz.")).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Online öde' })).toBeNull();
+    screen.unmount();
+
+    await renderApp(<HomeScreen />, {
+      routes: routes({ 'GET /api/portal/payments/quote': quote(false), 'GET /api/portal/my-payment-reference': paymentReference({ bank: null, references: [] }) }),
+    });
+    expect(await screen.findByText('Ödemenizi yöneticinize elden yapabilirsiniz.')).toBeTruthy();
+    expect(screen.queryByText('Havale / EFT ile Öde')).toBeNull();
   });
 
-  it('borcu olmayan sakin', async () => {
+  it('borcu olmayan sakin: sade "Borcunuz yok"', async () => {
     await renderApp(<HomeScreen />, {
       routes: routes({ 'GET /api/portal/my-summary': summary({ status: 'no_debt', debt: 0, balance: -50000, advance: 50000, overdueAmount: 0, accruedLateFee: 0, daysOverdue: 0, oldestOverdueDueDate: undefined }) }),
     });
-    expect(await screen.findByText('Borcunuz bulunmamaktadır')).toBeTruthy();
-    expect(screen.getByText('₺500,00 avansınız var; sonraki aidatlarınızdan düşülecek.')).toBeTruthy();
+    expect(await screen.findByText('Borcunuz yok')).toBeTruthy();
+    expect(screen.getByText('₺500,00 fazla ödemeniz var; sonraki aidatlarınızdan düşülecek.')).toBeTruthy();
   });
 
   it('birden fazla daire: secici gosterilir, secilen daire unitId ile istenir', async () => {
@@ -120,7 +166,140 @@ describe('Ana Sayfa', () => {
     });
     expect(await screen.findByText('Sunucuda beklenmeyen bir hata oluştu.')).toBeTruthy();
     fail = false;
-    await fireEvent.press(screen.getByRole('button', { name: 'Tekrar dene' }));
-    await waitFor(() => expect(screen.getByText('₺3.000,00')).toBeTruthy());
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Tekrar dene' })[0]!);
+    await waitFor(() => expect(screen.getByTestId('debt-amount')).toHaveTextContent('₺3.000,00'));
+  });
+});
+
+describe('Ana Sayfa: havale bilgileri (IBAN ve referans kodu)', () => {
+  it('IBAN gruplu gosterilir; tek dokunusla bosluksuz kopyalanir, "Kopyalandı" ve ekran okuyucu duyurusu', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    await renderApp(<HomeScreen />, { routes: routes() });
+    expect(await screen.findByText('Havale / EFT ile Öde')).toBeTruthy();
+    expect(screen.getByLabelText('IBAN: TR33 0006 1005 1978 6457 8413 26')).toBeTruthy();
+    expect(screen.getByLabelText('Hesap sahibi: Gül Sitesi Yönetimi')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'IBAN kopyala' }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith('TR330006100519786457841326');
+    expect(await screen.findByText('Kopyalandı')).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith('IBAN kopyalandı');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ödeme referans kodu kopyala' }));
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('K7M2QA');
+    expect(announce).toHaveBeenLastCalledWith('Ödeme referans kodu kopyalandı');
+    announce.mockRestore();
+  });
+
+  it('pano kullanilamazsa elle kopyalama yolu yazilir ve okunur', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error('denied'));
+    await renderApp(<HomeScreen />, { routes: routes() });
+    await fireEvent.press(await screen.findByRole('button', { name: 'IBAN kopyala' }));
+    expect(await screen.findByText(COPY_FAILED_MESSAGE)).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith(COPY_FAILED_MESSAGE);
+    expect(screen.queryByText('Kopyalandı')).toBeNull();
+    announce.mockRestore();
+  });
+
+  it('iki odeme kodu: her biri etiketli', async () => {
+    await renderApp(<HomeScreen />, {
+      routes: routes({
+        'GET /api/portal/my-payment-reference': paymentReference({
+          references: [
+            { liableParty: 'owner', label: 'Kat maliki', code: 'K7M2QA' },
+            { liableParty: 'occupant', label: 'Sakin', code: 'B3C4DE' },
+          ],
+        }),
+      }),
+    });
+    expect(await screen.findByRole('button', { name: 'Ödeme referans kodu (Kat maliki) kopyala' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ödeme referans kodu (Sakin) kopyala' })).toBeTruthy();
+    expect(screen.getByText('Kat maliki ve sakin borçları ayrı izlenir: hangi borcu ödüyorsanız o kodu yazın.')).toBeTruthy();
+  });
+});
+
+describe('Ana Sayfa: gider halka grafigi', () => {
+  it('halka ve liste: ekran okuyucu ozeti, kalem adi + tutar + yuzde, renk kategoriye bagli dilimler', async () => {
+    await renderApp(<HomeScreen />, { routes: routes() });
+    expect(await screen.findByText('Aidatınız nereye gidiyor?')).toBeTruthy();
+    const donut = await screen.findByTestId('expense-donut');
+    expect(donut.props.accessibilityLabel).toBe(`${monthLabel(thisMonth)} giderleri toplam ₺10.000,00. En büyük kalem Isınma, %50. Her kalem aşağıdaki listede yazılı.`);
+    expect(screen.getByLabelText('Isınma: ₺5.000,00, %50')).toBeTruthy();
+    expect(screen.getByLabelText('Elektrik: ₺3.333,33, %33,3')).toBeTruthy();
+    expect(screen.getByLabelText('Diğer: ₺1.666,67, %16,7')).toBeTruthy();
+    expect(screen.getByLabelText('Toplam: ₺10.000,00')).toBeTruthy();
+    expect(screen.getAllByTestId(/^donut-segment-/).map((s) => s.props.testID)).toEqual(['donut-segment-heating', 'donut-segment-electricity', 'donut-segment-other']);
+    // Personel / kisi / firma adi yok.
+    expect(screen.queryByText(/Personel|personel/)).toBeNull();
+  });
+
+  it('onceki / sonraki ay: secilen ay istenir; bu aydan ileri ve 12 aydan geri gidilmez', async () => {
+    const { calls } = await renderApp(<HomeScreen />, { routes: routes() });
+    await screen.findByTestId('expense-donut');
+    const next = screen.getByRole('button', { name: 'Sonraki ay' });
+    expect(next).toBeDisabled();
+    const months = recentMonths(thisMonth, 12);
+    await fireEvent.press(screen.getByRole('button', { name: 'Önceki ay' }));
+    expect(await screen.findByText(monthLabel(months[1]!))).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/portal/expense-breakdown' && c.query.month === months[1])).toBe(true));
+    for (let i = 2; i < 12; i++) await fireEvent.press(screen.getByRole('button', { name: 'Önceki ay' }));
+    expect(await screen.findByText(monthLabel(months[11]!))).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Önceki ay' })).toBeDisabled();
+  });
+
+  it('gider girilmemis ay: sade bos durum', async () => {
+    await renderApp(<HomeScreen />, { routes: routes({ 'GET /api/portal/expense-breakdown': ({ query }: { query: Record<string, string> }) => expenseBreakdown(query.month ?? '', true) }) });
+    expect(await screen.findByText(`${monthLabel(thisMonth)} için henüz gider girilmedi.`)).toBeTruthy();
+    expect(screen.queryByTestId('expense-donut')).toBeNull();
+  });
+
+  it('yuklenemezse sade mesaj; "Tekrar dene" ile gelir', async () => {
+    let fail = true;
+    await renderApp(<HomeScreen />, {
+      routes: routes({ 'GET /api/portal/expense-breakdown': ({ query }: { query: Record<string, string> }) => (fail ? { status: 500, body: { error: 'internal' } } : expenseBreakdown(query.month ?? '')) }),
+    });
+    expect(await screen.findByText('Gider bilgisi şu an gösterilemiyor.')).toBeTruthy();
+    fail = false;
+    const retry = screen.getAllByRole('button', { name: 'Tekrar dene' });
+    await fireEvent.press(retry[retry.length - 1]!);
+    expect(await screen.findByTestId('expense-donut')).toBeTruthy();
+  });
+});
+
+describe('Ana Sayfa: son odemeler', () => {
+  it('iptal edilmemis son 3 odeme: tarih, odeme yolu, tutar', async () => {
+    await renderApp(<HomeScreen />, { routes: routes() });
+    expect(await screen.findByLabelText('6 Eki 2026, Havale / EFT, ₺1.500,00')).toBeTruthy();
+    expect(screen.getByLabelText('4 Eyl 2026, Elden, ₺1.500,00')).toBeTruthy();
+    expect(screen.getByLabelText('7 Ağu 2026, Havale / EFT, ₺1.200,00')).toBeTruthy();
+    expect(screen.queryByText('₺990,00')).toBeNull();
+    expect(screen.queryByLabelText(/7 Tem 2026/)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Tüm ödemeler ve borç ayrıntısı' }));
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/resident/dues');
+  });
+
+  it('henuz odeme yoksa sade bos durum', async () => {
+    await renderApp(<HomeScreen />, { routes: routes({ 'GET /api/portal/my-receipts': { unitId: 'u-3', items: [] } }) });
+    expect(await screen.findByText('Henüz kayıtlı ödemeniz yok.')).toBeTruthy();
+  });
+});
+
+describe('Ana Sayfa: site ozellikleri', () => {
+  it('resident.expenseChart kapali: grafik yok ve istek atilmaz; payments.online kapali: tutar istenmez, havale notu', async () => {
+    const { calls } = await renderApp(<HomeScreen />, {
+      siteFeatures: true,
+      routes: routes({ 'GET /api/site-features': siteFeatures(['resident.expenseChart', 'payments.online']) }),
+    });
+    expect(await screen.findByText("Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz.")).toBeTruthy();
+    expect(await screen.findByText('Havale / EFT ile Öde')).toBeTruthy();
+    expect(screen.queryByText('Aidatınız nereye gidiyor?')).toBeNull();
+    expect(calls.some((c) => c.path === '/api/portal/expense-breakdown')).toBe(false);
+    expect(calls.some((c) => c.path === '/api/portal/payments/quote')).toBe(false);
+  });
+
+  it('ozellikler acik: grafik ve "Online öde"', async () => {
+    await renderApp(<HomeScreen />, { siteFeatures: true, routes: routes({ 'GET /api/site-features': siteFeatures() }) });
+    expect(await screen.findByTestId('expense-donut')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Online öde' })).toBeTruthy();
   });
 });

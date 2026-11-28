@@ -81,3 +81,41 @@ export const quote = (enabled: boolean, totalDue = 307350) => ({
   parties: [],
   totalDue,
 });
+
+/** Ana sayfa: havale bilgileri (IBAN + odeme referans kodu). `bank: null`: yonetim IBAN girmemis. */
+export const paymentReference = (over: Record<string, unknown> = {}) => ({
+  unitId: 'u-3',
+  unitLabel: 'A Blok · Daire 3',
+  bank: { iban: 'TR330006100519786457841326', accountHolderName: 'Gül Sitesi Yönetimi', bankName: 'Ziraat Bankası' },
+  references: [{ liableParty: 'owner', label: 'Kat maliki', code: 'K7M2QA' }],
+  ...over,
+});
+
+/** Ana sayfa: makbuzlar (en yeni once; biri iptal edilmis). */
+export const receipts = () => ({
+  unitId: 'u-3',
+  items: [
+    { paymentId: 'p4', receiptNumber: 'MKB-2026-0140', paidAt: '2026-11-05', amount: 99_000, method: 'card', liableParty: 'owner', status: 'reversed' },
+    { paymentId: 'p3', receiptNumber: 'MKB-2026-0138', paidAt: '2026-10-06', amount: 150_000, method: 'bank_transfer', liableParty: 'owner', status: 'valid' },
+    { paymentId: 'p2', receiptNumber: 'MKB-2026-0112', paidAt: '2026-09-04', amount: 150_000, method: 'cash', liableParty: 'owner', status: 'valid' },
+    { paymentId: 'p1', receiptNumber: 'MKB-2026-0090', paidAt: '2026-08-07', amount: 120_000, method: 'bank_transfer', liableParty: 'owner', status: 'valid' },
+    { paymentId: 'p0', receiptNumber: 'MKB-2026-0070', paidAt: '2026-07-07', amount: 150_000, method: 'bank_transfer', liableParty: 'owner', status: 'valid' },
+  ],
+});
+
+/** Adim 3: aylik gider dagilimi (yuzdeler toplami tam 10.000 taban puan; "Diğer" en sonda). */
+export const expenseBreakdown = (month: string, empty = false) =>
+  empty
+    ? { month, currency: 'TRY', total: 0, empty: true, items: [], source: 'summary' }
+    : {
+        month,
+        currency: 'TRY',
+        total: 1_000_000,
+        empty: false,
+        source: 'summary',
+        items: [
+          { category: 'heating', label: 'Isınma', icon: 'flame', amount: 500_000, shareBp: 5000, percent: 50 },
+          { category: 'electricity', label: 'Elektrik', icon: 'zap', amount: 333_333, shareBp: 3333, percent: 33.33 },
+          { category: 'other', label: 'Diğer', icon: 'ellipsis', amount: 166_667, shareBp: 1667, percent: 16.67 },
+        ],
+      };

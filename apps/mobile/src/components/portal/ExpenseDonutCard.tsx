@@ -1,0 +1,256 @@
+import { type ExpenseBreakdown, type ExpenseCategory, recentMonths } from '@bm/shared/api/portal';
+import { formatTRY } from '@bm/shared/money';
+import {
+  EXPENSE_CATEGORY_ICON,
+  EXPENSE_CATEGORY_SERIES,
+  type ExpenseIconName,
+  currentIstanbulMonth,
+  donutArcs,
+  expenseChartSummary,
+  formatShare,
+  monthLabel,
+} from '@bm/shared/portal/expenseChart';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+import {
+  ChartPie,
+  ChevronLeft,
+  ChevronRight,
+  Droplets,
+  Ellipsis,
+  Flame,
+  type LucideIcon,
+  Shield,
+  Sparkles,
+  Trees,
+  Wrench,
+  Zap,
+} from '@/components/icons';
+import { AppText, Button, Card, CardTitle, Skeleton } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesProvider';
+import { useExpenseBreakdown } from '@/hooks/usePortal';
+import { MIN_TOUCH, radii, space } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
+import { RefetchErrorBanner } from './RefetchErrorBanner';
+
+/** Ikon adi ortak pakette (web ayni eslemeyi kullanir); burada mobil bileseni. */
+const ICONS: Record<ExpenseIconName, LucideIcon> = {
+  zap: Zap,
+  droplets: Droplets,
+  flame: Flame,
+  sparkles: Sparkles,
+  wrench: Wrench,
+  shield: Shield,
+  trees: Trees,
+  ellipsis: Ellipsis,
+};
+
+const SIZE = 200;
+const STROKE = 28;
+const R = (SIZE - STROKE) / 2;
+const C = 2 * Math.PI * R;
+/** Ekranda cizilen halka (web size-48). */
+const DRAWN = 192;
+const MONTHS_BACK = 12;
+
+function useCategoryColor() {
+  const { colors } = useTheme();
+  return (c: ExpenseCategory) => colors[EXPENSE_CATEGORY_SERIES[c]];
+}
+
+/**
+ * Halka (react-native-svg, BarTrack gibi): renk kategoriye bagli, dilimler arasi 2 birim yuzey boslugu.
+ * Ekran okuyucu tek oge olarak ozeti okur (ay, toplam, en buyuk kalem); her kalem ayrica listede.
+ */
+function Donut({ data }: { data: ExpenseBreakdown }) {
+  const colorOf = useCategoryColor();
+  const arcs = donutArcs(data.items, C);
+  return (
+    <View
+      style={styles.donut}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`${expenseChartSummary(data)} Her kalem aşağıdaki listede yazılı.`}
+      testID="expense-donut"
+    >
+      {/* Ilk dilim saat 12'den baslar: cizim gorunumu -90 derece doner (SVG `rotation` / `origin` web'de
+          gecersiz `transform-origin` ozniteligi uretir); ortadaki yazi donmez. */}
+      <View style={styles.rotated}>
+        <Svg width={DRAWN} height={DRAWN} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+          {arcs.map((a) => (
+            <Circle
+              key={a.category}
+              testID={`donut-segment-${a.category}`}
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={R}
+              fill="none"
+              stroke={colorOf(a.category)}
+              strokeWidth={STROKE}
+              strokeDasharray={[a.length, C - a.length]}
+              strokeDashoffset={-a.offset}
+            />
+          ))}
+        </Svg>
+      </View>
+      <View style={styles.center}>
+        <AppText variant="small" tone="muted">
+          Toplam
+        </AppText>
+        <AppText weight="bold" tabular>
+          {formatTRY(data.total)}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+/** Kalem listesi: renk kutusu + ikon + ad | tutar (kalin) ve yuzde. Renk tek basina anlam tasimaz. */
+function ItemList({ data }: { data: ExpenseBreakdown }) {
+  const { colors } = useTheme();
+  const colorOf = useCategoryColor();
+  return (
+    <View>
+      {data.items.map((i, idx) => {
+        const Icon = ICONS[EXPENSE_CATEGORY_ICON[i.category]];
+        return (
+          <View
+            key={i.category}
+            testID={`expense-row-${i.category}`}
+            accessible
+            accessibilityLabel={`${i.label}: ${formatTRY(i.amount)}, ${formatShare(i.shareBp)}`}
+            style={[styles.itemRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: colors.border }]}
+          >
+            <View style={[styles.swatch, { backgroundColor: colorOf(i.category) }]} />
+            <Icon size={18} color={colors.muted} aria-hidden />
+            <AppText weight="medium" style={styles.flex}>
+              {i.label}
+            </AppText>
+            <View style={styles.amount}>
+              <AppText weight="semibold" tabular>
+                {formatTRY(i.amount)}
+              </AppText>
+              <AppText variant="small" tone="muted" tabular>
+                {formatShare(i.shareBp)}
+              </AppText>
+            </View>
+          </View>
+        );
+      })}
+      <View style={[styles.totalRow, { borderTopColor: colors.border }]} accessible accessibilityLabel={`Toplam: ${formatTRY(data.total)}`}>
+        <AppText tone="muted">Toplam</AppText>
+        <AppText weight="semibold" tabular>
+          {formatTRY(data.total)}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+/** Onceki / sonraki ay: buyuk dokunma alani, sinirda pasif; ay adi degisince ekran okuyucuya okunur. */
+function MonthStepper({ months, month, onChange }: { months: string[]; month: string; onChange: (m: string) => void }) {
+  const { colors } = useTheme();
+  const idx = months.indexOf(month);
+  const older = months[idx + 1];
+  const newer = idx > 0 ? months[idx - 1] : undefined;
+  const arrow = (label: string, Icon: LucideIcon, target: string | undefined) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !target }}
+      disabled={!target}
+      hitSlop={4}
+      onPress={() => target && onChange(target)}
+      style={({ pressed }) => [styles.arrow, { borderColor: colors.borderStrong }, pressed && { backgroundColor: colors.surfaceMuted }, !target && styles.inactive]}
+    >
+      <Icon size={22} color={colors.text} aria-hidden />
+    </Pressable>
+  );
+  return (
+    <View style={styles.stepper}>
+      {arrow('Önceki ay', ChevronLeft, older)}
+      <AppText weight="semibold" accessibilityLiveRegion="polite" style={styles.monthLabel}>
+        {monthLabel(month)}
+      </AppText>
+      {arrow('Sonraki ay', ChevronRight, newer)}
+    </View>
+  );
+}
+
+/**
+ * Adim 3 - "Aidatınız nereye gidiyor?" (web: components/portal/ExpenseDonutCard.tsx). `resident.expenseChart`
+ * kapaliysa hic cizilmez ve istek atilmaz. Sitenin o ayki giderleri sade kategorilerle (kisi / firma adi
+ * yok); son 12 ay onceki / sonraki ay dugmeleriyle gezilir (web: ay secici).
+ */
+export function ExpenseDonutCard({ now }: { now?: Date }) {
+  const on = useFeature('resident.expenseChart');
+  const { colors } = useTheme();
+  const current = currentIstanbulMonth(now);
+  const months = useMemo(() => recentMonths(current, MONTHS_BACK), [current]);
+  const [month, setMonth] = useState(current);
+  const q = useExpenseBreakdown(month);
+
+  if (!on) return null;
+  const data = q.data;
+  const switching = !!q.isPlaceholderData;
+
+  return (
+    <Card>
+      <View style={styles.titleBlock}>
+        <CardTitle icon={<ChartPie size={20} color={colors.accent} aria-hidden />}>Aidatınız nereye gidiyor?</CardTitle>
+        <AppText variant="small" tone="muted">
+          Sitenin aylık giderleri.
+        </AppText>
+      </View>
+      <MonthStepper months={months} month={month} onChange={setMonth} />
+
+      {q.isError && data && !switching && <RefetchErrorBanner error={q.error} onRetry={() => void q.refetch()} />}
+      {q.isPending ? (
+        <View accessible accessibilityRole="progressbar" accessibilityLabel="Gider dağılımı yükleniyor" style={styles.loading}>
+          <Skeleton height={DRAWN} width={DRAWN} style={{ borderRadius: radii.full }} />
+          <Skeleton height={16} width="70%" />
+        </View>
+      ) : !data ? (
+        <View style={styles.gap2}>
+          <AppText variant="small" tone="muted">
+            Gider bilgisi şu an gösterilemiyor.
+          </AppText>
+          <Button variant="secondary" label="Tekrar dene" onPress={() => void q.refetch()} />
+        </View>
+      ) : data.empty ? (
+        <AppText variant="small" tone="muted" style={[styles.empty, { backgroundColor: colors.surfaceMuted }]}>
+          {`${monthLabel(data.month)} için henüz gider girilmedi.`}
+        </AppText>
+      ) : (
+        // Ay degisirken onceki ayin grafigi soluk kalir (mesgul); yeni ay gelince tam renk.
+        <View style={[styles.gap4, switching && styles.switching]} accessibilityState={{ busy: switching }}>
+          <Donut data={data} />
+          <ItemList data={data} />
+        </View>
+      )}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  gap2: { gap: space(2), alignItems: 'flex-start' },
+  gap4: { gap: space(4) },
+  titleBlock: { gap: space(1) },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
+  arrow: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: radii.md, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
+  inactive: { opacity: 0.4 },
+  monthLabel: { flex: 1, textAlign: 'center' },
+  loading: { alignItems: 'center', gap: space(3) },
+  empty: { borderRadius: radii.md, paddingHorizontal: space(4), paddingVertical: space(6), textAlign: 'center' },
+  switching: { opacity: 0.6 },
+  donut: { width: DRAWN, height: DRAWN, alignSelf: 'center' },
+  rotated: { transform: [{ rotate: '-90deg' }] },
+  center: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: MIN_TOUCH, paddingVertical: space(2) },
+  // Web `size-3 rounded-sm`: 12 pt yuvarlak renk kutusu.
+  swatch: { width: space(3), height: space(3), borderRadius: radii.sm },
+  amount: { alignItems: 'flex-end' },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth * 2, paddingTop: space(2) },
+});

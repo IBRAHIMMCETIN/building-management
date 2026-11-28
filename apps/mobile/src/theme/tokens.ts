@@ -25,6 +25,19 @@ export type Palette = {
   warning: string;
   danger: string;
   scrim: string;
+  /**
+   * Grafik serileri (theme.css `--color-series-*`; kategorik, durum renklerinden ayri). Sakin gider
+   * halka grafigi: 7 renk + notr "Diger" (validate_palette ile acik ve koyu temada dogrulandi).
+   * Kategori -> seri eslemesi ortak pakette (`EXPENSE_CATEGORY_SERIES`).
+   */
+  series1: string;
+  series2: string;
+  series3: string;
+  series4: string;
+  series5: string;
+  series6: string;
+  series7: string;
+  seriesOther: string;
 };
 
 export const palettes: Record<'light' | 'dark', Palette> = {
@@ -49,6 +62,14 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     warning: '#b45309',
     danger: '#dc2626',
     scrim: 'rgba(9, 9, 11, 0.5)',
+    series1: '#257de0',
+    series2: '#f47230',
+    series3: '#00b894',
+    series4: '#e09c00',
+    series5: '#ee7fac',
+    series6: '#008a17',
+    series7: '#6a4ce2',
+    seriesOther: '#8a8a8a',
   },
   dark: {
     bg: '#09090b',
@@ -71,6 +92,14 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     warning: '#fbbf24',
     danger: '#f87171',
     scrim: 'rgba(0, 0, 0, 0.65)',
+    series1: '#338ced',
+    series2: '#e76624',
+    series3: '#00a888',
+    series4: '#c48404',
+    series5: '#e24d8b',
+    series6: '#0aac23',
+    series7: '#8a76e8',
+    seriesOther: '#8a8a8a',
   },
 };
 
@@ -84,6 +113,8 @@ export const typeScale = {
   heading: { fontSize: 20, lineHeight: 26 },
   title: { fontSize: 32, lineHeight: 38 },
   caption: { fontSize: 12, lineHeight: 16 },
+  /** Ana sayfa "Borcunuz" tutari (web `text-4xl`): tek bakista okunan en buyuk rakam. */
+  display: { fontSize: 40, lineHeight: 46 },
 } as const;
 
 /** Tailwind bosluk tabani (4 pt): space(4) = 16. */
