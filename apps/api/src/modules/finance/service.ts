@@ -673,6 +673,8 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
       reference?: string;
       batchId?: string;
       reversalOf?: string;
+      /** Ters kaydin geri aldigi islemin turu (tahsilat ters kaydi ay ozetinde tahsilati dusurur). */
+      reversedKind?: Transaction['kind'];
       reason?: string;
       invoice?: Transaction['invoice'];
       vacant?: true;
@@ -692,6 +694,7 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
       reference: p.reference,
       batchId: p.batchId,
       reversalOf: p.reversalOf,
+      ...(p.reversedKind ? { reversedKind: p.reversedKind } : {}),
       reason: p.reason,
       invoice: p.invoice,
       ...(p.vacant ? { vacant: p.vacant } : {}),
@@ -2120,6 +2123,7 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
       date,
       description: `Ters kayit: ${original.description}`,
       reversalOf: original.transactionId,
+      reversedKind: original.kind,
       reason,
       lines: original.lines.map((l) => ({ ...l, side: l.side === 'debit' ? 'credit' : 'debit' })),
     });
@@ -3155,6 +3159,7 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
         date,
         description: `Ters kayit: ${original.description}`,
         reversalOf: original.transactionId,
+        reversedKind: original.kind,
         reason,
         lines: original.lines.map((l) => ({ ...l, side: l.side === 'debit' ? 'credit' : 'debit' })),
       }),

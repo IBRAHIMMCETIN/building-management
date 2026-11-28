@@ -2,7 +2,7 @@ import { portalAnnouncementSchema } from '@bm/shared/api/announcements';
 import { signedDownloadSchema } from '@bm/shared/api/documents';
 import { type NotificationPreferencesInput, notificationPreferencesSchema } from '@bm/shared/api/notificationPreferences';
 import { quoteSchema } from '@bm/shared/api/payments';
-import { myStatementSchema, mySummarySchema } from '@bm/shared/api/portal';
+import { expenseBreakdownSchema, myPaymentReferenceSchema, myReceiptsSchema, myStatementSchema, mySummarySchema } from '@bm/shared/api/portal';
 import { ticketListSchema } from '@bm/shared/api/tickets';
 import { meContextsSchema } from '@bm/shared/auth/contextsSchema';
 import { z } from 'zod';
@@ -28,6 +28,18 @@ export const endpoints = {
 
   myAnnouncements: (api: ApiClient, unitId: string | undefined, signal?: AbortSignal) =>
     api.get('/api/portal/announcements', { signal, query: unitQuery(unitId), schema: z.object({ items: z.array(portalAnnouncementSchema) }) }),
+
+  /** Havale / EFT: apartmanin IBAN'i ve sakinin odeme referans kodlari (ana sayfa). */
+  myPaymentReference: (api: ApiClient, unitId: string | undefined, signal?: AbortSignal) =>
+    api.get('/api/portal/my-payment-reference', { signal, query: unitQuery(unitId), schema: myPaymentReferenceSchema }),
+
+  /** Son odemeler (makbuzlar, en yeni once). */
+  myReceipts: (api: ApiClient, unitId: string | undefined, signal?: AbortSignal) =>
+    api.get('/api/portal/my-receipts', { signal, query: unitQuery(unitId), schema: myReceiptsSchema }),
+
+  /** Adim 3: sitenin aylik gider dagilimi (`resident.expenseChart`; daireden bagimsiz). */
+  expenseBreakdown: (api: ApiClient, month: string, signal?: AbortSignal) =>
+    api.get('/api/portal/expense-breakdown', { signal, query: { month }, schema: expenseBreakdownSchema }),
 
   paymentQuote: (api: ApiClient, unitId: string | undefined, signal?: AbortSignal) =>
     api.get('/api/portal/payments/quote', { signal, query: unitQuery(unitId), schema: quoteSchema }),

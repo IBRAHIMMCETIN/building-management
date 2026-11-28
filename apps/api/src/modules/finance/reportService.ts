@@ -19,7 +19,9 @@ import { contentDisposition, financeReportKey } from '../documents/keys.js';
 import { formatDateTR, formatTRY } from '../documents/receiptPdf.js';
 import { REPORT_TEMPLATE_VERSION, type ReportPdfData, type ReportRow, renderReportPdf } from '../documents/reportPdf.js';
 import { type DocumentStore, URL_TTL_SECONDS, createDocumentStoreFromEnv } from '../documents/store.js';
+import { resolveMonth } from '../portal/expenseBreakdown.js';
 import { type BudgetReader, budgetReader } from './budgetModel.js';
+import { type MonthBreakdown, buildMonthBreakdown } from './dashboardBreakdown.js';
 import {
   type Movement,
   type ReportActivity,
@@ -32,7 +34,7 @@ import {
 } from './ledgerReports.js';
 import { nextPeriod, periodBounds, previousPeriod } from './lateFee.js';
 import { type FiscalPeriod, formatPeriodTr, netByAccount } from './periodLock.js';
-import { monthTotals } from './monthSummary.js';
+import { type MonthSummaryItem, monthTotals, paymentDelta } from './monthSummary.js';
 import { type FiscalRepository, fiscalRepository } from './periodRepository.js';
 import { type PeriodCheckSources, defaultPeriodSources } from './periods.js';
 import { type FinanceRepository, batchGetTransactions, financeRepository, queryAccountEntries } from './repository.js';
@@ -44,6 +46,9 @@ export type ReportContext = { apartmentId: string; userId: string };
 /** Ayin tahakkuku (gelir hesaplarina net alacak) ve tahsilati (tahsilat islemlerinin kasa/banka girisi). */
 export type MonthCollection = { period: string; charged: number; collected: number; collectionRatePct?: number };
 
+/** Genel Bakis serisi: kapali ayin tahsilati okunamiyorsa (ay ozeti hazir degil) `collected` yok. */
+export type CollectionPoint = MonthCollection | { period: string; charged: number };
+
 export function monthCollection(period: string, charged: number, collected: number): MonthCollection {
   return { period, charged, collected, ...(charged > 0 ? { collectionRatePct: Math.round((collected / charged) * 10_000) / 100 } : {}) };
 }
@@ -53,7 +58,7 @@ export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export type ReportServiceDeps = {
   finance: Pick<FinanceRepository, 'listAccounts' | 'listTransactions'> &
-    Partial<Pick<FinanceRepository, 'listAccountEntries' | 'getTransactions' | 'getAccount' | 'listMonthSummaries' | 'getMonthSummaryState'>>;
+    Partial<Pick<FinanceRepository, 'listAccountEntries' | 'getTransactions' | 'getAccount' | 'listMonthSummaries' | 'getMonthSummaries' | 'getMonthSummaryState'>>;
   fiscal: Pick<FiscalRepository, 'listPeriods' | 'getLock'>;
   budgets: BudgetReader;
   ledger: Pick<FinanceService, 'summary' | 'duesStatus'>;
@@ -64,6 +69,8 @@ export type ReportServiceDeps = {
 };
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** Genel Bakis / portfoy tahsilati: yalnizca bu hesaplarin aylik hareketi gerekir (cariler okunmaz). */
+const DASHBOARD_TYPES = ['income', 'expense', 'cash', 'bank'] as const satisfies readonly Account['type'][];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (d: IsoDate, n: number): IsoDate => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const MONTH_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -111,7 +118,10 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
 
   /** (Ay -> hesap -> hareket) ve (ay -> hesap -> tahsilat girisi) ozetten; `toMonth` dahil. */
   async function monthMovements(apartmentId: string, fromMonth: string, toMonth?: string) {
-    const items = await (deps.finance.listMonthSummaries as NonNullable<ReportServiceDeps['finance']['listMonthSummaries']>)(apartmentId, fromMonth, toMonth);
+    return movementsOf(await (deps.finance.listMonthSummaries as NonNullable<ReportServiceDeps['finance']['listMonthSummaries']>)(apartmentId, fromMonth, toMonth));
+  }
+
+  function movementsOf(items: readonly MonthSummaryItem[]) {
     const moves = new Map<string, Map<string, Movement>>();
     const payments = new Map<string, Map<string, number>>();
     for (const item of items) {
@@ -162,16 +172,21 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
   /**
    * Rapor verisi. Kapali aylar donem anlik goruntusunden; acik aylar P1-c ile hesap-ay ozetinden
    * (site `ready` ise; yoksa donem islemlerinden - sonuc ayni). `paymentsIn`: ay -> kasa/banka
-   * hesaplarina `payment` turu islemlerin borc satirlari toplami (Genel Bakis "tahsilat").
-   * `opening: false`: acilis bakiyeleri okunmaz (bos); yalnizca aylik hareket gereken cagiranlar icin
-   * (gelir-gider toplamlari acilisi kullanmaz). `accounts`: ayni istekte onceden okunmus hesap listesi.
+   * hesaplarina net tahsilat girisi (`payment` borc satirlari eksi tahsilat ters kayitlari; Genel
+   * Bakis "tahsilat"), yalnizca ACIK aylar (kapali ayin anlik goruntusunde tahsilat yok; bkz.
+   * `closedMonthPayments`). `opening: false`: acilis bakiyeleri okunmaz (bos); yalnizca aylik hareket
+   * gereken cagiranlar icin (gelir-gider toplamlari acilisi kullanmaz). `accounts`: ayni istekte
+   * onceden okunmus hesap listesi. `onlyTypes`: yalnizca bu turdeki hesaplarin hareketleri gerekir
+   * (Genel Bakis: gelir, gider, kasa, banka); ozet hazirsa acik aylar ay araligi yerine (ay x bu
+   * hesaplar) anahtariyla okunur - bagimsiz bolum (cari) sayisindan bagimsiz. Digerlerinin hareketi
+   * sonucta yer almaz. `summaryReady`: hesap-ay ozeti kullanilabilir mi.
    */
   async function loadActivity(
     apartmentId: string,
     fromMonth: string,
     toMonth: string,
-    opts: { opening?: boolean; accounts?: Account[] } = {},
-  ): Promise<ReportActivity & { paymentsIn: Map<string, number> }> {
+    opts: { opening?: boolean; accounts?: Account[]; onlyTypes?: readonly Account['type'][] } = {},
+  ): Promise<ReportActivity & { paymentsIn: Map<string, number>; summaryReady: boolean }> {
     const months = monthsBetween(fromMonth, toMonth);
     const [accounts, periods, useMsum] = await Promise.all([
       opts.accounts ?? deps.finance.listAccounts(apartmentId),
@@ -226,8 +241,14 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
       }
       for (const m of openMonths) byMonth.set(m, new Map());
       if (useMsum) {
-        // P1-c: acik ay basina hesap sayisi kadar ozet kaydi (islem sayisindan bagimsiz).
-        const parts = await Promise.all(runs.map((run) => monthMovements(apartmentId, run[0] as string, run.at(-1) as string)));
+        // P1-c: acik ay basina hesap sayisi kadar ozet kaydi (islem sayisindan bagimsiz); `onlyTypes`
+        // ile yalnizca o hesaplarin kayitlari anahtarla (ay x hesap, BatchGet).
+        const only = opts.onlyTypes && deps.finance.getMonthSummaries ? accounts.filter((a) => opts.onlyTypes?.includes(a.type)).map((a) => a.accountId) : undefined;
+        const getKeys = deps.finance.getMonthSummaries;
+        const parts =
+          only && getKeys
+            ? [movementsOf(only.length ? await getKeys(apartmentId, openMonths.flatMap((month) => only.map((accountId) => ({ month, accountId })))) : [])]
+            : await Promise.all(runs.map((run) => monthMovements(apartmentId, run[0] as string, run.at(-1) as string)));
         for (const part of parts) {
           for (const [m, bucket] of part.moves) if (byMonth.has(m) && !closed.has(m)) byMonth.set(m, bucket);
           for (const [m, pb] of part.payments) {
@@ -249,14 +270,32 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
             const cur = bucket.get(l.accountId) ?? { debit: 0, credit: 0 };
             bucket.set(l.accountId, l.side === 'debit' ? { ...cur, debit: cur.debit + l.amount } : { ...cur, credit: cur.credit + l.amount });
           }
-          if (tx.kind === 'payment') {
-            const add = tx.lines.filter((l) => l.side === 'debit' && fundIds.has(l.accountId)).reduce((a, l) => a + l.amount, 0);
-            if (add) paymentsIn.set(m, (paymentsIn.get(m) ?? 0) + add);
-          }
+          // Ozetle birebir ayni kural (`paymentDelta`): tahsilat +, tahsilat ters kaydi (`reversedKind`) -.
+          const add = tx.lines.filter((l) => fundIds.has(l.accountId)).reduce((a, l) => a + paymentDelta(tx, l), 0);
+          if (add) paymentsIn.set(m, (paymentsIn.get(m) ?? 0) + add);
         }
       }
     }
-    return { accounts, months, opening, byMonth, closedMonths: months.filter((m) => closed.has(m)), paymentsIn };
+    return { accounts, months, opening, byMonth, closedMonths: months.filter((m) => closed.has(m)), paymentsIn, summaryReady: useMsum };
+  }
+
+  /**
+   * Genel Bakis: kapali aylarin net tahsilati. Donem anlik goruntusu tahsilat tasimaz; yalnizca
+   * kasa/banka hesaplarinin o aylardaki hesap-ay ozet kayitlari anahtarla okunur (ay x fon hesabi,
+   * BatchGet) - bagimsiz bolum ve islem sayisindan bagimsiz. Ozet hazir degilse (eski site,
+   * `backfill:month-summary` oncesi) `undefined`: tahsilat bilinmiyor (tam tarama yapilmaz).
+   */
+  async function closedMonthPayments(apartmentId: string, activity: { closedMonths: readonly string[]; accounts: readonly Account[]; summaryReady: boolean }): Promise<Map<string, number> | undefined> {
+    if (activity.closedMonths.length === 0) return new Map();
+    if (!activity.summaryReady || !deps.finance.getMonthSummaries) return undefined;
+    const fundIds = activity.accounts.filter((a) => a.type === 'cash' || a.type === 'bank').map((a) => a.accountId);
+    const keys = activity.closedMonths.flatMap((month) => fundIds.map((accountId) => ({ month, accountId })));
+    const out = new Map<string, number>();
+    for (const item of keys.length ? await deps.finance.getMonthSummaries(apartmentId, keys) : []) {
+      const p = monthTotals(item).p;
+      if (p) out.set(item.month, (out.get(item.month) ?? 0) + p);
+    }
+    return out;
   }
 
   function parseMonth(value: string | undefined, field: string, fallback: string): string {
@@ -406,7 +445,8 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
     for (let i = 0; i < 11; i++) first = previousPeriod(first);
     const [summary, activity, budget, lock, sources] = await Promise.all([
       deps.ledger.summary(ctx),
-      loadActivity(ctx.apartmentId, first, current),
+      // Acilis gerekmez (gelir-gider, butce, tahsilat aylik harekettir); yalnizca gelir / gider / kasa / banka.
+      loadActivity(ctx.apartmentId, first, current, { opening: false, onlyTypes: DASHBOARD_TYPES }),
       deps.budgets.approvedFor(ctx.apartmentId, year),
       deps.fiscal.getLock(ctx.apartmentId),
       Promise.all([
@@ -419,6 +459,14 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
     const series = activity.months.map((m, i) => ({ period: m, income: ie.totals.income[i] ?? 0, expense: ie.totals.expense[i] ?? 0, result: ie.totals.result[i] ?? 0 }));
 
     const thisMonth = monthCollection(current, series.at(-1)?.income ?? 0, activity.paymentsIn.get(current) ?? 0);
+    // 12 aylik tahakkuk / tahsilat (her ay `thisMonth` ile ayni hesap). Kapali aylarin tahsilati yalnizca
+    // kasa/banka ay ozetlerinden; ozet hazir degilse o aylarda `collected` yok (bilinmiyor).
+    const closedIn = await closedMonthPayments(ctx.apartmentId, activity);
+    const closedSet = new Set(activity.closedMonths);
+    const collectionSeries: CollectionPoint[] = series.map((s) => {
+      if (!closedSet.has(s.period)) return monthCollection(s.period, s.income, activity.paymentsIn.get(s.period) ?? 0);
+      return closedIn ? monthCollection(s.period, s.income, closedIn.get(s.period) ?? 0) : { period: s.period, charged: s.income };
+    });
 
     // Butce kullanimi: yilbasindan bu aya kadar gider butcesi vs gerceklesen.
     let budgetInfo: { year: number; expenseBudgetYtd: number; expenseActualYtd: number; utilizationPct?: number } | null = null;
@@ -459,10 +507,24 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
       payables: summary.payables,
       thisMonth,
       series,
+      collectionSeries,
       budget: budgetInfo,
       lockedThrough: lock?.lockedThrough ?? null,
       pending,
     };
+  }
+
+  /**
+   * Genel Bakis ayin gelir / gider dagilimi (`dashboardBreakdown.ts`): gelir-gider raporuyla ayni ay
+   * hareketleri, sabit gruplar / kategoriler (hesap adi donmez). `month` verilmezse bu ay; gelecek ay
+   * ve 24 aydan eski ay 400.
+   */
+  async function dashboardBreakdown(ctx: ReportContext, monthInput?: string): Promise<MonthBreakdown> {
+    const month = resolveMonth(monthInput, deps.now());
+    const activity = await loadActivity(ctx.apartmentId, month, month, { opening: false, onlyTypes: ['income', 'expense'] });
+    const ie = buildIncomeExpense(activity);
+    const net = (rows: typeof ie.income) => new Map(rows.map((r) => [r.accountId, r.total]));
+    return buildMonthBreakdown(month, net(ie.income), net(ie.expense), activity.closedMonths.includes(month));
   }
 
   /**
@@ -471,7 +533,7 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
    */
   async function collection(ctx: ReportContext, opts: { accounts?: Account[] } = {}): Promise<MonthCollection> {
     const current = today().slice(0, 7);
-    const activity = await loadActivity(ctx.apartmentId, current, current, { opening: false, ...(opts.accounts ? { accounts: opts.accounts } : {}) });
+    const activity = await loadActivity(ctx.apartmentId, current, current, { opening: false, onlyTypes: DASHBOARD_TYPES, ...(opts.accounts ? { accounts: opts.accounts } : {}) });
     const ie = buildIncomeExpense(activity);
     return monthCollection(current, ie.totals.income[0] ?? 0, activity.paymentsIn.get(current) ?? 0);
   }
@@ -664,7 +726,7 @@ export function createReportService(overrides: Partial<ReportServiceDeps> & Pick
     return { url, fileName, contentType: 'application/pdf', expiresAt: new Date(deps.now().getTime() + URL_TTL_SECONDS * 1000).toISOString() };
   }
 
-  return { trialBalance, incomeExpense, budgetVsActual, annualStatement, debtors, fundsLedger, dashboard, collection, pdf };
+  return { trialBalance, incomeExpense, budgetVsActual, annualStatement, debtors, fundsLedger, dashboard, dashboardBreakdown, collection, pdf };
 }
 
 export type ReportService = ReturnType<typeof createReportService>;

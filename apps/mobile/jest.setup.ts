@@ -9,5 +9,8 @@ jest.mock('@react-native-community/netinfo', () => require('@react-native-commun
 // Bildirim katmani testte etkisiz (expo-notifications'a gidilmez); push testleri kendi sahtesini verir.
 jest.mock('@/lib/push/notificationsAdapter', () => ({ notificationsAdapter: require('@/test/notifications').inertNotifications }));
 
+// Pano (ana sayfa IBAN / referans kodu kopyala): yerel modul testte yok; testler cagrilari bu sahteden okur.
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+
 // Biyometri testte yok (expo-local-authentication'a gidilmez); kilit testleri `fakeBiometrics()` verir.
 jest.mock('@/lib/lock/biometrics', () => ({ biometrics: require('@/test/biometrics').noBiometrics }));

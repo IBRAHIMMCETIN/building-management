@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, createContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { type ReactNode, createContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FullPageSpinner } from '@/components/ui';
 import { authAdapter } from '@/lib/auth';
 import { needsMfaSetup } from '@/lib/auth/mfa';
@@ -103,8 +103,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session, state.mfaRequired, state.support, queryClient]);
 
   // Destek modu sunucu tarafinda (401) veya sure dolumuyla kapanirsa apartman verisi onbellekte kalmasin.
+  // YALNIZCA acik -> kapali gecisinde: ilk yuklemede calisirsa (geri yuklenen oturumda alt bilesenlerin
+  // efektleri once calisir) yeni baslamis sorgulari (ornek site ozellikleri) siler; gozlemci olu sorguda
+  // takili kalir ve ozellige bagli her sey (menu, halka grafik, "Online öde") gizli kalirdi.
+  const prevSupport = useRef(state.support);
   useEffect(() => {
-    if (!state.support) queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'platform' });
+    const wasSupport = prevSupport.current;
+    prevSupport.current = state.support;
+    if (wasSupport && !state.support) queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'platform' });
   }, [state.support, queryClient]);
 
   // Saklanan oturum geri yuklenmeden guard'lar calismasin (yanlis /login yonlendirmesi olur).

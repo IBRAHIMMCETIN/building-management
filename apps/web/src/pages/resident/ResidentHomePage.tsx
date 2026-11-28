@@ -6,17 +6,32 @@ import { PayOnlineButton } from '@/components/portal/PayOnlineButton';
 import { ChangeUnitLink, PortalQueryState } from '@/components/portal/PortalQueryState';
 import { RecentPaymentsCard } from '@/components/portal/RecentPaymentsCard';
 import { Card, CardTitle, Skeleton } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
+import { useMyPaymentReference } from '@/hooks/useBank';
 import { usePaymentQuote } from '@/hooks/usePayments';
 import { useMyAnnouncements, useMySummary } from '@/hooks/usePortal';
+import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { formatTRY } from '@/lib/money';
 import { MyTicketsCard } from './tickets/MyTicketsCard';
 
-/** Online odeme aciksa buton; degilse elden/havale notu. */
+/**
+ * Online odeme (`payments.online`) aciksa buton; degilse havale / elden notu. Ozellik acikken tutar
+ * gelene kadar bos kalir (not -> dugme sicramasi yok). IBAN masaustunde yanda, telefonda altta oldugu
+ * icin yer belirtilmez. IBAN / havale yalnizca havale karti gercekten gorunuyorsa (IBAN girilmis)
+ * anilir; havale bilgisi yuklenirken not beklenir, okunamazsa ya da IBAN yoksa yalnizca elden.
+ */
 function OnlinePayHint() {
+  const online = useFeature('payments.online');
   const quote = usePaymentQuote();
-  if (quote.data?.onlinePaymentEnabled && quote.data.totalDue > 0) return <PayOnlineButton className="self-start" />;
-  return <p className="text-small text-muted">Ödemenizi aşağıdaki IBAN'a havale ederek veya yöneticinize elden yapabilirsiniz.</p>;
+  const ref = useMyPaymentReference();
+  if (online && quote.data?.onlinePaymentEnabled && quote.data.totalDue > 0) return <PayOnlineButton className="self-start" />;
+  if ((online && quote.isPending) || ref.isPending) return null;
+  return (
+    <p className="text-small text-muted">
+      {ref.data?.bank ? "Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz." : 'Ödemenizi yöneticinize elden yapabilirsiniz.'}
+    </p>
+  );
 }
 
 /**
@@ -41,7 +56,8 @@ function DebtCard() {
   const clear = s.debt === 0;
 
   return (
-    <Card className="flex flex-col gap-4" aria-labelledby="debt-title">
+    // flex-1: masaustunde yanindaki havale kartiyla ayni boya uzar; "Borç ayrıntısı" dipte kalir.
+    <Card className="flex flex-1 flex-col gap-4" aria-labelledby="debt-title">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="debt-title" className="text-heading font-semibold">
@@ -84,7 +100,7 @@ function DebtCard() {
         </div>
       )}
 
-      <div className="border-t border-border pt-3">
+      <div className="mt-auto border-t border-border pt-3">
         <Link to="/app/dues" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Borç ayrıntısı
           <ArrowRight className="size-4" aria-hidden="true" />
@@ -108,12 +124,12 @@ function ReportFaultButton() {
 }
 
 /** Son 3 duyuru. Daire secimi / uyelik hatalari borc kartinda gosterildigi icin burada sessiz kalinir. */
-function LatestAnnouncementsCard() {
+function LatestAnnouncementsCard({ className }: { className?: string }) {
   const list = useMyAnnouncements();
   if (list.isError) return null;
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className={cn('flex flex-col gap-4', className)}>
       <CardTitle>Son duyurular</CardTitle>
       {list.isPending ? (
         <div role="status" aria-label="Duyurular yükleniyor" className="flex flex-col gap-2">
@@ -134,7 +150,7 @@ function LatestAnnouncementsCard() {
           ))}
         </ul>
       )}
-      <div className="border-t border-border pt-3">
+      <div className="mt-auto border-t border-border pt-3">
         <Link to="/app/announcements" className="inline-flex items-center gap-1 text-small font-medium text-accent underline-offset-4 hover:underline">
           Tüm duyurular
           <ArrowRight className="size-4" aria-hidden="true" />
@@ -145,27 +161,35 @@ function LatestAnnouncementsCard() {
 }
 
 /**
- * Adim 3 - sade sakin ana sayfasi (teknolojiyi az kullanan sakin icin tek bakista):
- *  1. Borcunuz (buyuk tutar, son odeme gunu)  2. IBAN ve referans kodu (tek dokunusla kopyala)
- *  3. Ariza bildir  4. Aidatiniz nereye gidiyor? (`resident.expenseChart` aciksa)
- *  5. Son odemeleriniz  6. Son duyurular  7. Taleplerim
+ * Adim 3 - sade sakin ana sayfasi (teknolojiyi az kullanan sakin icin tek bakista), telefonda bu
+ * sirayla tek sutun:
+ *  1. Borcunuz (buyuk tutar, son odeme gunu)  2. Ariza bildir  3. IBAN ve referans kodu (tek dokunusla
+ *  kopyala)  4. Aidatiniz nereye gidiyor? (`resident.expenseChart` aciksa)  5. Son odemeleriniz
+ *  6. Son duyurular  7. Ariza / Talep ozeti
+ *
+ * Masaustunde (lg) uc bant; her bantta kartlar ayni boya uzar, bos sutun kalmaz:
+ *  - Para: borc + "Arıza bildir" | havale bilgileri (IBAN). Yonetim IBAN girmemisse borc tam genislik.
+ *  - Seffaflik: halka grafik tam genislikte (halka ve liste yan yana, okunur).
+ *  - Hareket: lg'de son odemeler + talep ozeti | son duyurular (iki satir boyu); xl'de uc sutun. Bir kart
+ *    gosterilemezse (ornek daire secilmeden) yogun yerlesim bosluk birakmaz; yalniz kalan talep ozeti
+ *    tam genislik.
  */
 export function ResidentHomePage() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 lg:gap-4">
       <h1 className="text-title font-bold">Hoş geldiniz</h1>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-4">
-        <div className="flex flex-col gap-6 lg:gap-4">
+        <div className="flex flex-col gap-6 lg:gap-4 lg:only:col-span-2">
           <DebtCard />
           <ReportFaultButton />
-          <BankTransferCard />
         </div>
-        <div className="flex flex-col gap-6 lg:gap-4">
-          <ExpenseDonutCard />
-          <RecentPaymentsCard />
-          <LatestAnnouncementsCard />
-          <MyTicketsCard />
-        </div>
+        <BankTransferCard />
+      </div>
+      <ExpenseDonutCard />
+      <div className="grid gap-6 lg:grid-flow-row-dense lg:grid-cols-2 lg:gap-4 xl:grid-cols-3" data-testid="home-activity">
+        <RecentPaymentsCard />
+        <LatestAnnouncementsCard className="lg:col-start-2 lg:row-span-2 xl:col-start-auto xl:row-span-1" />
+        <MyTicketsCard className="lg:only:col-span-2 xl:only:col-span-3" />
       </div>
     </div>
   );

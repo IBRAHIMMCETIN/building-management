@@ -1,3 +1,4 @@
+import { monthBreakdownSchema } from '@bm/shared/api/financeDashboard';
 import { z } from 'zod';
 import { apiClient } from './client';
 import { signedDownloadSchema } from './documentModel';
@@ -7,7 +8,7 @@ import { signedDownloadSchema } from './documentModel';
  *   GET  /api/finance/periods | /periods/:ay | /periods/:ay/checklist
  *   POST /api/finance/periods/:ay/close { expectedLockVersion, acknowledgeWarnings }
  *   POST /api/finance/periods/:ay/reopen { reason }
- *   GET  /api/finance/reports/<rapor>?…[&format=pdf] | /dashboard
+ *   GET  /api/finance/reports/<rapor>?…[&format=pdf] | /dashboard | /dashboard/breakdown?month=
  *   GET|POST /api/finance/budgets, GET|PUT|DELETE /budgets/:id, POST /budgets/:id/approve,
  *   GET /budgets/:id/dues-preview, POST /budgets/:id/apply-dues-plan
  * Tum tutarlar kurus cinsinden tam sayidir.
@@ -185,6 +186,12 @@ const reportSchemas = {
 } as const;
 export type ReportData<K extends ReportKind> = z.infer<(typeof reportSchemas)[K]>;
 
+const monthCollectionSchema = z.object({ period: z.string(), charged: kurus, collected: kurus, collectionRatePct: z.number().optional() });
+export type MonthCollection = z.infer<typeof monthCollectionSchema>;
+/** Seri noktasi: kapali ayin tahsilati okunamiyorsa (ay ozeti hazir degil) `collected` yok. */
+const collectionPointSchema = monthCollectionSchema.extend({ collected: kurus.optional() });
+export type CollectionPoint = z.infer<typeof collectionPointSchema>;
+
 export const dashboardSchema = z.object({
   asOf: z.string(),
   funds: z.object({ cash: kurus, bank: kurus, total: kurus }),
@@ -195,13 +202,21 @@ export const dashboardSchema = z.object({
   accruedLateFees: kurus,
   formerReceivables: kurus,
   payables: kurus,
-  thisMonth: z.object({ period: z.string(), charged: kurus, collected: kurus, collectionRatePct: z.number().optional() }),
+  thisMonth: monthCollectionSchema,
   series: z.array(z.object({ period: z.string(), income: kurus, expense: kurus, result: kurus })),
+  /** Genel Bakis: 12 aylik tahakkuk / tahsilat (her ay `thisMonth` ile ayni hesap). */
+  collectionSeries: z.array(collectionPointSchema).default([]),
   budget: z.object({ year: z.number().int(), expenseBudgetYtd: kurus, expenseActualYtd: kurus, utilizationPct: z.number().optional() }).nullable(),
   lockedThrough: z.string().nullable(),
   pending: z.array(z.object({ code: z.string(), count: z.number().int(), message: z.string() })),
 });
 export type FinanceDashboard = z.infer<typeof dashboardSchema>;
+
+/**
+ * Genel Bakis ayin gelir / gider dagilimi (`GET /api/finance/dashboard/breakdown?month=`): sema ve
+ * sabit gruplar web + mobil ortak pakette; taninmayan grup / kategori "Diger"e katlanir.
+ */
+export { INCOME_GROUPS, INCOME_GROUP_LABELS, type IncomeGroup, type MonthBreakdown, monthBreakdownSchema } from '@bm/shared/api/financeDashboard';
 
 // ---------------------------------------------------------------------------
 // Butce
@@ -270,6 +285,8 @@ export const financePeriodsApi = {
   reportPdf: (kind: ReportKind, query: ReportQuery) =>
     apiClient.get(`/api/finance/reports/${kind}`, { query: { ...query, format: 'pdf' }, schema: signedDownloadSchema }),
   dashboard: (signal?: AbortSignal) => apiClient.get('/api/finance/dashboard', { signal, schema: dashboardSchema }),
+  dashboardBreakdown: (month: string | undefined, signal?: AbortSignal) =>
+    apiClient.get('/api/finance/dashboard/breakdown', { signal, query: { month }, schema: monthBreakdownSchema }),
 
   budgets: (year: number | undefined, signal?: AbortSignal) =>
     apiClient.get('/api/finance/budgets', { signal, query: { year: year === undefined ? undefined : String(year) }, schema: z.object({ items: z.array(budgetSchema) }) }),

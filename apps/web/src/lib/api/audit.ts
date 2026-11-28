@@ -67,6 +67,9 @@ export const auditApi = {
       query: { scope, limit: 50, cursor, ...filters },
       schema: auditPageSchema,
     }),
+  /** Genel Bakis "Son hareketler": apartman zincirinin en yeni `limit` kaydi (1-100). */
+  recent: (limit: number, signal?: AbortSignal) =>
+    apiClient.get('/api/audit', { signal, query: { scope: 'apartment', limit }, schema: auditPageSchema }),
   integrity: (scope: AuditScope, signal?: AbortSignal) =>
     apiClient.get('/api/audit/integrity', { signal, query: { scope }, schema: auditIntegritySchema }),
   verify: (scope: AuditScope) => apiClient.post('/api/audit/verify', undefined, { query: { scope }, schema: auditVerifySchema }),
