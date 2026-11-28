@@ -169,7 +169,7 @@ function LatestAnnouncementsCard() {
  * sutun kalmaz:
  *  - Para: borc + "Arıza bildir" | havale bilgileri (IBAN). Yonetim IBAN girmemisse borc tam genislik.
  *  - Seffaflik: halka grafik tam genislikte (halka ve liste yan yana, okunur).
- *  - Hareket: son odemeler | son duyurular | talepler (lg'de talepler alt satirda tam genislik, xl'de uc sutun).
+ *  - Hareket: son odemeler | son duyurular | talepler (sigan kadar yan yana; alta inen kart satiri doldurur).
  */
 export function ResidentHomePage() {
   return (
@@ -183,10 +183,13 @@ export function ResidentHomePage() {
         <BankTransferCard />
       </div>
       <ExpenseDonutCard />
-      <div className="grid gap-6 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+      {/* Satir satir sarilan esnek dizi: sigan kadar kart yan yana (en az 18rem), satirdaki kartlar
+          esit boy ve kalan genisligi paylasir. Bir kart gosterilemezse (ornek daire secilmeden) bos
+          sutun kalmaz. */}
+      <div className="flex flex-col gap-6 lg:flex-row lg:flex-wrap lg:gap-4 lg:*:flex-1 lg:*:basis-72">
         <RecentPaymentsCard />
         <LatestAnnouncementsCard />
-        <MyTicketsCard className="lg:col-span-2 xl:col-span-1" />
+        <MyTicketsCard />
       </div>
     </div>
   );

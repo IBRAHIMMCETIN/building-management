@@ -203,6 +203,12 @@ describe('sakin ana sayfasi: duzen ve iyilestirmeler', () => {
     expect(band.contains(chart)).toBe(false);
     // Kartin kendi genisligine gore (container query) halka + liste yan yana.
     expect(chart.className).toContain('@container');
+    // Alt bant sarilan esnek dizi: gosterilemeyen kart bos sutun birakmaz.
+    const payments = [...container.querySelectorAll('section')].find((s) => s.textContent?.includes('Son ödemeleriniz')) as HTMLElement;
+    const bottom = payments.parentElement as HTMLElement;
+    expect(bottom.className).toContain('lg:flex-wrap');
+    expect(bottom.textContent).toContain('Son duyurular');
+    expect(bottom.textContent).toContain('Taleplerim');
   });
 
   it('halka grafik ekran okuyucuya ozetlenir; liste satirlari gereksiz sekme duragi olmaz', () => {

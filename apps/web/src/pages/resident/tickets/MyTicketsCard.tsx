@@ -3,15 +3,14 @@ import { Link } from 'react-router';
 import { Card, CardTitle, Skeleton } from '@/components/ui';
 import { useMyTickets } from '@/hooks/usePortalTickets';
 import { PORTAL_OPEN_STATUSES, awaitsMyConfirmation } from '@/lib/api/portalTickets';
-import { cn } from '@/lib/cn';
 
-/** Ana sayfa: acik talep sayisi ve onayini bekleyenler. `className`: ana sayfa izgarasindaki yeri. */
-export function MyTicketsCard({ className }: { className?: string }) {
+/** Ana sayfa: acik talep sayisi ve onayini bekleyenler. */
+export function MyTicketsCard() {
   const list = useMyTickets(PORTAL_OPEN_STATUSES);
   const items = list.data?.items ?? [];
   const waiting = items.filter(awaitsMyConfirmation).length;
   return (
-    <Card className={cn('flex flex-col gap-3', className)}>
+    <Card className="flex flex-col gap-3">
       <CardTitle className="flex items-center gap-2">
         <Wrench className="size-5 text-muted" aria-hidden="true" />
         Arıza / Talep

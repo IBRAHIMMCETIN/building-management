@@ -38,8 +38,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         {state === 'copied' ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
         {state === 'copied' ? 'Kopyalandı' : 'Kopyala'}
       </Button>
-      <span role="status" className={state === 'failed' ? 'max-w-48 text-right text-xs text-danger' : 'sr-only'}>
-        {state === 'copied' ? `${label} kopyalandı` : state === 'failed' ? 'Kopyalanamadı; yazının üzerine dokunup elle kopyalayın.' : ''}
+      {/* Soluk satir zemininde text-danger AA'nin altinda (4.4:1): hata notu metin renginde. */}
+      <span role="status" className={state === 'failed' ? 'max-w-48 text-right text-xs font-medium text-text' : 'sr-only'}>
+        {state === 'copied' ? `${label} kopyalandı` : state === 'failed' ? 'Kopyalanamadı; yazıyı seçip elle kopyalayın.' : ''}
       </span>
     </div>
   );

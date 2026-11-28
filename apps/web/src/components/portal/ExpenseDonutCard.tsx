@@ -89,7 +89,7 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
       {q.isError && !data && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-small text-muted">Gider bilgisi şu an gösterilemiyor.</p>
-          <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>
+          <Button variant="secondary" onClick={() => void q.refetch()}>
             Tekrar dene
           </Button>
         </div>
@@ -147,7 +147,7 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
                     data-category={i.category}
                     onMouseEnter={() => setActive(i.category)}
                     onMouseLeave={() => setActive(null)}
-                    className="flex items-center gap-3 py-2.5"
+                    className="flex items-center gap-3 py-2"
                   >
                     <span className="size-3 shrink-0 rounded-sm" style={{ background: CATEGORY_COLOR[i.category] }} aria-hidden="true" />
                     <Icon className="size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -160,7 +160,7 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
                   </li>
                 );
               })}
-              <li className="flex items-center justify-between gap-3 pt-2.5">
+              <li className="flex items-center justify-between gap-3 pt-2">
                 <span className="text-muted">Toplam</span>
                 <span className="font-semibold tabular-nums">{formatTRY(data.total)}</span>
               </li>
