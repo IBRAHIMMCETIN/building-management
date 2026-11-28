@@ -8,14 +8,18 @@ import { useFeature, useSiteFeatures } from '@/context/SiteFeaturesProvider';
 import { portalKeys, usePaymentQuote } from '@/hooks/usePortal';
 import { PAYMENT_WEB_PATH } from '@/lib/nav';
 
+/** Online odeme yokken varsayilan not (borc ekrani). */
+export const DEFAULT_PAY_HINT = 'Ödemelerinizi apartman yöneticinize elden veya banka havalesiyle yapabilirsiniz.';
+
 /**
  * "Online öde" (web: components/portal/PayOnlineButton.tsx): yalnizca apartmanda online odeme
  * aciksa ve odenecek tutar varsa. Mobilde kart girisi YOKTUR: web odeme sayfasi uygulama ici
  * tarayicida acilir (iyzico / PayTR sayfasi). Donuste borc ve hareketler yenilenir (iOS: tarayici
  * kapaninca; Android / web: uygulama one gelince, PortalForegroundRefresh).
- * `hint`: online odeme kapaliysa elden / havale notu.
+ * `hint`: online odeme kapaliysa elden / havale notu (`true`: varsayilan metin; metin: ekranin kendi notu,
+ * ornek ana sayfada IBAN karti yaninda "IBAN'a havale / EFT").
  */
-export function PayOnlineButton({ hint = false }: { hint?: boolean }) {
+export function PayOnlineButton({ hint = false }: { hint?: boolean | string }) {
   // Adim 1: online odeme site ozelligi kapaliysa dugme yok (yalnizca elden / havale notu). Ozellikler
   // okunurken hicbir sey cizilmez (not -> dugme sicramasi yok); tutar sorgusu beklemeden baslar, yalnizca
   // ozelligin KAPALI oldugu bilinince gonderilmez.
@@ -42,7 +46,7 @@ export function PayOnlineButton({ hint = false }: { hint?: boolean }) {
   if (!hint || (featureOn && quote.isPending)) return null;
   return (
     <AppText variant="small" tone="muted">
-      Ödemelerinizi apartman yöneticinize elden veya banka havalesiyle yapabilirsiniz.
+      {typeof hint === 'string' ? hint : DEFAULT_PAY_HINT}
     </AppText>
   );
 }

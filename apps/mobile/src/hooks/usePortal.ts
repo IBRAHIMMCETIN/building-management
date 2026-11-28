@@ -2,9 +2,10 @@ import { ApiError } from '@bm/shared/api/errors';
 import type { NotificationPreferencesInput } from '@bm/shared/api/notificationPreferences';
 import { PORTAL_OPEN_STATUSES } from '@bm/shared/api/tickets';
 import type { SessionClaims } from '@bm/shared/auth/session';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthProvider';
 import { usePortalUnit } from '@/context/PortalUnitProvider';
+import { useFeature } from '@/context/SiteFeaturesProvider';
 import { endpoints } from '@/lib/api/endpoints';
 import { useServices } from '@/services';
 
@@ -19,6 +20,9 @@ export const portalKeys = {
   announcements: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'announcements', unitId ?? 'auto'] as const,
   quote: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'payment-quote', unitId ?? 'auto'] as const,
   tickets: (apt: string, user: string, status: string) => [...portalKeys.all(apt, user), 'tickets', 'list', status] as const,
+  paymentReference: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'payment-reference', unitId ?? 'auto'] as const,
+  receipts: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'receipts', unitId ?? 'auto'] as const,
+  expenses: (apt: string, user: string, month: string) => [...portalKeys.all(apt, user), 'expense-breakdown', month] as const,
 };
 
 export const accountKeys = {
@@ -70,6 +74,41 @@ export function useMyAnnouncements() {
 export function usePaymentQuote(featureOn = true) {
   const { api, apt, userId, unitId, enabled } = useScope();
   return useQuery({ queryKey: portalKeys.quote(apt, userId, unitId), queryFn: ({ signal }) => endpoints.paymentQuote(api, unitId, signal), enabled: enabled && featureOn, retry });
+}
+
+/** Havale / EFT bilgileri: IBAN, hesap sahibi, odeme referans kodlari (web: hooks/useBank.ts). Seyrek degisir. */
+export function useMyPaymentReference() {
+  const { api, apt, userId, unitId, enabled } = useScope();
+  return useQuery({
+    queryKey: portalKeys.paymentReference(apt, userId, unitId),
+    queryFn: ({ signal }) => endpoints.myPaymentReference(api, unitId, signal),
+    enabled,
+    retry,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** Son odemeler (makbuzlar, en yeni once). */
+export function useMyReceipts() {
+  const { api, apt, userId, unitId, enabled } = useScope();
+  return useQuery({ queryKey: portalKeys.receipts(apt, userId, unitId), queryFn: ({ signal }) => endpoints.myReceipts(api, unitId, signal), enabled, retry });
+}
+
+/**
+ * Adim 3: aylik gider dagilimi. `resident.expenseChart` kapaliysa istek atilmaz (API de 403 doner).
+ * Ay degisirken onceki ayin grafigi ekranda kalir (soluk gosterilir).
+ */
+export function useExpenseBreakdown(month: string) {
+  const { api, apt, userId, enabled } = useScope();
+  const on = useFeature('resident.expenseChart');
+  return useQuery({
+    queryKey: portalKeys.expenses(apt, userId, month),
+    queryFn: ({ signal }) => endpoints.expenseBreakdown(api, month, signal),
+    enabled: enabled && on,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    retry,
+  });
 }
 
 /** Acik talepler (ana sayfa ozeti). */

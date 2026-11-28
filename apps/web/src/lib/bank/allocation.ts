@@ -105,5 +105,5 @@ export function previewCounts(preview: Pick<StatementPreview, 'lines' | 'errors'
   return { fresh, existing, duplicate, errors: preview.errors.length };
 }
 
-/** IBAN'i 4'lu gruplarla gosterir: TR12 3456 ... */
-export const groupIban = (iban: string) => iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
+/** IBAN'i 4'lu gruplarla gosterir: TR12 3456 ... (ortak paket; mobil sakin ana sayfasi da kullanir). */
+export { groupIban } from '@bm/shared/api/portal';

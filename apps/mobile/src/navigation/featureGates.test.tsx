@@ -5,12 +5,13 @@ import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testi
  * Gercek app/ dizini + mock kimlik + demo API: site ozelligine bagli "Diğer" ogesi listede gorunmez,
  * ekranina bildirim / derin baglantiyla gelinirse "Bu özellik sitenizde kapalı" notu cikar. Bugunku
  * katalogda "Diğer" ogesine karsilik gelen anahtar olmadigindan Tüketimim, demo sitede KAPALI olan
- * `resident.expenseChart` anahtarina baglanarak sinanir (mekanizma veriyle calisir: nav.ts `feature`).
+ * `channels.whatsapp` anahtarina baglanarak sinanir (mekanizma veriyle calisir: nav.ts `feature`).
+ * (Adim 3'ten beri `resident.expenseChart` demoda acik: ana sayfa halka grafigi.)
  */
 
 jest.mock('@/lib/nav', () => {
   const actual = jest.requireActual('@/lib/nav') as typeof import('@/lib/nav');
-  const items = actual.RESIDENT_MORE.map((i) => (i.key === 'tuketim' ? { ...i, feature: 'resident.expenseChart' as const } : i));
+  const items = actual.RESIDENT_MORE.map((i) => (i.key === 'tuketim' ? { ...i, feature: 'channels.whatsapp' as const } : i));
   return {
     ...actual,
     RESIDENT_MORE: items,

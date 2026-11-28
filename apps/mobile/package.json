@@ -29,6 +29,7 @@
     "aws-amplify": "^6.22.2",
     "expo": "~58.1.0",
     "expo-camera": "~58.0.14",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",
     "expo-device": "~58.0.5",

@@ -80,6 +80,9 @@ export const myPaymentReferenceSchema = z.object({
 });
 export type MyPaymentReference = z.infer<typeof myPaymentReferenceSchema>;
 
+/** "TR330006100519786457841326" -> "TR33 0006 1005 1978 6457 8413 26" (yalnizca gosterim; panoya bosluksuz yazilir). */
+export const groupIban = (iban: string) => iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
+
 /** Sakinin makbuzlari (en yeni once): `GET /api/portal/my-receipts` (Adim 2 daire makbuz dizini). */
 export const myReceiptsSchema = z.object({
   unitId: z.string(),
@@ -96,6 +99,18 @@ export const myReceiptsSchema = z.object({
   ),
 });
 export type MyReceipts = z.infer<typeof myReceiptsSchema>;
+
+/** Sakine gosterilen odeme yolu adlari (ana sayfa "Son ödemeleriniz"; web + mobil). */
+export const RECEIPT_METHOD_LABEL: Readonly<Record<MyReceipts['items'][number]['method'], string>> = {
+  cash: 'Elden',
+  bank_transfer: 'Havale / EFT',
+  card: 'Kart',
+};
+
+/** Ana sayfa: iptal edilmemis son `count` odeme (API en yeni once dondurur). */
+export function latestValidReceipts(receipts: MyReceipts | undefined, count = 3): MyReceipts['items'] {
+  return (receipts?.items ?? []).filter((i) => i.status === 'valid').slice(0, count);
+}
 
 /**
  * Adim 3: sitenin aylik gider dagilimi (`GET /api/portal/expense-breakdown?month=YYYY-AA`).

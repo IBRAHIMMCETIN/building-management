@@ -14,22 +14,24 @@ let summary: unknown;
 let receipts: unknown;
 let breakdown: unknown;
 let reference: unknown;
+let announcementsState: unknown;
 const breakdownMonths: string[] = [];
 
 vi.mock('@/context/SiteFeaturesContext', () => ({ useFeature: (k: string) => features[k] ?? false }));
 vi.mock('@/hooks/usePortal', () => ({
   useMySummary: () => summary,
-  useMyAnnouncements: () => ok([{ announcementId: 'a1', title: 'Su kesintisi', publishAt: '2026-11-20T08:00:00.000Z' }]),
+  useMyAnnouncements: () => announcementsState,
   useMyReceipts: () => receipts,
   useExpenseBreakdown: (month: string) => {
     breakdownMonths.push(month);
     return breakdown;
   },
 }));
-vi.mock('@/hooks/usePayments', () => ({ usePaymentQuote: () => ok({ onlinePaymentEnabled: false, totalDue: 0 }) }));
+let quote: unknown;
+vi.mock('@/hooks/usePayments', () => ({ usePaymentQuote: () => quote }));
 vi.mock('@/hooks/useBank', () => ({ useMyPaymentReference: () => reference }));
 vi.mock('@/components/portal/PortalQueryState', () => ({ ChangeUnitLink: () => null, PortalQueryState: () => null }));
-vi.mock('./tickets/MyTicketsCard', () => ({ MyTicketsCard: () => <div>Taleplerim</div> }));
+vi.mock('./tickets/MyTicketsCard', () => ({ MyTicketsCard: ({ className }: { className?: string }) => <div className={className}>Taleplerim</div> }));
 
 const { ResidentHomePage } = await import('./ResidentHomePage');
 
@@ -75,6 +77,8 @@ beforeEach(() => {
     bank: { iban: 'TR330006100519786457841326', accountHolderName: 'Gül Sitesi Yönetimi' },
     references: [{ liableParty: 'owner', label: 'Kat maliki', code: 'K7M2QA' }],
   });
+  quote = ok({ onlinePaymentEnabled: false, totalDue: 0 });
+  announcementsState = ok([{ announcementId: 'a1', title: 'Su kesintisi', publishAt: '2026-11-20T08:00:00.000Z' }]);
   breakdownMonths.length = 0;
 });
 afterEach(() => {
@@ -177,5 +181,121 @@ describe('sade sakin ana sayfasi', () => {
     expect(container.textContent).toContain(formatTRY(75000));
     expect(container.textContent).toContain('Havale / EFT');
     expect(container.textContent).toContain('Su kesintisi');
+  });
+});
+
+describe('sakin ana sayfasi: duzen ve iyilestirmeler', () => {
+  it('telefon sirasi korunur: borc, ariza bildir, havale, grafik, odemeler, duyurular, talepler', () => {
+    render();
+    const text = container.textContent ?? '';
+    const order = ['Borcunuz', 'Arıza bildir', 'Havale / EFT ile Öde', 'Aidatınız nereye gidiyor?', 'Son ödemeleriniz', 'Son duyurular', 'Taleplerim'];
+    const at = order.map((t) => text.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('masaustu: borc ve havale bilgileri ayni bantta; grafik tam genislikte kendi bandinda', () => {
+    render();
+    const debt = container.querySelector('#debt-title')?.closest('section') as HTMLElement;
+    const bank = container.querySelector('#bank-transfer-title')?.closest('section') as HTMLElement;
+    const chart = container.querySelector('#expense-chart-title')?.closest('section') as HTMLElement;
+    const band = debt.parentElement?.parentElement as HTMLElement;
+    expect(band.className).toContain('lg:grid-cols-2');
+    expect(band.contains(bank)).toBe(true);
+    expect(band.contains(chart)).toBe(false);
+    // Kartin kendi genisligine gore (container query) halka + liste yan yana.
+    expect(chart.className).toContain('@container');
+    // Alt bant: lg'de odemeler + talep ozeti | duyurular (iki satir boyu; 1024 px'te yari bos tam
+    // genislik satir yok), xl'de uc sutun; yogun yerlesim eksik kartta bosluk birakmaz.
+    const bottom = container.querySelector('[data-testid="home-activity"]') as HTMLElement;
+    expect(bottom.className).toContain('lg:grid-flow-row-dense');
+    expect(bottom.className).toContain('xl:grid-cols-3');
+    const announcements = [...bottom.querySelectorAll('section')].find((s) => s.textContent?.includes('Son duyurular')) as HTMLElement;
+    expect(announcements.className).toContain('lg:row-span-2');
+    const tickets = [...bottom.children].find((c) => c.textContent === 'Taleplerim') as HTMLElement;
+    expect(tickets.className).toContain('lg:only:col-span-2');
+  });
+
+  it('daire secilmeden (odemeler / duyurular yok) talep ozeti bandin tamamini kaplar', () => {
+    receipts = { isPending: false, isError: true, data: undefined, refetch: vi.fn() };
+    announcementsState = { isPending: false, isError: true, data: undefined, refetch: vi.fn() };
+    render();
+    const bottom = container.querySelector('[data-testid="home-activity"]') as HTMLElement;
+    expect(bottom.children).toHaveLength(1);
+    expect(bottom.firstElementChild?.className).toContain('lg:only:col-span-2');
+  });
+
+  it('halka grafik ekran okuyucuya ozetlenir; liste satirlari gereksiz sekme duragi olmaz', () => {
+    render();
+    const svg = container.querySelector('svg[role="img"]') as SVGElement;
+    expect(svg.getAttribute('aria-label')).toBe(`Kasım 2026 giderleri toplam ${formatTRY(1_000_000)}. En büyük kalem Isınma, %50. Her kalem listede yazılı.`);
+    expect(container.querySelectorAll('li[data-category][tabindex]').length).toBe(0);
+  });
+
+  it('alt baslik secilen ayi soyler', () => {
+    render();
+    expect(container.textContent).toContain('Sitenin Kasım 2026 giderleri.');
+    const select = container.querySelector('select[aria-label="Ay seçin"]') as HTMLSelectElement;
+    act(() => {
+      select.value = '2026-09';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('Sitenin Eylül 2026 giderleri.');
+  });
+
+  it('gider yuklenemezse sade mesaj ve "Tekrar dene"', () => {
+    const refetch = vi.fn();
+    breakdown = { isPending: false, isError: true, data: undefined, refetch };
+    render();
+    expect(container.textContent).toContain('Gider bilgisi şu an gösterilemiyor.');
+    const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Tekrar dene') as HTMLButtonElement;
+    act(() => retry.click());
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('ay degisirken onceki ayin grafigi soluk ve mesgul isaretli', () => {
+    breakdown = { ...ok(BREAKDOWN), isPlaceholderData: true };
+    render();
+    const busy = container.querySelector('[aria-busy="true"]') as HTMLElement;
+    expect(busy).not.toBeNull();
+    expect(busy.className).toContain('opacity-60');
+  });
+
+  it('online odeme kapali: IBAN / elden notu; yonetim IBAN girmemisse yalnizca elden', () => {
+    render();
+    expect(container.textContent).toContain("Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz.");
+    act(() => root.unmount());
+    container.remove();
+    reference = ok({ unitId: 'u12', unitLabel: 'A Blok · 12', bank: null, references: [] });
+    render();
+    expect(container.textContent).toContain('Ödemenizi yöneticinize elden yapabilirsiniz.');
+    expect(container.textContent).not.toContain('Havale / EFT ile Öde');
+    // IBAN karti yoksa borc + ariza bildir bandin tamamini kaplar (bos sutun kalmaz).
+    const stack = container.querySelector('#debt-title')?.closest('section')?.parentElement as HTMLElement;
+    expect(stack.className).toContain('lg:only:col-span-2');
+  });
+
+  it('IBAN / havale yalnizca IBAN gercekten varsa anilir: yuklenirken not yok, okunamazsa yalnizca elden', () => {
+    reference = { isPending: true, isError: false, data: undefined, refetch: vi.fn() };
+    render();
+    expect(container.textContent).not.toContain('yöneticinize elden');
+    act(() => root.unmount());
+    container.remove();
+    reference = { isPending: false, isError: true, data: undefined, refetch: vi.fn() };
+    render();
+    expect(container.textContent).toContain('Ödemenizi yöneticinize elden yapabilirsiniz.');
+    expect(container.textContent).not.toContain("IBAN'a");
+  });
+
+  it('payments.online acik: tutar gelene kadar not gosterilmez, sonra "Online öde"', () => {
+    features = { 'resident.expenseChart': true, 'payments.online': true };
+    quote = { isPending: true, isError: false, data: undefined, refetch: vi.fn() };
+    render();
+    expect(container.textContent).not.toContain('yöneticinize elden');
+    act(() => root.unmount());
+    container.remove();
+    quote = ok({ onlinePaymentEnabled: true, totalDue: 150050 });
+    render();
+    expect(container.querySelector('a[href="/app/odeme"]')?.textContent).toContain('Online öde');
   });
 });

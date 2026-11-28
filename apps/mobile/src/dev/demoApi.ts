@@ -4,6 +4,7 @@ import { type SessionClaims, decodeClaims } from '@bm/shared/auth/session';
 import { FEATURE_KEYS } from '@bm/shared/features/catalog';
 import { createGateDemo } from './demo/gate';
 import { createGateDeskDemo } from './demo/gateDesk';
+import { createHomeDemo } from './demo/home';
 import { createReservationsDemo } from './demo/reservations';
 import { createTicketsDemo } from './demo/tickets';
 import { DEMO_UPLOAD_PREFIX } from './demo/types';
@@ -144,6 +145,8 @@ export function createDemoFetch({ now = () => new Date() }: DemoFetchOptions = {
   let prefs: NotificationPreferences = { email: { enabled: true }, push: { enabled: true } };
   const start = now();
   const domains: DemoHandler[] = [
+    // Adim 3: sakin ana sayfasi (havale bilgileri, son odemeler, gider halka grafigi).
+    createHomeDemo(),
     createTicketsDemo(start),
     createGateDemo(start),
     createReservationsDemo(start),
@@ -187,7 +190,8 @@ export function createDemoFetch({ now = () => new Date() }: DemoFetchOptions = {
     }
     if (path === '/api/site-features') {
       // Adim 1 oncesi acilmis site (`legacy`): mevcut ozellikler acik, gelistirilmemis kancalar kapali.
-      const upcoming = new Set(['resident.expenseChart', 'channels.whatsapp', 'auth.phoneOtp']);
+      // Adim 3 gider halka grafigi (`resident.expenseChart`) gelistirildi: demoda acik.
+      const upcoming = new Set(['channels.whatsapp', 'auth.phoneOtp']);
       const features = Object.fromEntries(FEATURE_KEYS.map((k) => [k, !upcoming.has(k)]));
       return respond(200, { apartmentId: claims.apartmentId ?? '', version: 1, profile: 'legacy', inherited: true, overrides: {}, features, catalog: [] });
     }
