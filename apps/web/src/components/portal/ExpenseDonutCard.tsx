@@ -155,7 +155,7 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
                     {/* Dar listede tutar ustte, yuzde altta; genis listede yuzde solda, tutar en sagda. */}
                     <span className="flex shrink-0 flex-col items-end @md/list:flex-row-reverse @md/list:items-baseline @md/list:gap-4">
                       <span className="font-semibold tabular-nums">{formatTRY(i.amount)}</span>
-                      <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right">{formatShare(i.shareBp)}</span>
+                      <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right">{formatShare(i.shareBp, i.amount)}</span>
                     </span>
                   </li>
                 );

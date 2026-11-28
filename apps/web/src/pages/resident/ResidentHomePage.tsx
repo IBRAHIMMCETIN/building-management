@@ -10,6 +10,7 @@ import { useFeature } from '@/context/SiteFeaturesContext';
 import { useMyPaymentReference } from '@/hooks/useBank';
 import { usePaymentQuote } from '@/hooks/usePayments';
 import { useMyAnnouncements, useMySummary } from '@/hooks/usePortal';
+import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { formatTRY } from '@/lib/money';
 import { MyTicketsCard } from './tickets/MyTicketsCard';
@@ -17,18 +18,18 @@ import { MyTicketsCard } from './tickets/MyTicketsCard';
 /**
  * Online odeme (`payments.online`) aciksa buton; degilse havale / elden notu. Ozellik acikken tutar
  * gelene kadar bos kalir (not -> dugme sicramasi yok). IBAN masaustunde yanda, telefonda altta oldugu
- * icin yer belirtilmez; yonetim IBAN girmemisse yalnizca elden odeme soylenir.
+ * icin yer belirtilmez. IBAN / havale yalnizca havale karti gercekten gorunuyorsa (IBAN girilmis)
+ * anilir; havale bilgisi yuklenirken not beklenir, okunamazsa ya da IBAN yoksa yalnizca elden.
  */
 function OnlinePayHint() {
   const online = useFeature('payments.online');
   const quote = usePaymentQuote();
   const ref = useMyPaymentReference();
   if (online && quote.data?.onlinePaymentEnabled && quote.data.totalDue > 0) return <PayOnlineButton className="self-start" />;
-  if (online && quote.isPending) return null;
-  const noBank = ref.data && !ref.data.bank;
+  if ((online && quote.isPending) || ref.isPending) return null;
   return (
     <p className="text-small text-muted">
-      {noBank ? 'Ödemenizi yöneticinize elden yapabilirsiniz.' : "Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz."}
+      {ref.data?.bank ? "Ödemenizi IBAN'a havale / EFT ile veya yöneticinize elden yapabilirsiniz." : 'Ödemenizi yöneticinize elden yapabilirsiniz.'}
     </p>
   );
 }
@@ -123,12 +124,12 @@ function ReportFaultButton() {
 }
 
 /** Son 3 duyuru. Daire secimi / uyelik hatalari borc kartinda gosterildigi icin burada sessiz kalinir. */
-function LatestAnnouncementsCard() {
+function LatestAnnouncementsCard({ className }: { className?: string }) {
   const list = useMyAnnouncements();
   if (list.isError) return null;
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className={cn('flex flex-col gap-4', className)}>
       <CardTitle>Son duyurular</CardTitle>
       {list.isPending ? (
         <div role="status" aria-label="Duyurular yükleniyor" className="flex flex-col gap-2">
@@ -160,16 +161,18 @@ function LatestAnnouncementsCard() {
 }
 
 /**
- * Adim 3 - sade sakin ana sayfasi (teknolojiyi az kullanan sakin icin tek bakista):
- *  1. Borcunuz (buyuk tutar, son odeme gunu)  2. IBAN ve referans kodu (tek dokunusla kopyala)
- *  3. Ariza bildir  4. Aidatiniz nereye gidiyor? (`resident.expenseChart` aciksa)
- *  5. Son odemeleriniz  6. Son duyurular  7. Taleplerim
+ * Adim 3 - sade sakin ana sayfasi (teknolojiyi az kullanan sakin icin tek bakista), telefonda bu
+ * sirayla tek sutun:
+ *  1. Borcunuz (buyuk tutar, son odeme gunu)  2. Ariza bildir  3. IBAN ve referans kodu (tek dokunusla
+ *  kopyala)  4. Aidatiniz nereye gidiyor? (`resident.expenseChart` aciksa)  5. Son odemeleriniz
+ *  6. Son duyurular  7. Ariza / Talep ozeti
  *
- * Telefonda bu sirayla tek sutun. Masaustunde (lg) uc bant; her bantta kartlar ayni boya uzar, bos
- * sutun kalmaz:
+ * Masaustunde (lg) uc bant; her bantta kartlar ayni boya uzar, bos sutun kalmaz:
  *  - Para: borc + "Arıza bildir" | havale bilgileri (IBAN). Yonetim IBAN girmemisse borc tam genislik.
  *  - Seffaflik: halka grafik tam genislikte (halka ve liste yan yana, okunur).
- *  - Hareket: son odemeler | son duyurular | talepler (sigan kadar yan yana; alta inen kart satiri doldurur).
+ *  - Hareket: lg'de son odemeler + talep ozeti | son duyurular (iki satir boyu); xl'de uc sutun. Bir kart
+ *    gosterilemezse (ornek daire secilmeden) yogun yerlesim bosluk birakmaz; yalniz kalan talep ozeti
+ *    tam genislik.
  */
 export function ResidentHomePage() {
   return (
@@ -183,13 +186,10 @@ export function ResidentHomePage() {
         <BankTransferCard />
       </div>
       <ExpenseDonutCard />
-      {/* Satir satir sarilan esnek dizi: sigan kadar kart yan yana (en az 18rem), satirdaki kartlar
-          esit boy ve kalan genisligi paylasir. Bir kart gosterilemezse (ornek daire secilmeden) bos
-          sutun kalmaz. */}
-      <div className="flex flex-col gap-6 lg:flex-row lg:flex-wrap lg:gap-4 lg:*:flex-1 lg:*:basis-72">
+      <div className="grid gap-6 lg:grid-flow-row-dense lg:grid-cols-2 lg:gap-4 xl:grid-cols-3" data-testid="home-activity">
         <RecentPaymentsCard />
-        <LatestAnnouncementsCard />
-        <MyTicketsCard />
+        <LatestAnnouncementsCard className="lg:col-start-2 lg:row-span-2 xl:col-start-auto xl:row-span-1" />
+        <MyTicketsCard className="lg:only:col-span-2 xl:only:col-span-3" />
       </div>
     </div>
   );

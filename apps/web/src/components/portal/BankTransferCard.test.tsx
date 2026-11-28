@@ -78,11 +78,20 @@ describe('Havale / EFT karti', () => {
     const status = copyIban.parentElement?.querySelector('[role="status"]') as HTMLElement;
     expect(status.textContent).toBe('IBAN kopyalandı');
     expect(status.className).toContain('sr-only');
-    // IBAN dortlu gruplar arasindan kirilir (grup ortasindan bolunmez); tek dokunusla secilir.
+    // IBAN dortlu gruplar arasindan kirilir (grup ortasindan bolunmez); tek dokunusla secilir ve elle
+    // kopyalanan metinde bosluk yoktur (gruplar kenar boslugu ile ayrilir); ekran okuyucu gruplu okur.
     const iban = [...container.querySelectorAll('dd')].find((d) => d.textContent?.startsWith('TR33')) as HTMLElement;
     expect(iban.className).toContain('break-words');
     expect(iban.className).not.toContain('break-all');
-    expect(iban.className).toContain('select-all');
+    const visible = iban.querySelector('[aria-hidden="true"]') as HTMLElement;
+    expect(visible.className).toContain('select-all');
+    expect(visible.textContent).toBe('TR330006100519786457841326');
+    expect(visible.children).toHaveLength(7);
+    const spoken = iban.querySelector('.sr-only') as HTMLElement;
+    expect(spoken.textContent).toBe('TR33 0006 1005 1978 6457 8413 26');
+    expect(spoken.className).toContain('select-none');
+    // Hangi dairenin kodu oldugu yazar (birden fazla dairesi olan sakin).
+    expect(container.querySelector('[data-testid="bank-transfer-unit"]')?.textContent).toBe('A Blok · 12');
 
     writeText.mockRejectedValueOnce(new Error('denied'));
     const copyCode = container.querySelector('button[aria-label="Ödeme referans kodu kopyala"]') as HTMLButtonElement;

@@ -46,14 +46,35 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function Row({ term, value, copyValue, mono }: { term: string; value: string; copyValue?: string; mono?: boolean }) {
+/**
+ * Gruplu deger (IBAN): gruplar bosluk karakteriyle degil kenar boslugu ile ayrilir; boylece elle secip
+ * kopyalayan sakin bankaya bosluksuz IBAN yapistirir. Dar kartta gruplarin arasindan alt satira iner.
+ * Ekran okuyucu gruplu metni okur (gorunen gruplar ondan gizli; gizli metin secime girmez).
+ */
+function GroupedValue({ value }: { value: string }) {
+  return (
+    <>
+      <span className="sr-only select-none">{value}</span>
+      <span aria-hidden="true" className="select-all">
+        {value.split(' ').map((g, i) => (
+          <span key={i} className="mr-2 inline-block last:mr-0">
+            {g}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+function Row({ term, value, copyValue, mono, grouped }: { term: string; value: string; copyValue?: string; mono?: boolean; grouped?: boolean }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-muted p-3">
       <div className="min-w-0">
         <dt className="text-small text-muted">{term}</dt>
-        {/* select-all: tek dokunus tum degeri secer (pano kullanilamazsa elle kopyalama). break-words: IBAN
-            dar kartta dortlu gruplarin arasindan alt satira iner, grup ortasindan bolunmez. */}
-        <dd className={mono ? 'font-mono font-semibold tracking-wide break-words select-all' : 'font-semibold break-words select-all'}>{value}</dd>
+        {/* select-all: tek dokunus tum degeri secer (pano kullanilamazsa elle kopyalama). */}
+        <dd className={mono ? 'font-mono font-semibold tracking-wide break-words' : 'font-semibold break-words'}>
+          {grouped ? <GroupedValue value={value} /> : <span className="select-all">{value}</span>}
+        </dd>
       </div>
       {copyValue && <CopyButton value={copyValue} label={term} />}
     </div>
@@ -78,7 +99,7 @@ export function BankTransferCard() {
   }
   // Uyelik/daire secimi hatalarini ozet kart zaten gosterir.
   if (ref.isError || !ref.data.bank) return null;
-  const { bank, references } = ref.data;
+  const { bank, references, unitLabel } = ref.data;
 
   return (
     <Card className="flex flex-col gap-4" aria-labelledby="bank-transfer-title">
@@ -88,13 +109,17 @@ export function BankTransferCard() {
           <h2 id="bank-transfer-title" className="text-heading font-semibold">
             Havale / EFT ile Öde
           </h2>
+          {/* Birden fazla dairesi olan sakin: referans kodu hangi dairenin (borc kartindaki gibi). */}
+          <p className="text-small font-medium text-text-secondary" data-testid="bank-transfer-unit">
+            {unitLabel}
+          </p>
           <p className="text-small text-muted">
             Açıklamaya ödeme referans kodunuzu yazın; ödemeniz banka hesabına geçtiğinde otomatik olarak borcunuza işlenir.
           </p>
         </div>
       </div>
       <dl className="flex flex-col gap-2">
-        <Row term="IBAN" value={groupIban(bank.iban)} copyValue={bank.iban} mono />
+        <Row term="IBAN" value={groupIban(bank.iban)} copyValue={bank.iban} mono grouped />
         <Row term="Hesap sahibi" value={bank.accountHolderName} copyValue={bank.accountHolderName} />
         {bank.bankName && <Row term="Banka" value={bank.bankName} />}
         {references.map((r) => (
