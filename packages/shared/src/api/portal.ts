@@ -99,6 +99,18 @@ export const myReceiptsSchema = z.object({
 });
 export type MyReceipts = z.infer<typeof myReceiptsSchema>;
 
+/** Sakine gosterilen odeme yolu adlari (ana sayfa "Son ödemeleriniz"; web + mobil). */
+export const RECEIPT_METHOD_LABEL: Readonly<Record<MyReceipts['items'][number]['method'], string>> = {
+  cash: 'Elden',
+  bank_transfer: 'Havale / EFT',
+  card: 'Kart',
+};
+
+/** Ana sayfa: iptal edilmemis son `count` odeme (API en yeni once dondurur). */
+export function latestValidReceipts(receipts: MyReceipts | undefined, count = 3): MyReceipts['items'] {
+  return (receipts?.items ?? []).filter((i) => i.status === 'valid').slice(0, count);
+}
+
 /**
  * Adim 3: sitenin aylik gider dagilimi (`GET /api/portal/expense-breakdown?month=YYYY-AA`).
  * Yalnizca sade kategori adlari ve ikon anahtarlari; kisi / tedarikci adi yok. `shareBp` toplami

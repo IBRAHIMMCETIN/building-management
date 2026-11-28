@@ -2,16 +2,15 @@ import { ArrowRight, Receipt } from 'lucide-react';
 import { Link } from 'react-router';
 import { Card, CardTitle, Skeleton } from '@/components/ui';
 import { useMyReceipts } from '@/hooks/usePortal';
+import { RECEIPT_METHOD_LABEL, latestValidReceipts } from '@/lib/api/portal';
 import { formatDate } from '@/lib/dates';
 import { formatTRY } from '@/lib/money';
-
-const METHOD_LABEL = { cash: 'Elden', bank_transfer: 'Havale / EFT', card: 'Kart' } as const;
 
 /** Son 3 odeme (makbuz). Daire secimi hatalarini borc karti gosterdigi icin burada sessiz kalinir. */
 export function RecentPaymentsCard() {
   const q = useMyReceipts();
   if (q.isError) return null;
-  const items = (q.data?.items ?? []).filter((i) => i.status === 'valid').slice(0, 3);
+  const items = latestValidReceipts(q.data);
 
   return (
     <Card className="flex flex-col gap-4">
@@ -32,7 +31,7 @@ export function RecentPaymentsCard() {
             <li key={p.paymentId} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
               <span className="flex flex-col">
                 <span className="font-medium">{formatDate(p.paidAt)}</span>
-                <span className="text-small text-muted">{METHOD_LABEL[p.method]}</span>
+                <span className="text-small text-muted">{RECEIPT_METHOD_LABEL[p.method]}</span>
               </span>
               <span className="font-semibold tabular-nums">{formatTRY(p.amount)}</span>
             </li>
