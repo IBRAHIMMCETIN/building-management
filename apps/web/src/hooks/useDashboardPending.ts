@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useFeature } from '@/context/SiteFeaturesContext';
+import { useFeature, useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { type PendingItem, buildPending } from '@/lib/dashboard/pending';
 import { operationsPending } from '@/lib/tickets/pending';
 import { useAssemblies, useConsents } from './useAssemblies';
@@ -31,6 +31,7 @@ export function useDashboardPending(now: Date = new Date()) {
   const tendersOn = useFeature('modules.tenders');
   const equipmentOn = useFeature('modules.equipment');
   const assembliesOn = useFeature('modules.pollsAssemblies');
+  const { isEnabled } = useSiteFeatures();
 
   const finance = useFinanceDashboard();
   const board = useTicketBoard(canSeeBoard);
@@ -56,6 +57,7 @@ export function useDashboardPending(now: Date = new Date()) {
 
   const items: PendingItem[] = buildPending({
     today: istanbulToday(now),
+    isEnabled,
     ...(financeRead && finance.data ? { finance: finance.data.pending } : {}),
     ops: operationsPending({ urgentOpen: board.data?.urgentOpenCount, slaOverdue: board.data?.overdueCount, maintenanceOverdue: maintenance.data?.length }),
     ...(plans.data ? { planRequests: plans.data } : {}),

@@ -18,7 +18,7 @@ const profileSchema = z.enum(['legacy', 'simple']);
 
 export const featureDefinitionSchema = z.object({
   key: featureKeySchema,
-  area: z.enum(['resident', 'admin', 'channels', 'auth', 'payments', 'modules']),
+  area: z.enum(['resident', 'admin', 'channels', 'auth', 'payments', 'modules', 'finance']),
   label: z.string(),
   description: z.string(),
   defaults: z.object({ legacy: z.boolean(), simple: z.boolean() }),
@@ -26,6 +26,8 @@ export const featureDefinitionSchema = z.object({
   platformSetup: z.boolean().optional(),
   /** Abonelik plani da kisitlayabilir (etkin deger = site ayari VE plan). */
   licensable: z.boolean().optional(),
+  /** Adim 4b: platform ekranindaki grup ("Yönetici Modülleri" / "İleri Finans Özellikleri"). */
+  group: z.enum(['adminModules', 'advancedFinance', 'other']).optional(),
 });
 export type FeatureDefinition = z.infer<typeof featureDefinitionSchema>;
 

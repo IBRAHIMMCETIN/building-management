@@ -13,7 +13,7 @@ import { PortalQueryState } from '@/components/portal/PortalQueryState';
 import { RefetchErrorBanner } from '@/components/portal/RefetchErrorBanner';
 import { PortalStatusBadge } from '@/components/portal/PortalStatusBadge';
 import { RestructureRequestCard } from '@/components/portal/RestructureRequestCard';
-import { Alert, AppText, Badge, Button, Card, EmptyState, LoadingBlock, Skeleton } from '@/components/ui';
+import { Alert, AppText, Badge, Button, Card, EmptyState, LoadingBlock, Skeleton, SwitchRow } from '@/components/ui';
 import { useAuth } from '@/context/AuthProvider';
 import { usePortalUnit } from '@/context/PortalUnitProvider';
 import { portalKeys, useMyStatement, useMySummary } from '@/hooks/usePortal';
@@ -23,8 +23,9 @@ import { useServices } from '@/services';
 import { CONTENT_MAX_WIDTH, MIN_TOUCH, radii, space, withAlpha } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
+/** Adim 4b sade dil (web ile ayni): "Tahakkuk" -> "Borç". */
 export const TYPE_LABEL: Record<StatementRow['entryType'], string> = {
-  ACCRUAL: 'Tahakkuk',
+  ACCRUAL: 'Borç',
   COLLECTION: 'Tahsilat',
   REVERSAL: 'Düzeltme',
   LATE_FEE: 'Gecikme tazminatı',
@@ -35,6 +36,9 @@ export const TYPE_LABEL: Record<StatementRow['entryType'], string> = {
 export const PAGE_SIZE = 20;
 
 const rowKey = (r: StatementRow) => `${r.transactionId}-${r.liableParty}`;
+
+/** Adim 4b: iptal edilmis satirlar ve ters (duzeltme) kayitlari varsayilan listede gizli (web ile ayni). */
+export const isCorrectionRow = (r: StatementRow) => r.reversed === true || r.entryType === 'REVERSAL';
 
 function SummaryCard() {
   const summary = useMySummary();
@@ -57,6 +61,12 @@ function SummaryCard() {
           <AppText variant="title" weight="bold" tabular tone={s.debt === 0 ? 'success' : 'text'}>
             {formatTRY(s.debt)}
           </AppText>
+          {/* Adim 4b: guncel borcun hemen altinda son odeme gunu one cikar. */}
+          {s.debt > 0 && s.nextDue && (
+            <AppText weight="semibold" tabular testID="dues-next-due">
+              {`Son ödeme günü: ${formatDate(s.nextDue.dueDate)}`}
+            </AppText>
+          )}
         </View>
         <PortalStatusBadge status={s.status} />
       </View>
@@ -77,13 +87,9 @@ function SummaryCard() {
         </AppText>
       )}
       <View style={styles.stats}>
-        <Stat label="Toplam tahakkuk" value={formatTRY(s.totalCharged)} />
+        <Stat label="Toplam borç" value={formatTRY(s.totalCharged)} />
         <Stat label="Toplam ödenen" value={formatTRY(s.totalPaid)} tone="success" />
-        {s.advance > 0 ? (
-          <Stat label="Avans" value={formatTRY(s.advance)} tone="success" wide />
-        ) : s.nextDue ? (
-          <Stat label="Sıradaki son ödeme" value={formatDate(s.nextDue.dueDate)} wide />
-        ) : null}
+        {s.advance > 0 && <Stat label="Avans" value={formatTRY(s.advance)} tone="success" wide />}
       </View>
       <PayOnlineButton />
     </Card>
@@ -145,8 +151,8 @@ function MovementRow({ row, onReceipt, receiptPending }: { row: StatementRow; on
             style={({ pressed }) => [styles.receipt, { backgroundColor: pressed ? colors.surfaceMuted : 'transparent' }]}
           >
             {receiptPending ? <ActivityIndicator size="small" color={colors.accent} /> : <ReceiptText size={16} color={colors.accent} aria-hidden />}
-            <AppText variant="small" tone="accent" weight="medium" style={styles.mono}>
-              {row.receiptNumber}
+            <AppText variant="small" tone="accent" weight="medium">
+              Makbuz
             </AppText>
           </Pressable>
         ) : (
@@ -178,7 +184,10 @@ export function DuesScreen() {
   const [pendingReceipt, setPendingReceipt] = useState<string | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
 
-  const rows = useMemo(() => (statement.data ? mergeStatement(statement.data) : []), [statement.data]);
+  const allRows = useMemo(() => (statement.data ? mergeStatement(statement.data) : []), [statement.data]);
+  const [showCorrections, setShowCorrections] = useState(false);
+  const correctionCount = allRows.filter(isCorrectionRow).length;
+  const rows = useMemo(() => (showCorrections ? allRows : allRows.filter((r) => !isCorrectionRow(r))), [allRows, showCorrections]);
   const shown = rows.slice(0, visible);
   const hasMore = rows.length > visible;
   const showMore = useCallback(() => setVisible((v) => (rows.length > v ? v + PAGE_SIZE : v)), [rows.length]);
@@ -217,8 +226,8 @@ export function DuesScreen() {
         </View>
       ) : !statement.data ? (
         summaryFailed ? null : <PortalQueryState error={statement.error} onRetry={() => void statement.refetch()} />
-      ) : rows.length === 0 ? (
-        <EmptyState icon={ReceiptText} title="Henüz hesap hareketi yok" description="Aidat tahakkukları ve ödemeleriniz burada listelenecek." />
+      ) : allRows.length === 0 ? (
+        <EmptyState icon={ReceiptText} title="Henüz hesap hareketi yok" description="Aidatlarınız ve ödemeleriniz burada listelenecek." />
       ) : (
         <View style={styles.gap2}>
           <AppText variant="heading" weight="semibold" accessibilityRole="header">
@@ -227,6 +236,16 @@ export function DuesScreen() {
           <AppText variant="small" tone="muted">{`${rows.length} hareket, en yeni önce`}</AppText>
           {statement.isError && !summaryQuery.isError && <RefetchErrorBanner error={statement.error} onRetry={() => void statement.refetch()} />}
           {docError && <Alert tone="danger">{docError}</Alert>}
+          {correctionCount > 0 && (
+            <SwitchRow
+              label={`İptal ve düzeltme kayıtlarını göster (${correctionCount})`}
+              value={showCorrections}
+              onValueChange={(v) => {
+                setShowCorrections(v);
+                setVisible(PAGE_SIZE);
+              }}
+            />
+          )}
         </View>
       )}
     </View>

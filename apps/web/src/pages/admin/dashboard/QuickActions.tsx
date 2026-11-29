@@ -2,6 +2,7 @@ import { FilePlus2, FileUp, HandCoins, Megaphone, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, buttonClasses } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import { useAnnouncementPermissions } from '@/hooks/useAnnouncements';
 import { useFinancePermissions } from '@/hooks/useFinance';
 import { useTicketPermissions } from '@/hooks/useTickets';
@@ -23,6 +24,7 @@ export function QuickActions() {
   const announcements = useAnnouncementPermissions();
   const tickets = useTicketPermissions();
   const navigate = useNavigate();
+  const bankOn = useFeature('finance.bankReconciliation');
   const [modal, setModal] = useState<Modal>(null);
   const close = () => setModal(null);
 
@@ -34,12 +36,14 @@ export function QuickActions() {
         <>
           <Button variant="secondary" onClick={() => setModal('charge')}>
             <FilePlus2 className="size-4" aria-hidden="true" />
-            Aidat tahakkuk et
+            Aidat oluştur
           </Button>
-          <Link to="/admin/finance?tab=bank" className={buttonClasses('secondary')}>
-            <FileUp className="size-4" aria-hidden="true" />
-            Banka ekstresi yükle
-          </Link>
+          {bankOn && (
+            <Link to="/admin/finance?tab=bank" className={buttonClasses('secondary')}>
+              <FileUp className="size-4" aria-hidden="true" />
+              Banka ekstresi yükle
+            </Link>
+          )}
         </>
       )}
       {announcements.canWrite && (

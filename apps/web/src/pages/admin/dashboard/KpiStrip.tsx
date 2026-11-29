@@ -58,7 +58,7 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
       <Kpi
         label={`${formatPeriod(x.thisMonth.period)} tahsilatı`}
         value={rate === undefined ? formatTRY(x.thisMonth.collected) : formatPct(rate)}
-        detail={x.thisMonth.charged > 0 ? `Tahakkuk ${formatTRY(x.thisMonth.charged)} · tahsil ${formatTRY(x.thisMonth.collected)}` : 'Bu ay henüz tahakkuk yok'}
+        detail={x.thisMonth.charged > 0 ? `Aidat ${formatTRY(x.thisMonth.charged)} · tahsil ${formatTRY(x.thisMonth.collected)}` : 'Bu ay henüz aidat oluşturulmadı'}
       >
         {rate !== undefined && (
           <div
@@ -75,10 +75,17 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
           </div>
         )}
       </Kpi>
+      {/* Adim 4b sade dil: "Sakin alacakları" -> "Bekleyen aidatlar" (toplam; gecikme ayrintida). */}
       <Kpi
-        label="Vadesi geçmiş alacak"
-        value={formatTRY(x.overdue)}
-        detail={x.overdue > 0 ? `${x.overdueUnitCount.toLocaleString('tr-TR')} bağımsız bölüm gecikmede · toplam alacak ${formatTRY(x.receivables)}` : 'Vadesi geçen borç yok'}
+        label="Bekleyen aidatlar"
+        value={formatTRY(x.receivables)}
+        detail={
+          x.overdue > 0
+            ? `${formatTRY(x.overdue)} vadesi geçmiş · ${x.overdueUnitCount.toLocaleString('tr-TR')} bağımsız bölüm gecikmede`
+            : x.receivables > 0
+              ? 'Vadesi geçen borç yok'
+              : 'Ödenmemiş aidat yok'
+        }
         warn={x.overdue > 0}
       />
       <Kpi label="Kasa + banka" value={formatTRY(x.funds.total)} detail={`Kasa ${formatTRY(x.funds.cash)} · Banka ${formatTRY(x.funds.bank)}`} />

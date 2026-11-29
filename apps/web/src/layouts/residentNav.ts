@@ -14,14 +14,18 @@ export const RESIDENT_NAV: readonly NavItem[] = [
   { to: '/app/dues', label: 'Borçlarım', icon: Receipt },
   { to: '/app/talepler', label: 'Talepler', icon: Wrench },
   { to: '/app/announcements', label: 'Duyurular', icon: Megaphone },
-  { to: '/app/ziyaretci', label: 'Ziyaretçi', icon: DoorOpen },
-  { to: '/app/rezervasyon', label: 'Rezervasyon', icon: CalendarDays },
+  { to: '/app/ziyaretci', label: 'Ziyaretçi', icon: DoorOpen, feature: 'modules.gate' },
+  { to: '/app/rezervasyon', label: 'Rezervasyon', icon: CalendarDays, feature: 'modules.reservations' },
   { to: '/app/oylamalar', label: 'Oylamalar', icon: Vote, feature: 'modules.pollsAssemblies' },
   { to: '/app/genel-kurul', label: 'Genel Kurul', icon: Landmark, ownersOnly: true, feature: 'modules.pollsAssemblies' },
-  { to: '/app/tuketim', label: 'Tüketimim', icon: Gauge },
+  { to: '/app/tuketim', label: 'Tüketimim', icon: Gauge, feature: 'modules.meters' },
   { to: '/app/ihale', label: 'İhaleler', icon: Scale, feature: 'modules.tenders' },
 ];
 
+/**
+ * Adim 4b: ilk 4 oge (Ana Sayfa, Borçlarım, Talepler, Duyurular) cekirdektir; diger her oge bir
+ * opsiyonel module baglidir. Hepsi kapaliyken "Diğer" cekmecesi hic cizilmez (`splitResidentNav`).
+ */
 export const PRIMARY_TABS = 4;
 
 /** Kullaniciya gorunen ogeler: malik degilse yalnizca maliklere ait ogeler (Genel Kurul) cikar. */

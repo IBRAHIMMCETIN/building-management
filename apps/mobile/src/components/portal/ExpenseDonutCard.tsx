@@ -7,8 +7,9 @@ import {
   currentIstanbulMonth,
   donutArcs,
   expenseChartSummary,
-  formatShare,
+  formatPermille,
   monthLabel,
+  sharePermilles,
 } from '@bm/shared/portal/expenseChart';
 import { useMemo, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -110,16 +111,20 @@ function Donut({ data }: { data: ExpenseBreakdown }) {
 function ItemList({ data }: { data: ExpenseBreakdown }) {
   const { colors } = useTheme();
   const colorOf = useCategoryColor();
+  // Adim 4b: yuzdeler Largest Remainder ile (web ile ayni); listenin toplami tam %100,0.
+  const permilles = sharePermilles(data.items);
+  const permilleTotal = permilles.reduce((a, b) => a + b, 0);
   return (
     <View>
       {data.items.map((i, idx) => {
+        const share = formatPermille(permilles[idx] ?? 0, i.amount);
         const Icon = ICONS[EXPENSE_CATEGORY_ICON[i.category]];
         return (
           <View
             key={i.category}
             testID={`expense-row-${i.category}`}
             accessible
-            accessibilityLabel={`${i.label}: ${formatTRY(i.amount)}, ${formatShare(i.shareBp, i.amount)}`}
+            accessibilityLabel={`${i.label}: ${formatTRY(i.amount)}, ${share}`}
             style={[styles.itemRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: colors.border }]}
           >
             <View style={[styles.swatch, { backgroundColor: colorOf(i.category) }]} />
@@ -132,17 +137,28 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
                 {formatTRY(i.amount)}
               </AppText>
               <AppText variant="small" tone="muted" tabular>
-                {formatShare(i.shareBp, i.amount)}
+                {share}
               </AppText>
             </View>
           </View>
         );
       })}
-      <View style={[styles.totalRow, { borderTopColor: colors.border }]} accessible accessibilityLabel={`Toplam: ${formatTRY(data.total)}`}>
+      <View
+        style={[styles.totalRow, { borderTopColor: colors.border }]}
+        accessible
+        accessibilityLabel={`Toplam: ${formatTRY(data.total)}${permilleTotal > 0 ? `, ${formatPermille(permilleTotal, undefined, true)}` : ''}`}
+      >
         <AppText tone="muted">Toplam</AppText>
-        <AppText weight="semibold" tabular>
-          {formatTRY(data.total)}
-        </AppText>
+        <View style={styles.amount}>
+          <AppText weight="semibold" tabular>
+            {formatTRY(data.total)}
+          </AppText>
+          {permilleTotal > 0 && (
+            <AppText variant="small" tone="muted" tabular testID="expense-total-share">
+              {formatPermille(permilleTotal, undefined, true)}
+            </AppText>
+          )}
+        </View>
       </View>
     </View>
   );

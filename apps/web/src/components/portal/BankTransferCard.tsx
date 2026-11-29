@@ -20,11 +20,13 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   }, [state]);
 
   return (
-    // ml-auto: dar kartta uzun IBAN'in altina inince de saga hizali kalir (diger satirlarla ayni yer).
-    <div className="ml-auto flex flex-col items-end gap-1">
+    // Adim 4b: satir izgarasinin sag sutunu; dar ekranda (390px) da tum satirlarda ayni yerde ve ayni
+    // genislikte durur ("Kopyala" / "Kopyalandı" degisiminde kayma olmaz).
+    <div className="flex flex-col items-end gap-1 justify-self-end">
       <Button
         size="md"
         variant="secondary"
+        className="min-w-30 justify-center whitespace-nowrap"
         aria-label={`${label} kopyala`}
         onClick={async () => {
           try {
@@ -66,9 +68,18 @@ function GroupedValue({ value }: { value: string }) {
   );
 }
 
+/**
+ * Adim 4b: iki sutunlu izgara (deger | Kopyala). Uzun deger (IBAN) sol sutunda satir kirar, dugme alt
+ * satira inmez; kopyalanabilir tum satirlarda dugme ayni hizada kalir (dar ekran 390px dahil).
+ */
 function Row({ term, value, copyValue, mono, grouped }: { term: string; value: string; copyValue?: string; mono?: boolean; grouped?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-muted p-3">
+    <div
+      className={
+        copyValue ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md bg-surface-muted p-3' : 'rounded-md bg-surface-muted p-3'
+      }
+      data-testid="bank-transfer-row"
+    >
       <div className="min-w-0">
         <dt className="text-small text-muted">{term}</dt>
         {/* select-all: tek dokunus tum degeri secer (pano kullanilamazsa elle kopyalama). */}

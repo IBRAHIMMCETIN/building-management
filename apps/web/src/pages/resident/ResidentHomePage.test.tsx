@@ -31,6 +31,14 @@ let quote: unknown;
 vi.mock('@/hooks/usePayments', () => ({ usePaymentQuote: () => quote }));
 vi.mock('@/hooks/useBank', () => ({ useMyPaymentReference: () => reference }));
 vi.mock('@/components/portal/PortalQueryState', () => ({ ChangeUnitLink: () => null, PortalQueryState: () => null }));
+vi.mock('@/context/PortalUnitContext', () => ({ usePortalUnit: () => ({ unitId: 'u12' }) }));
+const myReceipt = vi.fn();
+vi.mock('@/lib/api/documents', () => ({
+  documentsApi: { myReceipt: (...args: unknown[]) => myReceipt(...args) },
+  openSignedDocument: async (load: () => Promise<unknown>) => {
+    await load();
+  },
+}));
 vi.mock('./tickets/MyTicketsCard', () => ({ MyTicketsCard: ({ className }: { className?: string }) => <div className={className}>Taleplerim</div> }));
 
 const { ResidentHomePage } = await import('./ResidentHomePage');
@@ -181,6 +189,30 @@ describe('sade sakin ana sayfasi', () => {
     expect(container.textContent).toContain(formatTRY(75000));
     expect(container.textContent).toContain('Havale / EFT');
     expect(container.textContent).toContain('Su kesintisi');
+  });
+});
+
+describe('Adim 4b: sakin ana sayfasi sadelestirme', () => {
+  it('Son ödemeleriniz satirinda hizli makbuz erisimi', async () => {
+    myReceipt.mockResolvedValue({ url: 'https://example.test/makbuz.pdf', expiresAt: '2026-11-28T10:00:00Z' });
+    render();
+    const btn = container.querySelector('button[aria-label="MKB-000012 numaralı makbuzu aç"]') as HTMLButtonElement;
+    expect(btn?.textContent).toContain('Makbuz');
+    await act(async () => btn.click());
+    expect(myReceipt).toHaveBeenCalledWith('p1', 'u12');
+  });
+
+  it('halka grafik listesinin yuzde toplami tam %100,0', () => {
+    render();
+    expect(container.querySelector('[data-testid="expense-total-share"]')?.textContent).toBe('%100,0');
+  });
+
+  it('havale kartinda kopyalanabilir satirlar iki sutunlu izgara (dar ekranda dugme alt satira inmez)', () => {
+    render();
+    const rows = [...container.querySelectorAll('[data-testid="bank-transfer-row"]')];
+    const copyRows = rows.filter((r) => r.querySelector('button'));
+    expect(copyRows.length).toBeGreaterThan(0);
+    for (const r of copyRows) expect(r.className).toContain('grid-cols-[minmax(0,1fr)_auto]');
   });
 });
 

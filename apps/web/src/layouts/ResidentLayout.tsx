@@ -2,6 +2,7 @@ import { Ellipsis } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { BrandMark } from '@/components/BrandMark';
+import { FeatureRedirectBanner } from '@/components/features/FeatureDisabledNotice';
 import { Dialog } from '@/components/ui';
 import { PortalUnitProvider } from '@/context/PortalUnitContext';
 import { SiteFeaturesProvider, useSiteFeatures } from '@/context/SiteFeaturesContext';
@@ -114,6 +115,7 @@ function ResidentShell() {
 
         <main className="mx-auto w-full min-w-0 max-w-page flex-1 px-4 pt-6 pb-24 md:px-8 md:py-8">
           <PortalUnitProvider>
+            <FeatureRedirectBanner />
             <PageSuspense>
               <Outlet />
             </PageSuspense>

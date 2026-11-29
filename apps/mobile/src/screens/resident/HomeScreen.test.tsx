@@ -75,6 +75,24 @@ describe('Ana Sayfa', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/resident/tickets/new');
   });
 
+  it('Adim 4b: "Arıza bildir" tek kez (talep kartinda yinelenmez); son odemelerde makbuz erisimi', async () => {
+    const { calls } = await renderApp(<HomeScreen />, {
+      routes: routes({
+        'GET /api/documents/my-receipts/p3': { url: 'https://s3.test/m.pdf?sig=1', fileName: 'm.pdf', contentType: 'application/pdf', expiresAt: '2026-11-28T09:05:00.000Z' },
+      }),
+    });
+    await screen.findByText(/2 açık talep/);
+    expect(screen.getAllByRole('button', { name: 'Arıza bildir' })).toHaveLength(1);
+    await fireEvent.press(await screen.findByRole('button', { name: 'MKB-2026-0138 numaralı makbuzu aç' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/documents/my-receipts/p3')).toBe(true));
+  });
+
+  it('Adim 4b: gider listesinin yuzde toplami tam %100,0', async () => {
+    await renderApp(<HomeScreen />, { routes: routes() });
+    expect(await screen.findByText('%100,0', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByTestId('expense-total-share')).toBeTruthy();
+  });
+
   it('talep ozeti ve son 3 duyuru', async () => {
     await renderApp(<HomeScreen />, { routes: routes() });
     expect(await screen.findByText(/2 açık talep/)).toBeTruthy();
@@ -276,7 +294,8 @@ describe('Ana Sayfa: gider halka grafigi', () => {
     expect(screen.getByLabelText('Isınma: ₺5.000,00, %50')).toBeTruthy();
     expect(screen.getByLabelText('Elektrik: ₺3.333,33, %33,3')).toBeTruthy();
     expect(screen.getByLabelText('Diğer: ₺1.666,67, %16,7')).toBeTruthy();
-    expect(screen.getByLabelText('Toplam: ₺10.000,00')).toBeTruthy();
+    // Adim 4b: toplam satiri yuzde toplamini da okur (en buyuk kalan yontemiyle tam %100,0).
+    expect(screen.getByLabelText('Toplam: ₺10.000,00, %100,0')).toBeTruthy();
     expect(screen.getAllByTestId(/^donut-segment-/).map((s) => s.props.testID)).toEqual(['donut-segment-heating', 'donut-segment-electricity', 'donut-segment-other']);
     // Personel / kisi / firma adi yok.
     expect(screen.queryByText(/Personel|personel/)).toBeNull();

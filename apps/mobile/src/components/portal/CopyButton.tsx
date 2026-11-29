@@ -69,7 +69,8 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
 
 const styles = StyleSheet.create({
   // marginLeft auto: dar ekranda uzun IBAN'in altina inince de saga hizali kalir.
-  wrap: { marginLeft: 'auto', alignItems: 'flex-end', gap: space(1) },
+  // Adim 4b: sabit en az genislik ("Kopyala" / "Kopyalandı" degisiminde satir kaymaz) ve daralmaz.
+  wrap: { marginLeft: 'auto', flexShrink: 0, minWidth: space(30), alignItems: 'flex-end', gap: space(1) },
   status: { maxWidth: space(48), alignItems: 'flex-end', gap: space(1) },
   right: { textAlign: 'right' },
   raw: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },

@@ -1,5 +1,5 @@
 import { ReceiptText } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BankTransferCard } from '@/components/portal/BankTransferCard';
 import { InstallmentPlanCard } from '@/components/portal/InstallmentPlanCard';
 import { OffsetRequestCard } from '@/components/portal/OffsetRequestCard';
@@ -18,8 +18,9 @@ import { type StatementRow, mergeStatement } from '@/lib/api/portal';
 import { cn } from '@/lib/cn';
 import { formatTRY } from '@/lib/money';
 
-const TYPE_LABEL: Record<StatementRow['entryType'], string> = {
-  ACCRUAL: 'Tahakkuk',
+/** Adim 4b sade dil: "Tahakkuk" -> "Borç". */
+export const TYPE_LABEL: Record<StatementRow['entryType'], string> = {
+  ACCRUAL: 'Borç',
   COLLECTION: 'Tahsilat',
   REVERSAL: 'Düzeltme',
   LATE_FEE: 'Gecikme tazminatı',
@@ -52,6 +53,12 @@ function SummaryCard() {
           </p>
           <p className="text-small text-muted">Güncel borç</p>
           <p className={cn('text-title font-bold tabular-nums', s.debt === 0 && 'text-success')}>{formatTRY(s.debt)}</p>
+          {/* Adim 4b: guncel borcun hemen altinda son odeme gunu one cikar. */}
+          {s.debt > 0 && s.nextDue && (
+            <p className="mt-1 text-base font-semibold" data-testid="dues-next-due">
+              Son ödeme günü: <span className="tabular-nums">{formatDate(s.nextDue.dueDate)}</span>
+            </p>
+          )}
         </div>
         <PortalStatusBadge status={s.status} />
       </div>
@@ -68,24 +75,19 @@ function SummaryCard() {
       )}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-md bg-surface-muted p-3">
-          <dt className="text-small text-muted">Toplam tahakkuk</dt>
+          <dt className="text-small text-muted">Toplam borç</dt>
           <dd className="font-semibold tabular-nums">{formatTRY(s.totalCharged)}</dd>
         </div>
         <div className="rounded-md bg-surface-muted p-3">
           <dt className="text-small text-muted">Toplam ödenen</dt>
           <dd className="font-semibold text-success tabular-nums">{formatTRY(s.totalPaid)}</dd>
         </div>
-        {s.advance > 0 ? (
+        {s.advance > 0 && (
           <div className="col-span-2 rounded-md bg-surface-muted p-3 sm:col-span-1">
             <dt className="text-small text-muted">Avans</dt>
             <dd className="font-semibold text-success tabular-nums">{formatTRY(s.advance)}</dd>
           </div>
-        ) : s.nextDue ? (
-          <div className="col-span-2 rounded-md bg-surface-muted p-3 sm:col-span-1">
-            <dt className="text-small text-muted">Sıradaki son ödeme</dt>
-            <dd className="font-semibold tabular-nums">{formatDate(s.nextDue.dueDate)}</dd>
-          </div>
-        ) : null}
+        )}
       </dl>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PayOnlineButton />
@@ -119,31 +121,41 @@ function RowMeta({ row }: { row: StatementRow }) {
 
 type DocOpener = ReturnType<typeof useOpenDocument>;
 
-/** Makbuz no: tahsilat satirinda PDF'i yeni sekmede acar. */
+/**
+ * Makbuz: tahsilat satirinda PDF'i yeni sekmede acan dugme. Adim 4b: makbuzu olmayan satirda bos
+ * cizgi yerine hicbir sey cizilmez (sutun sade kalir).
+ */
 function ReceiptLink({ row, docs, unitId }: { row: StatementRow; docs: DocOpener; unitId?: string }) {
-  if (!row.receiptNumber) return <span className="text-muted">—</span>;
+  if (!row.receiptNumber) return null;
   const paymentId = row.paymentId;
-  if (!paymentId) return <span className="font-mono">{row.receiptNumber}</span>;
+  if (!paymentId) return <span className="font-mono text-small text-muted">{row.receiptNumber}</span>;
   return (
     <Button
       size="xs"
       variant="subtle"
-      className="-ml-2.5 font-mono"
+      className="-ml-2.5"
       loading={docs.pendingId === paymentId}
       aria-label={`${row.receiptNumber} numaralı makbuzu aç`}
+      title={`Makbuz ${row.receiptNumber}`}
       onClick={() => void docs.open(paymentId, () => documentsApi.myReceipt(paymentId, unitId))}
     >
       {docs.pendingId !== paymentId && <ReceiptText className="size-3.5" aria-hidden="true" />}
-      {row.receiptNumber}
+      Makbuz
     </Button>
   );
 }
+
+/** Adim 4b: iptal edilmis satirlar ve ters (duzeltme) kayitlari; varsayilan listede gizlenir. */
+export const isCorrectionRow = (r: StatementRow) => r.reversed === true || r.entryType === 'REVERSAL';
 
 function Movements() {
   const statement = useMyStatement();
   const docs = useOpenDocument();
   const { unitId } = usePortalUnit();
-  const rows = useMemo(() => (statement.data ? mergeStatement(statement.data) : []), [statement.data]);
+  const allRows = useMemo(() => (statement.data ? mergeStatement(statement.data) : []), [statement.data]);
+  const [showCorrections, setShowCorrections] = useState(false);
+  const correctionCount = allRows.filter(isCorrectionRow).length;
+  const rows = showCorrections ? allRows : allRows.filter((r) => !isCorrectionRow(r));
 
   if (statement.isPending) {
     return (
@@ -156,12 +168,12 @@ function Movements() {
   }
   // Ust kart secici/bos durumu zaten gosterir; burada tekrar etmeyiz.
   if (statement.isError) return null;
-  if (rows.length === 0) {
+  if (allRows.length === 0) {
     return (
       <Card className="flex flex-col items-center gap-2 py-10 text-center">
         <ReceiptText className="size-8 text-muted" aria-hidden="true" />
         <p className="font-medium">Henüz hesap hareketi yok</p>
-        <p className="text-small text-muted">Aidat tahakkukları ve ödemeleriniz burada listelenecek.</p>
+        <p className="text-small text-muted">Aidatlarınız ve ödemeleriniz burada listelenecek.</p>
       </Card>
     );
   }
@@ -172,6 +184,13 @@ function Movements() {
         Hesap hareketleri
       </h2>
       {docs.error && <Alert tone="danger">{docs.error}</Alert>}
+      {correctionCount > 0 && (
+        <label className="flex items-center gap-2 self-start text-small text-muted">
+          <input type="checkbox" checked={showCorrections} onChange={(e) => setShowCorrections(e.target.checked)} />
+          İptal ve düzeltme kayıtlarını göster ({correctionCount})
+        </label>
+      )}
+      {rows.length === 0 && <p className="text-small text-muted">Gösterilecek hareket yok.</p>}
 
       <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
         <table className="w-full text-left text-small">
@@ -180,7 +199,7 @@ function Movements() {
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">Tarih</th>
               <th scope="col" className="px-4 py-3 font-medium">Açıklama</th>
-              <th scope="col" className="px-4 py-3 font-medium">Makbuz No</th>
+              <th scope="col" className="px-4 py-3 font-medium">Makbuz</th>
               <th scope="col" className="px-4 py-3 text-right font-medium">Borç</th>
               <th scope="col" className="px-4 py-3 text-right font-medium">Tahsilat</th>
             </tr>
@@ -199,10 +218,10 @@ function Movements() {
                   <ReceiptLink row={r} docs={docs} unitId={unitId} />
                 </td>
                 <td className={cn('px-4 py-3 text-right tabular-nums', r.reversed && 'line-through')}>
-                  {r.debit > 0 ? formatTRY(r.debit) : <span className="text-muted">—</span>}
+                  {r.debit > 0 ? formatTRY(r.debit) : null}
                 </td>
                 <td className={cn('px-4 py-3 text-right tabular-nums', r.reversed ? 'line-through' : 'text-success')}>
-                  {r.credit > 0 ? formatTRY(r.credit) : <span className="text-muted">—</span>}
+                  {r.credit > 0 ? formatTRY(r.credit) : null}
                 </td>
               </tr>
             ))}
@@ -238,7 +257,10 @@ function Movements() {
 export function DuesPage() {
   // Adim 1: sade modda yapilandirma ve mahsup kartlari sakinden kaldirilir (yonetici tarafinda kalir).
   const restructureOn = useFeature('resident.restructure');
-  const offsetOn = useFeature('resident.advanceOffset');
+  // Adim 4b: sakin karti hem `resident.advanceOffset` hem `finance.advanceOffset` ister.
+  const residentOffsetOn = useFeature('resident.advanceOffset');
+  const managerOffsetOn = useFeature('finance.advanceOffset');
+  const offsetOn = residentOffsetOn && managerOffsetOn;
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-title font-bold">Borçlarım</h1>

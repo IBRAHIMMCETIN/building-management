@@ -15,7 +15,11 @@ const requested: string[] = [];
 const RESPONSE = { items: [], total: 0, reversals: [], pendingCount: 0, pending: [], lockedThrough: null };
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { role: 'apartment_manager', apartmentId: 'apt-1', sub: 'u-1' } }) }));
-vi.mock('@/context/SiteFeaturesContext', () => ({ useFeature: (k: string) => features[k] ?? false }));
+vi.mock('@/context/SiteFeaturesContext', () => ({
+  useFeature: (k: string) => features[k] ?? false,
+  // Adim 4b: bekleyen finans kalemleri de site ozelligine gore suzulur.
+  useSiteFeatures: () => ({ status: 'ready', isEnabled: (k: string) => features[k] ?? false }),
+}));
 vi.mock('@/lib/api/client', () => ({
   apiClient: {
     get: vi.fn(async (path: string) => {

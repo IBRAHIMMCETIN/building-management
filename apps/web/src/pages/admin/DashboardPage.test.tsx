@@ -33,7 +33,10 @@ const track = (name: string, active: boolean, data: unknown) => {
 };
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { role, apartmentId: 'apt-1', sub: 'u-1' } }) }));
-vi.mock('@/context/SiteFeaturesContext', () => ({ useFeature: (k: string) => features[k] ?? false }));
+vi.mock('@/context/SiteFeaturesContext', () => ({
+  useFeature: (k: string) => features[k] ?? false,
+  useSiteFeatures: () => ({ status: 'ready', isEnabled: (k: string) => features[k] ?? false }),
+}));
 vi.mock('@/hooks/useFinance', () => ({
   useFinancePermissions: () => ({ canRead: has(['apartment_manager', 'management_company', 'observer']), canWrite: has(['apartment_manager', 'management_company']) }),
 }));
@@ -119,7 +122,17 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   role = 'apartment_manager';
-  features = { 'modules.reservations': true, 'modules.tenders': true, 'modules.equipment': true, 'modules.pollsAssemblies': true };
+  features = {
+    'modules.reservations': true,
+    'modules.tenders': true,
+    'modules.equipment': true,
+    'modules.pollsAssemblies': true,
+    // Adim 4b: Tam mod gorunumu (butce karti, son hareketler, banka kalemleri).
+    'modules.auditLog': true,
+    'finance.budget': true,
+    'finance.bankReconciliation': true,
+    'finance.periodClosing': true,
+  };
   finance = ok(DASHBOARD);
   board = ok(BOARD);
   breakdown = ok(BREAKDOWN);
@@ -165,8 +178,9 @@ describe('Genel Bakis (yonetici)', () => {
     expect(text()).toContain('%21,7');
     const meter = container.querySelector('[role="meter"][aria-label="Bu ay tahsilat oranı"]');
     expect(meter?.getAttribute('aria-valuenow')).toBe('21.74');
-    expect(text()).toContain(`Vadesi geçmiş alacak${formatTRY(300000)}`);
-    expect(text()).toContain('7 bağımsız bölüm gecikmede');
+    // Adim 4b sade dil: "Bekleyen aidatlar" (toplam), gecikme ayrintida.
+    expect(text()).toContain(`Bekleyen aidatlar${formatTRY(450000)}`);
+    expect(text()).toContain(`${formatTRY(300000)} vadesi geçmiş · 7 bağımsız bölüm gecikmede`);
     expect(text()).toContain(formatTRY(1000000));
     // Acik: open + assigned + in_progress + on_hold (cozuldu sayilmaz).
     expect(text()).toContain('Açık arıza talebi6');
@@ -230,9 +244,9 @@ describe('Genel Bakis (yonetici)', () => {
     expect(button('Daha az göster') ?? button('1 iş daha göster')).toBeUndefined();
     for (const k of ['reservations', 'tenders', 'equipment', 'assemblies', 'consents']) expect(moduleCalls[k]?.every((a) => a === false)).toBe(true);
     const all = pendingRows().join('|');
-    for (const m of ['rezervasyon', 'ihale', 'Süresi dolmuş garanti', 'genel kurul']) expect(all).not.toContain(m);
+    // Adim 4b: Banka sekmesi kapali sitede eslesmemis banka satiri kalemi de yok.
+    for (const m of ['rezervasyon', 'ihale', 'Süresi dolmuş garanti', 'genel kurul', 'Eşleşmemiş banka satırı']) expect(all).not.toContain(m);
     // Cekirdek kaynaklar yine gelir.
-    expect(all).toContain('Eşleşmemiş banka satırı');
     expect(all).toContain('Açık acil arıza talebi');
   });
 
@@ -266,13 +280,42 @@ describe('Genel Bakis (yonetici)', () => {
   it('hizli islemler pencereyi Genel Bakis uzerinde acar; banka ekstresi Finans > Banka sekmesine gider', () => {
     render();
     const group = container.querySelector('[role="group"][aria-label="Hızlı işlemler"]');
-    expect(group?.textContent).toContain('Aidat tahakkuk et');
+    expect(group?.textContent).toContain('Aidat oluştur');
     expect(group?.textContent).toContain('Duyuru yayınla');
     expect(group?.textContent).toContain('Arıza talebi aç');
     expect(group?.querySelector('a')?.getAttribute('href')).toBe('/admin/finance?tab=bank');
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     act(() => button('Tahsilat ekle')?.click());
     expect(container.querySelector('[role="dialog"]')?.textContent).toBe('Tahsilat penceresi');
+  });
+});
+
+describe('Adim 4b: Sade mod Genel Bakis', () => {
+  it('butce, denetim ve banka kapaliyken butce karti, son hareketler ve banka kisayolu yok', () => {
+    features = {};
+    render();
+    expect(text()).not.toContain('gider bütçesi kullanımı');
+    expect(container.querySelector('ul[aria-label="Son hareketler"]')).toBeNull();
+    expect(container.querySelector('a[href="/admin/audit"]')).toBeNull();
+    const group = container.querySelector('[role="group"][aria-label="Hızlı işlemler"]');
+    expect(group?.textContent).toContain('Aidat oluştur');
+    expect(group?.textContent).not.toContain('Banka ekstresi yükle');
+    expect(group?.querySelector('a[href="/admin/finance?tab=bank"]')).toBeNull();
+  });
+
+  it('kapali modul kalemleri listelenmez (donem kapanisi, sayac, mahsup)', () => {
+    features = {};
+    finance = ok({
+      ...DASHBOARD,
+      pending: [
+        { code: 'periods_unclosed', count: 2, message: 'Kapatılmamış dönem' },
+        { code: 'meter_pending', count: 1, message: 'Onay bekleyen sayaç dönemi' },
+        { code: 'offset_requests_pending', count: 1, message: 'Bekleyen mahsup talebi' },
+      ],
+    });
+    render();
+    const all = pendingRows().join('|');
+    for (const m of ['Kapatılmamış dönem', 'sayaç dönemi', 'mahsup talebi']) expect(all).not.toContain(m);
   });
 });
 
@@ -332,12 +375,12 @@ describe('Genel Bakis durumlari', () => {
     plans = ok({ items: [], pendingCount: 0 });
     breakdown = ok({ month: '2026-11', closed: false, income: { total: 0, items: [] }, expense: { total: 0, items: [] }, result: 0 });
     recent = ok([]);
-    features = {};
+    features = { 'modules.auditLog': true };
     render();
     expect(text()).toContain('Bekleyen iş yok.');
     expect(text()).toContain('Son 12 ayda tahakkuk veya tahsilat kaydı yok');
     expect(text()).toContain('Kasım 2026 için gelir veya gider kaydı yok.');
-    expect(text()).toContain('Bu ay henüz tahakkuk yok');
+    expect(text()).toContain('Bu ay henüz aidat oluşturulmadı');
     expect(text()).toContain('Henüz kayıtlı işlem yok.');
     expect(text()).toContain('Henüz dönem kapanışı yapılmadı');
   });

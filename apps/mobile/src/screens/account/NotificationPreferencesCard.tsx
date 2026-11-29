@@ -5,11 +5,13 @@ import {
   type NotificationChannel,
   categoryEnabled,
   channelEnabled,
+  visibleNotificationCategories,
 } from '@bm/shared/api/notificationPreferences';
 import type { ReactNode } from 'react';
 import { BellRing } from '@/components/icons';
 import { StyleSheet, View } from 'react-native';
 import { Alert, AppText, Card, CardTitle, Skeleton, SwitchRow } from '@/components/ui';
+import { useSiteFeatures } from '@/context/SiteFeaturesProvider';
 import { useNotificationPreferences, useSaveNotificationPreferences } from '@/hooks/usePortal';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -43,6 +45,9 @@ export function NotificationPreferencesCard({ channel = 'email', children }: { c
   const { colors } = useTheme();
   const copy = COPY[channel];
   const enabled = prefs.data ? channelEnabled(prefs.data, channel) : true;
+  // Adim 4b (web ile ayni): kapali opsiyonel modullerin konulari (ziyaretci, rezervasyon, anket, genel kurul, ihale) gizli.
+  const { isEnabled } = useSiteFeatures();
+  const categories = visibleNotificationCategories(NOTIFICATION_CATEGORIES, isEnabled);
 
   return (
     <Card>
@@ -60,7 +65,7 @@ export function NotificationPreferencesCard({ channel = 'email', children }: { c
             onValueChange={(v) => save.mutate({ [channel]: { enabled: v } })}
           />
           <View accessibilityLabel={copy.group} style={[styles.group, { borderLeftColor: colors.border }]}>
-            {NOTIFICATION_CATEGORIES.map((category) => {
+            {categories.map((category) => {
               const meta = NOTIFICATION_CATEGORY_META[category];
               return (
                 <SwitchRow

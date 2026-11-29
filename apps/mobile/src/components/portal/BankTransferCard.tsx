@@ -86,7 +86,9 @@ export function BankTransferCard() {
 const styles = StyleSheet.create({
   list: { gap: space(2) },
   titleBlock: { gap: space(1) },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(2), borderRadius: radii.md, padding: space(3) },
-  text: { flexShrink: 1, minWidth: 0 },
+  // Adim 4b: dar ekranda (390 pt) dugme alt satira inmez; deger sol sutunda satir kirar, "Kopyala"
+  // tum satirlarda ayni sag hizada kalir (web: iki sutunlu izgara).
+  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: radii.md, padding: space(3) },
+  text: { flex: 1, minWidth: 0 },
   mono: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), letterSpacing: 0.5 },
 });

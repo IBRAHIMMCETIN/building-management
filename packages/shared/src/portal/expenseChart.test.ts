@@ -7,8 +7,10 @@ import {
   currentIstanbulMonth,
   donutArcs,
   expenseChartSummary,
+  formatPermille,
   formatShare,
   monthLabel,
+  sharePermilles,
 } from './expenseChart';
 
 const item = (category: 'heating' | 'water' | 'other' | 'electricity', amount: number, shareBp: number, label: string = category) => ({
@@ -72,5 +74,27 @@ describe('gider halka grafigi (ortak)', () => {
   it('IBAN dortlu gruplanir', () => {
     expect(groupIban('TR330006100519786457841326')).toBe('TR33 0006 1005 1978 6457 8413 26');
     expect(groupIban('TR33 0006 1005 1978 6457 8413 26')).toBe('TR33 0006 1005 1978 6457 8413 26');
+  });
+});
+
+describe('Adim 4b: ekrandaki yuzdeler tam %100,0', () => {
+  it('Largest Remainder: tek tek yuvarlamada %99,9 / %100,1 cikan dagilim tam 1000 binde', () => {
+    // Uc esit pay: tek tek yuvarlama %33,3 x 3 = %99,9 olurdu.
+    const pm = sharePermilles([{ shareBp: 3334 }, { shareBp: 3333 }, { shareBp: 3333 }]);
+    expect(pm.reduce((a, b) => a + b, 0)).toBe(1000);
+    expect(pm).toEqual([334, 333, 333]);
+    // Tek tek yuvarlama %16,7 x 6 = %100,2 olurdu.
+    const six = sharePermilles(Array.from({ length: 6 }, (_, i) => ({ shareBp: i < 4 ? 1667 : 1666 })));
+    expect(six.reduce((a, b) => a + b, 0)).toBe(1000);
+  });
+
+  it('mevcut ornek degismez; bos / sifir liste guvenli; toplam tek ondalikli', () => {
+    expect(sharePermilles([{ shareBp: 5000 }, { shareBp: 3333 }, { shareBp: 1667 }])).toEqual([500, 333, 167]);
+    expect(sharePermilles([])).toEqual([]);
+    expect(sharePermilles([{ shareBp: 0 }])).toEqual([0]);
+    expect(formatPermille(500)).toBe('%50');
+    expect(formatPermille(333)).toBe('%33,3');
+    expect(formatPermille(0, 50)).toBe('<%0,1');
+    expect(formatPermille(1000, undefined, true)).toBe('%100,0');
   });
 });

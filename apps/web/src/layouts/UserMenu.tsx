@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { ContextSwitcher } from '@/components/context/ContextSwitcher';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import { useActiveApartmentName } from '@/hooks/useActiveContextLabel';
 import { useAuth } from '@/hooks/useAuth';
 import { MFA_SETUP_PATH } from '@/lib/auth/mfa';
@@ -17,7 +18,11 @@ export function UserMenu({ sidebar = false }: { sidebar?: boolean }) {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const apartmentName = useActiveApartmentName();
+  const residentMfaOn = useFeature('resident.mfa');
   if (!user) return null;
+  const isResident = (RESIDENT_ROLES as readonly string[]).includes(user.role ?? '');
+  // Adim 4b: sakinde iki adimli dogrulama site ozelligi kapaliyken ust cubuktaki 2FA kisayolu gizli.
+  const showMfaShortcut = !user.mfa?.enabled && (!isResident || residentMfaOn);
 
   const roleLabel = user.role ? ROLE_LABELS[user.role] : 'Bağlam seçilmedi';
   const title = apartmentName ?? user.email ?? user.sub;
@@ -35,7 +40,7 @@ export function UserMenu({ sidebar = false }: { sidebar?: boolean }) {
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <ContextSwitcher />
         {/* Iki adimli dogrulama: kapsamdaki rollerde zorunlu, digerlerinde istege bagli. */}
-        {!user.mfa?.enabled && (
+        {showMfaShortcut && (
           <Button
             variant="ghost"
             size="sm"
@@ -55,7 +60,7 @@ export function UserMenu({ sidebar = false }: { sidebar?: boolean }) {
             aria-label="Hesabım"
             title="Hesabım"
             className="shrink-0"
-            onClick={() => navigate((RESIDENT_ROLES as readonly string[]).includes(user.role ?? '') ? '/app/account' : '/admin/account')}
+            onClick={() => navigate(isResident ? '/app/account' : '/admin/account')}
           >
             <CircleUserRound className="size-4" aria-hidden="true" />
             <span className="hidden lg:inline">Hesabım</span>

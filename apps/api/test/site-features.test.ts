@@ -12,6 +12,7 @@ import {
   FEATURE_CATALOG,
   FEATURE_KEYS,
   diffFeatures,
+  featureGroupOf,
   normalizeFeatureSettings,
   resolveFeatures,
   simpleModeFeatures,
@@ -114,10 +115,11 @@ describe('ozellik katalogu', () => {
 
   it('sade mod: tum gizlemeler ve kancalar kapali; override profili ezer', () => {
     const simple = resolveFeatures(simpleModeFeatures());
-    // Gizlemeler ve kancalar kapali; abonelikle kisitlanabilen moduller (modules.*, channels.push) bugunku gibi acik.
-    const planModules = FEATURE_KEYS.filter((k) => FEATURE_CATALOG[k].licensable && k !== 'payments.online');
-    expect(FEATURE_KEYS.filter((k) => !planModules.includes(k)).every((k) => simple[k] === false)).toBe(true);
-    expect(planModules.every((k) => simple[k] === true)).toBe(true);
+    // Adim 4b: yalnizca abonelige ozel moduller (portfoy, arka plan toplu isleri, push) acik; yonetici
+    // modulleri, ileri finans ve sakin gizlemeleri kapali.
+    const alwaysOn = ['modules.portfolio', 'modules.bulkJobs', 'channels.push'];
+    expect(FEATURE_KEYS.filter((k) => !alwaysOn.includes(k)).every((k) => simple[k] === false)).toBe(true);
+    expect(alwaysOn.every((k) => simple[k as keyof typeof simple] === true)).toBe(true);
     const r = resolveFeatures({ profile: 'simple', overrides: { 'admin.debtRestructure': true } });
     expect(r['admin.debtRestructure']).toBe(true);
     expect(r['resident.restructure']).toBe(false);
@@ -128,6 +130,51 @@ describe('ozellik katalogu', () => {
     const n = normalizeFeatureSettings({ profile: 'bogus' as never, overrides: { 'x.y': true, 'resident.mfa': 'evet' as never, 'admin.debtRestructure': false } as never });
     expect(n).toEqual({ profile: 'legacy', overrides: { 'admin.debtRestructure': false } });
     expect(diffFeatures(resolveFeatures(undefined), resolveFeatures(simpleModeFeatures())).map((d) => d.key)).toContain('admin.sharedOwnership');
+  });
+});
+
+describe('Adim 4b: yonetici modulleri ve ileri finans', () => {
+  const ADMIN_MODULES = [
+    'modules.gate',
+    'modules.equipment',
+    'modules.reservations',
+    'modules.tenders',
+    'modules.meters',
+    'modules.staff',
+    'modules.pollsAssemblies',
+    'modules.bulkImport',
+    'modules.auditLog',
+    'modules.securityCenter',
+  ] as const;
+  const ADVANCED_FINANCE = ['finance.bankReconciliation', 'payments.online', 'finance.separatedLedgers', 'finance.budget', 'finance.periodClosing', 'finance.advanceOffset'] as const;
+
+  it('her yeni anahtar Sade modda kapali, Tam (legacy) modda acik', () => {
+    const simple = resolveFeatures(simpleModeFeatures());
+    const full = resolveFeatures(undefined);
+    for (const k of [...ADMIN_MODULES, ...ADVANCED_FINANCE]) {
+      expect(simple[k], k).toBe(false);
+      expect(full[k], k).toBe(true);
+    }
+  });
+
+  it('PDF adlari cift anahtar uretmez (mevcut adlar kullanilir)', () => {
+    for (const k of ['modules.securityGate', 'modules.polls', 'modules.generalAssembly']) expect((FEATURE_KEYS as readonly string[]).includes(k)).toBe(false);
+    expect(FEATURE_KEYS).toContain('modules.bulkImport');
+    expect(FEATURE_KEYS).toContain('modules.bulkJobs');
+  });
+
+  it('gruplar: 10 yonetici modulu anahtari (12 menu ogesi) ve 6 ileri finans anahtari', () => {
+    expect(FEATURE_KEYS.filter((k) => featureGroupOf(k) === 'adminModules').sort()).toEqual([...ADMIN_MODULES].sort());
+    expect(FEATURE_KEYS.filter((k) => featureGroupOf(k) === 'advancedFinance').sort()).toEqual([...ADVANCED_FINANCE].sort());
+  });
+
+  it('"Sakinde gider halka grafigi" artik "Yakında" degil', () => {
+    expect(FEATURE_CATALOG['resident.expenseChart'].upcoming).toBeUndefined();
+  });
+
+  it('eski site ayarlari (eski anahtar adlari) normalize sonrasi korunur', () => {
+    const n = normalizeFeatureSettings({ profile: 'simple', overrides: { 'modules.gate': true, 'modules.pollsAssemblies': true } });
+    expect(n.overrides).toEqual({ 'modules.gate': true, 'modules.pollsAssemblies': true });
   });
 });
 

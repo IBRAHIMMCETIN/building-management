@@ -1,5 +1,6 @@
 import { ChartColumn } from 'lucide-react';
 import { Alert, Button, Card, CardTitle, Skeleton } from '@/components/ui';
+import { useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardPending } from '@/hooks/useDashboardPending';
 import { useFinancePermissions } from '@/hooks/useFinance';
@@ -48,6 +49,10 @@ function ManagerOverview({ now }: { now: Date }) {
   const { canSeeBoard } = useTicketPermissions();
   const board = useTicketBoard(canSeeBoard);
   const pending = useDashboardPending(now);
+  // Adim 4b: kapali modulun verisi Genel Bakis'ta gorunmez (butce karti, son hareketler / denetim).
+  const { isEnabled } = useSiteFeatures();
+  const budget = isEnabled('finance.budget') && finance.data ? finance.data.budget : undefined;
+  const auditOn = isEnabled('modules.auditLog');
 
   return (
     <div className="flex flex-col gap-4">
@@ -80,9 +85,9 @@ function ManagerOverview({ now }: { now: Date }) {
         )}
         <PendingCard items={pending.items} isPending={pending.isPending} isLoadingMore={pending.isLoadingMore} failed={pending.failed} lockedThrough={pending.lockedThrough} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <MonthBreakdownCard {...(finance.data ? { budget: finance.data.budget } : {})} now={now} />
-        <RecentActivityCard />
+      <div className={auditOn ? 'grid gap-4 lg:grid-cols-2' : 'grid gap-4'}>
+        <MonthBreakdownCard {...(budget ? { budget } : {})} now={now} />
+        {auditOn && <RecentActivityCard />}
       </div>
     </div>
   );

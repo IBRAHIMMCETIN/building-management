@@ -113,9 +113,11 @@ export function portalRoutes({ authenticate, service, paymentReference, offsets,
   }
 
   if (offsets) {
-    const offsetGate = requireFeature(features, 'resident.advanceOffset');
-    r.use('/offset-options', offsetGate);
-    r.use('/offset-requests', offsetGate);
+    // Adim 4b: sakin karti hem `resident.advanceOffset` hem yonetici tarafi `finance.advanceOffset` ister.
+    for (const gate of [requireFeature(features, 'resident.advanceOffset'), requireFeature(features, 'finance.advanceOffset')]) {
+      r.use('/offset-options', gate);
+      r.use('/offset-requests', gate);
+    }
     r.get('/offset-options', async (c) => c.json(await offsets.portalOptions(ctx(c), unitId(c))));
     r.get('/offset-requests', async (c) => c.json({ items: (await offsets.myRequests(ctx(c))).map(publicView) }));
     r.post('/offset-requests', async (c) => {

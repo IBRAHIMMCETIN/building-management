@@ -11,6 +11,8 @@ import { applyApiFieldError } from '@/lib/api/formErrors';
 import type { Site } from '@/lib/api/sites';
 import { formatTRY, parseTRYToKurus } from '@/lib/money';
 import { AccountChartCard } from './AccountChartCard';
+import { CollectionAccountCard } from './CollectionAccountCard';
+import { ManagementTeamCard } from './ManagementTeamCard';
 import { SiteFeaturesCard } from './SiteFeaturesCard';
 import { SubscriptionCard } from './SubscriptionCard';
 import {
@@ -67,6 +69,9 @@ export function SettingsPage() {
       ) : (
         <SettingsFormView site={site.data} readOnly={!canWrite} />
       )}
+      {/* Adim 4b: IBAN Banka sekmesinden bagimsiz; Ekip kapaliyken yonetim daveti burada. */}
+      <CollectionAccountCard canWrite={canWrite} />
+      <ManagementTeamCard />
       <AccountChartCard canWrite={canWrite} />
       <SiteFeaturesCard />
       <SubscriptionCard />

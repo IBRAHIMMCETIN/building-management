@@ -57,12 +57,14 @@ export function useOffsetPreview(sourceAccountId: string, targetAccountId: strin
   });
 }
 
+/** Adim 4b: `finance.advanceOffset` kapaliyken mahsup listesi / talepleri okunmaz (API 403 doner). */
 export function useOffsets(accountId?: string) {
   const { apt, canRead } = useApt();
+  const featureOn = useFeature('finance.advanceOffset');
   return useQuery({
     queryKey: restructureKeys.offsets(apt, accountId),
     queryFn: ({ signal }) => restructureApi.listOffsets(accountId, signal).then((r) => r.items),
-    enabled: canRead,
+    enabled: canRead && featureOn,
   });
 }
 
@@ -78,10 +80,11 @@ export function useReverseOffset() {
 
 export function useOffsetRequests(status?: OffsetRequestStatus) {
   const { apt, canRead } = useApt();
+  const featureOn = useFeature('finance.advanceOffset');
   return useQuery({
     queryKey: restructureKeys.requests(apt, status),
     queryFn: ({ signal }) => restructureApi.listOffsetRequests(status, signal).then((r) => r.items),
-    enabled: canRead,
+    enabled: canRead && featureOn,
   });
 }
 
@@ -178,7 +181,10 @@ export function useMyPlans() {
 
 export function useOffsetOptions() {
   const { apt, userId, unitId, enabled } = usePortalScope();
-  const on = useFeature('resident.advanceOffset');
+  // Adim 4b: sakin karti yonetici tarafi `finance.advanceOffset` acikken de anlamli.
+  const residentOn = useFeature('resident.advanceOffset');
+  const managerOn = useFeature('finance.advanceOffset');
+  const on = residentOn && managerOn;
   return useQuery({
     queryKey: portalRestructureKeys.options(apt, userId, unitId),
     queryFn: ({ signal }) => restructureApi.offsetOptions(unitId, signal),
@@ -189,7 +195,10 @@ export function useOffsetOptions() {
 
 export function useMyOffsetRequests() {
   const { apt, userId, enabled } = usePortalScope();
-  const on = useFeature('resident.advanceOffset');
+  // Adim 4b: sakin karti yonetici tarafi `finance.advanceOffset` acikken de anlamli.
+  const residentOn = useFeature('resident.advanceOffset');
+  const managerOn = useFeature('finance.advanceOffset');
+  const on = residentOn && managerOn;
   return useQuery({
     queryKey: portalRestructureKeys.requests(apt, userId),
     queryFn: ({ signal }) => restructureApi.myOffsetRequests(signal).then((r) => r.items),

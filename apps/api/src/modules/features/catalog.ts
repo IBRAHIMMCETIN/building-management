@@ -41,6 +41,18 @@ export const FEATURE_KEYS = [
   'modules.portfolio',
   'modules.bulkJobs',
   'channels.push',
+  // Adim 4b: yonetici paneli sadelestirme - opsiyonel yonetici modulleri (Sade: kapali, Tam: acik).
+  'modules.meters',
+  'modules.staff',
+  'modules.bulkImport',
+  'modules.auditLog',
+  'modules.securityCenter',
+  // Adim 4b: ileri finans ozellikleri (Sade: kapali, Tam: acik).
+  'finance.bankReconciliation',
+  'finance.separatedLedgers',
+  'finance.budget',
+  'finance.periodClosing',
+  'finance.advanceOffset',
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -48,7 +60,17 @@ export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const FEATURE_PROFILES = ['legacy', 'simple'] as const;
 export type FeatureProfile = (typeof FEATURE_PROFILES)[number];
 
-export type FeatureArea = 'resident' | 'admin' | 'channels' | 'auth' | 'payments' | 'modules';
+export type FeatureArea = 'resident' | 'admin' | 'channels' | 'auth' | 'payments' | 'modules' | 'finance';
+
+/**
+ * Adim 4b - platform "Site Özellikleri" ekranindaki gruplar:
+ *  - `adminModules`: yonetici sol menusundeki 12 opsiyonel modul (Sade: kapali, Tam: acik).
+ *  - `advancedFinance`: Finans ekranindaki opsiyonel sekmeler ve "Avans mahsubu" eylemi.
+ *  - `other`: sakin gizlemeleri, kanallar, giris, abonelik modulleri.
+ * PDF'teki adlarla eslesme (cift anahtar YOK): modules.securityGate -> `modules.gate`,
+ * modules.polls + modules.generalAssembly -> tek `modules.pollsAssemblies`.
+ */
+export type FeatureGroup = 'adminModules' | 'advancedFinance' | 'other';
 
 export type FeatureDefinition = {
   key: FeatureKey;
@@ -67,6 +89,8 @@ export type FeatureDefinition = {
    * (aboneligi olmayan / legacy site ve abonelik sistemi kapaliyken yalnizca site ayari).
    */
   licensable?: boolean;
+  /** Adim 4b: platform ekranindaki grup (verilmezse `other`). */
+  group?: FeatureGroup;
 };
 
 export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = {
@@ -117,9 +141,8 @@ export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = 
     key: 'resident.expenseChart',
     area: 'resident',
     label: 'Sakinde gider halka grafiği',
-    description: 'Sakin ana sayfasında aylık gider dağılımı (Adım 3).',
+    description: 'Sakin ana sayfasında aylık gider dağılımı (halka grafik).',
     defaults: { legacy: false, simple: false },
-    upcoming: true,
   },
   'channels.whatsapp': {
     key: 'channels.whatsapp',
@@ -141,49 +164,55 @@ export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = 
     key: 'payments.online',
     area: 'payments',
     label: 'Online aidat ödemesi',
-    description: 'Sakinin kartla online ödeme başlatması (Adım 7). Banka/sağlayıcı geri bildirimleri her zaman işlenir.',
+    description: 'Sakinin kartla online ödeme başlatması ve Finans → "Online ödemeler" sekmesi. Banka/sağlayıcı geri bildirimleri her zaman işlenir.',
     defaults: { legacy: true, simple: false },
     licensable: true,
+    group: 'advancedFinance',
   },
   'modules.gate': {
     key: 'modules.gate',
     area: 'modules',
     label: 'Güvenlik kapısı',
-    description: 'Misafir QR / kod, plaka sorgusu, kurye ve kapı günlüğü (yönetim, güvenlik ve sakin ekranları).',
-    defaults: { legacy: true, simple: true },
+    description: 'Misafir QR / kod, plaka sorgusu, kurye ve kapı günlüğü (yönetim, güvenlik ve sakin "Ziyaretçi" ekranları).',
+    defaults: { legacy: true, simple: false },
     licensable: true,
+    group: 'adminModules',
   },
   'modules.reservations': {
     key: 'modules.reservations',
     area: 'modules',
     label: 'Ortak alan rezervasyonu',
     description: 'Tesis tanımları, rezervasyon onayı ve sakin rezervasyonları.',
-    defaults: { legacy: true, simple: true },
+    defaults: { legacy: true, simple: false },
     licensable: true,
+    group: 'adminModules',
   },
   'modules.pollsAssemblies': {
     key: 'modules.pollsAssemblies',
     area: 'modules',
-    label: 'Anket, oylama ve genel kurul',
-    description: 'Anket / oylama ve kat malikleri kurulu (çağrı, hazirun, tutanak).',
-    defaults: { legacy: true, simple: true },
+    label: 'Oylamalar ve genel kurul',
+    description: 'Yönetici menüsünde "Oylamalar" ve "Genel Kurul"; anket / oylama ve kat malikleri kurulu (çağrı, hazirun, tutanak).',
+    defaults: { legacy: true, simple: false },
     licensable: true,
+    group: 'adminModules',
   },
   'modules.tenders': {
     key: 'modules.tenders',
     area: 'modules',
     label: 'İhale / teklif toplama',
     description: 'Teklif toplama, karşılaştırma ve sakinlerle paylaşım.',
-    defaults: { legacy: true, simple: true },
+    defaults: { legacy: true, simple: false },
     licensable: true,
+    group: 'adminModules',
   },
   'modules.equipment': {
     key: 'modules.equipment',
     area: 'modules',
     label: 'Ekipman sicili',
     description: 'Ekipman, garanti / sözleşme / periyodik kontrol tarihleri ve belgeler.',
-    defaults: { legacy: true, simple: true },
+    defaults: { legacy: true, simple: false },
     licensable: true,
+    group: 'adminModules',
   },
   'modules.portfolio': {
     key: 'modules.portfolio',
@@ -208,6 +237,86 @@ export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = 
     description: 'Bildirimlerin mobil uygulamaya push olarak da gönderilmesi (e-posta etkilenmez).',
     defaults: { legacy: true, simple: true },
     licensable: true,
+  },
+  'modules.meters': {
+    key: 'modules.meters',
+    area: 'modules',
+    label: 'Sayaç dağıtımı ve okuma',
+    description: 'Yönetici menüsünde "Sayaç Dağıtımı" ve "Sayaç Okuma", bina görevlisinin okuma ekranı ve sakinin "Tüketimim" sayfası (pay ölçer / su dağıtımı).',
+    defaults: { legacy: true, simple: false },
+    group: 'adminModules',
+  },
+  'modules.staff': {
+    key: 'modules.staff',
+    area: 'modules',
+    label: 'Ekip (personel yönetimi)',
+    description: 'Yönetici menüsünde "Ekip" ekranı (bina görevlisi / güvenlik daveti ve görev dağılımı). Kapalıyken ikinci yönetici veya denetçi ekleme yolu açık kalır.',
+    defaults: { legacy: true, simple: false },
+    group: 'adminModules',
+  },
+  'modules.bulkImport': {
+    key: 'modules.bulkImport',
+    area: 'modules',
+    label: 'Toplu aktarım (Excel)',
+    description: 'Yönetici menüsünde "Toplu Aktarım": daire, kişi ve açılış bakiyelerinin Excel/CSV ile içe aktarılması. Kurulumda platform ekibi her zaman kullanabilir.',
+    defaults: { legacy: true, simple: false },
+    group: 'adminModules',
+  },
+  'modules.auditLog': {
+    key: 'modules.auditLog',
+    area: 'modules',
+    label: 'Denetim günlüğü ekranı',
+    description: 'Yönetici menüsünde "Denetim Günlüğü". Kapalıyken yalnızca ekran gizlenir; işlem kayıtları ve denetim zinciri aynen yazılmaya devam eder.',
+    defaults: { legacy: true, simple: false },
+    group: 'adminModules',
+  },
+  'modules.securityCenter': {
+    key: 'modules.securityCenter',
+    area: 'modules',
+    label: 'Güvenlik merkezi',
+    description: 'Yönetici menüsünde "Güvenlik" (erişim, MFA sıfırlama, destek erişimi onayları). Kapalıyken zorunlu iki adımlı doğrulama aynen uygulanır.',
+    defaults: { legacy: true, simple: false },
+    group: 'adminModules',
+  },
+  'finance.bankReconciliation': {
+    key: 'finance.bankReconciliation',
+    area: 'finance',
+    label: 'Banka (ekstre ve mutabakat)',
+    description: 'Finans → "Banka": ekstre aktarımı, eşleştirme ve dönem mutabakatı. Kapalıyken de sakin havale kartındaki IBAN Ayarlar ekranından girilebilir.',
+    defaults: { legacy: true, simple: false },
+    group: 'advancedFinance',
+  },
+  'finance.separatedLedgers': {
+    key: 'finance.separatedLedgers',
+    area: 'finance',
+    label: 'Ayrılan cariler',
+    description: 'Finans → "Ayrılan cariler": taşınan sakinlerin ayrı carileri ve tahsilatı (taşınmada cari kapama aynen çalışır).',
+    defaults: { legacy: true, simple: false },
+    group: 'advancedFinance',
+  },
+  'finance.budget': {
+    key: 'finance.budget',
+    area: 'finance',
+    label: 'Bütçe (işletme projesi)',
+    description: 'Finans → "Bütçe" sekmesi ve Genel Bakış\'taki gider bütçesi kullanımı kartı.',
+    defaults: { legacy: true, simple: false },
+    group: 'advancedFinance',
+  },
+  'finance.periodClosing': {
+    key: 'finance.periodClosing',
+    area: 'finance',
+    label: 'Dönem kapanışı',
+    description: 'Finans → "Dönem kapanışı": ay kapatma, yeniden açma ve yıl sonu devri.',
+    defaults: { legacy: true, simple: false },
+    group: 'advancedFinance',
+  },
+  'finance.advanceOffset': {
+    key: 'finance.advanceOffset',
+    area: 'finance',
+    label: 'Avans mahsubu',
+    description: 'Finans → "Avans mahsubu" düğmesi (yönetici). Sakin tarafındaki mahsup talebi kartı ayrıca bu anahtarın da açık olmasını ister.',
+    defaults: { legacy: true, simple: false },
+    group: 'advancedFinance',
   },
 };
 
@@ -265,6 +374,11 @@ export function normalizeFeatureSettings(state: SiteFeatureSettings | undefined)
 /** Iki etkin durum arasindaki farklar (denetim kaydi icin). */
 export function diffFeatures(before: ResolvedFeatures, after: ResolvedFeatures): { key: FeatureKey; from: boolean; to: boolean }[] {
   return FEATURE_KEYS.filter((k) => before[k] !== after[k]).map((k) => ({ key: k, from: before[k], to: after[k] }));
+}
+
+/** Adim 4b: anahtarin platform ekranindaki grubu. */
+export function featureGroupOf(key: FeatureKey): FeatureGroup {
+  return FEATURE_CATALOG[key].group ?? 'other';
 }
 
 /** Web/platform ekrani icin katalog listesi (sirali). */

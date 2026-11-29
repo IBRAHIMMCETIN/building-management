@@ -124,11 +124,56 @@ describe('yonetim menusu: site ozellik anahtarlari (Adim 1)', () => {
     expect(navItemsFor('apartment_manager', false, () => false)).toEqual(navItemsFor('apartment_manager').filter((n) => !n.feature));
     expect(navItemsFor('apartment_manager', false, () => true)).toEqual(navItemsFor('apartment_manager'));
     expect(APARTMENT_NAV.filter((n) => n.feature).every((n) => n.feature?.startsWith('modules.'))).toBe(true);
-    // Site ozellikleri yuklenirken / okunamazken abonelik modulleri gorunur kalir (onceki davranis).
+    // Adim 4b: fail closed. Site ozellikleri yuklenirken / okunamazken ozellige bagli hicbir oge yok.
     for (const status of ['loading', 'error'] as const) {
-      expect(navItemsFor('apartment_manager', false, navFeatureCheck(status, () => false))).toEqual(navItemsFor('apartment_manager'));
-      expect(navFeatureCheck(status, () => false)('admin.debtRestructure')).toBe(false);
+      expect(navItemsFor('apartment_manager', false, navFeatureCheck(status, () => true))).toEqual(navItemsFor('apartment_manager').filter((n) => !n.feature));
+      expect(navFeatureCheck(status, () => true)('modules.gate')).toBe(false);
     }
     expect(navFeatureCheck('ready', (k) => k !== 'modules.gate')('modules.gate')).toBe(false);
+    expect(navFeatureCheck('ready', () => true)('modules.gate')).toBe(true);
+    // Saglayicisiz tekil testler: eski davranis (her sey acik).
+    expect(navFeatureCheck('none', () => false)('modules.gate')).toBe(true);
+  });
+});
+
+describe('Adim 4b: 6 cekirdek + 12 opsiyonel yonetici menusu', () => {
+  const CORE = ['Genel Bakış', 'Daireler', 'Finans', 'Arıza & Bakım', 'Duyurular', 'Ayarlar'];
+  const OPTIONAL = [
+    'Güvenlik Kapısı',
+    'Ekipman',
+    'Rezervasyonlar',
+    'İhaleler',
+    'Sayaç Dağıtımı',
+    'Sayaç Okuma',
+    'Ekip',
+    'Oylamalar',
+    'Genel Kurul',
+    'Toplu Aktarım',
+    'Denetim Günlüğü',
+    'Güvenlik',
+  ];
+
+  it('Sade mod (tum opsiyonel anahtarlar kapali): yoneticide yalnizca 6 cekirdek oge', () => {
+    expect(navItemsFor('apartment_manager', false, () => false).map((n) => n.label)).toEqual(CORE);
+  });
+
+  it('Tam mod: 6 cekirdek + 12 opsiyonel oge', () => {
+    const labels = navItemsFor('apartment_manager', false, () => true).map((n) => n.label);
+    expect(labels).toEqual(expect.arrayContaining([...CORE, ...OPTIONAL]));
+    expect(labels).toHaveLength(CORE.length + OPTIONAL.length);
+  });
+
+  it('her opsiyonel oge bir site ozelligine bagli; cekirdek ogeler bagli degil', () => {
+    for (const n of APARTMENT_NAV) {
+      if (OPTIONAL.includes(n.label)) expect(n.feature, n.label).toBeDefined();
+      if (CORE.includes(n.label)) expect(n.feature, n.label).toBeUndefined();
+    }
+  });
+
+  it('tekil anahtar yalnizca kendi ogelerini acar (Sayac -> iki oge, Oylamalar -> Oylamalar + Genel Kurul)', () => {
+    const only = (key: string) => navItemsFor('apartment_manager', false, (k) => k === key).map((n) => n.label);
+    expect(only('modules.meters')).toEqual([...CORE.slice(0, 4), 'Sayaç Dağıtımı', 'Sayaç Okuma', 'Duyurular', 'Ayarlar']);
+    expect(only('modules.pollsAssemblies')).toEqual(expect.arrayContaining(['Oylamalar', 'Genel Kurul']));
+    expect(only('modules.pollsAssemblies')).toHaveLength(CORE.length + 2);
   });
 });

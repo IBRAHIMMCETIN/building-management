@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, UserPlus, Wallet } from 'lucide-re
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Alert, Badge, Button, FormField, Input, Select, Skeleton, Textarea } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import { useClosurePreview, useCreateClosure } from '@/hooks/useClosures';
 import { useFinanceAccounts } from '@/hooks/useFinance';
 import { useIdempotencyKey } from '@/hooks/useIdempotencyKey';
@@ -140,6 +141,7 @@ function PreviewBody({ p, names }: { p: ClosurePreview; names: Map<string, strin
  */
 export function MoveOutWizard({ row, names, onCancel, onInvite, onDone }: Props) {
   const [step, setStep] = useState<WizardStep>('who');
+  const formerTabOn = useFeature('finance.separatedLedgers');
   const [party, setParty] = useState<LiableParty>(row.tenants.length > 0 || row.owners.length === 0 ? 'occupant' : 'owner');
   const [moveOutDate, setMoveOutDate] = useState(todayIstanbul());
   const [query, setQuery] = useState<{ party: LiableParty; moveOutDate: string } | null>(null);
@@ -205,11 +207,18 @@ export function MoveOutWizard({ row, names, onCancel, onInvite, onDone }: Props)
         </p>
         {c.debt > 0 && c.debtTo === 'former' && (
           <p className="text-small text-muted">
-            Tahsilatı{' '}
-            <Link to="/admin/finance?tab=former" className="text-accent underline">
-              Finans › Ayrılan cariler
-            </Link>{' '}
-            ekranından alabilirsiniz.
+            {/* Adim 4b: sekme kapaliyken tahsilat Finans -> "Tahsilat ekle" penceresinden alinir. */}
+            {formerTabOn ? (
+              <>
+                Tahsilatı{' '}
+                <Link to="/admin/finance?tab=former" className="text-accent underline">
+                  Finans › Ayrılan cariler
+                </Link>{' '}
+                ekranından alabilirsiniz.
+              </>
+            ) : (
+              <>Tahsilatı Finans › Tahsilat ekle penceresinden alabilirsiniz.</>
+            )}
           </p>
         )}
         <div className="flex w-full flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-center">
