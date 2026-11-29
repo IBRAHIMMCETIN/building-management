@@ -23,3 +23,9 @@ iyzico_base_url   = "https://sandbox-api.iyzipay.com"
 web_app_url       = "https://building-management-apx.pages.dev"
 
 whatsapp_provider = "mock"
+
+# Adim 5: telefonla giris (WhatsApp kodu) icin sabit dev kodu. Yalnizca dev + whatsapp_provider = "mock"
+# iken gecerli (auth_otp.tf precondition; prod.tfvars'a EKLENMEZ). local.otp_env uzerinden API ve
+# Cognito Create/Define/Verify Auth Challenge Lambda'larina OTP_DEV_FIXED_CODE olarak gider.
+# Gizli degildir: mock saglayici gercek mesaj gondermez. Uzunluk otp_code_length (6) ile ayni olmali.
+otp_dev_fixed_code = "111111"
