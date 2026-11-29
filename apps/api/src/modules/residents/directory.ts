@@ -41,6 +41,9 @@ export type FindOrCreateInput = {
   passwordless?: boolean;
 };
 
+/** `setPhone` havuz gecisi icin kisi bilgisi (DynamoDB kisi kaydindan). */
+export type SetPhoneProfile = { email?: string; fullName?: string };
+
 export type UserDirectory = {
   /**
    * E-postaya ait kullaniciyi bulur; yoksa olusturur ve Cognito gecici sifre e-postasini
@@ -57,8 +60,15 @@ export type UserDirectory = {
   findByEmail?(email: string): Promise<string | undefined>;
   /** Kullanicinin (Cognito `sub`) dogrulanmis giris telefonu. */
   getPhone?(userId: string): Promise<string | undefined>;
-  /** Giris telefonunu yazar (`phone_number` + `phone_number_verified=true`). */
-  setPhone?(userId: string, phone: string): Promise<void>;
+  /**
+   * Giris telefonunu yazar (`phone_number` + `phone_number_verified=true`).
+   *
+   * Havuz gecisi (Adim 5a runbook): kisi kaydi DynamoDB'de olup Cognito'da (yeni havuzda) karsiligi
+   * olmayan eski kullanicida `profile` verilmisse hesap yeni havuzda olusturulur (mesaj gitmez,
+   * gorunmeyen kalici sifre) ve YENI `sub` doner; cagiran PHONE# / uyelik / kisi kayitlarini bu
+   * kimlige tasir. Kullanici bulunduysa (normal yol) donus degeri yoktur.
+   */
+  setPhone?(userId: string, phone: string, profile?: SetPhoneProfile): Promise<string | void>;
   /** Tum oturumlari (refresh token'lar) dusurur: giris kimligi baskasi tarafindan degistiginde. */
   signOut?(userId: string): Promise<void>;
   /**
@@ -132,7 +142,7 @@ export function createCognitoDirectory(
     await client.send(new AdminSetUserPasswordCommand({ UserPoolId: userPoolId, Username: username, Password: randomPermanentPassword(), Permanent: true }));
   }
 
-  return {
+  const dir: UserDirectory = {
     kind,
     async resendInvitation(email) {
       // Kullanici yoksa RESEND de UserNotFoundException verirdi: ayni hata korunur.
@@ -217,13 +227,40 @@ export function createCognitoDirectory(
         throw err;
       }
     },
-    async setPhone(userId, phone) {
-      await client.send(new AdminUpdateUserAttributesCommand({ UserPoolId: userPoolId, Username: userId, UserAttributes: phoneAttributes(phone) }));
+    async setPhone(userId, phone, profile) {
+      try {
+        await updatePhone(userId, phone);
+        return;
+      } catch (err) {
+        // Eski havuzdan kalan kullanici: kisi bilgisi varsa yeni havuzda olusturulur (yeni sub doner).
+        if (!(err instanceof UserNotFoundException) || !profile) throw err;
+      }
+      const fullName = profile.fullName?.trim() || 'Sakin';
+      if (profile.email) {
+        const res = await dir.findOrCreate({ email: profile.email, fullName, phone, passwordless: true, sendInvitation: false });
+        // E-postayla zaten yeni havuzda olan hesap: telefonu ona yazilir (olusturmada zaten yazildi).
+        if (!res.created) await updatePhone(res.userId, phone);
+        return res.userId;
+      }
+      if (!dir.createWithPhone) throw new DirectoryUnavailableError();
+      return (await dir.createWithPhone({ phone, fullName })).userId;
     },
     async signOut(userId) {
-      await client.send(new AdminUserGlobalSignOutCommand({ UserPoolId: userPoolId, Username: userId }));
+      try {
+        await client.send(new AdminUserGlobalSignOutCommand({ UserPoolId: userPoolId, Username: userId }));
+      } catch (err) {
+        // Havuzda olmayan kullanicinin acik oturumu da yoktur.
+        if (err instanceof UserNotFoundException) return;
+        throw err;
+      }
     },
   };
+
+  async function updatePhone(username: string, phone: string): Promise<void> {
+    await client.send(new AdminUpdateUserAttributesCommand({ UserPoolId: userPoolId, Username: username, UserAttributes: phoneAttributes(phone) }));
+  }
+
+  return dir;
 }
 
 const phoneAttributes = (phone: string | undefined): AttributeType[] =>

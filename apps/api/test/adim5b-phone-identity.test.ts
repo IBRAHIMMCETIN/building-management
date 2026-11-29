@@ -3,6 +3,7 @@ import {
   AdminGetUserCommand,
   AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand,
+  AdminUserGlobalSignOutCommand,
   CognitoIdentityProviderClient,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -33,7 +34,7 @@ import {
 } from '../src/modules/identity/phoneIdentity.js';
 import { PhoneChangeError, createLazyPhoneChangeService, createMemoryPendingPhoneStore, createPhoneChangeService } from '../src/modules/me/phoneChange.js';
 import { meRoutes } from '../src/modules/me/routes.js';
-import type { MembershipRepository } from '../src/modules/memberships/repository.js';
+import { type MembershipRepository, membershipKeys } from '../src/modules/memberships/repository.js';
 import { createMembershipService } from '../src/modules/memberships/service.js';
 import type { UnitMembership } from '../src/modules/portal/types.js';
 import { createCognitoDirectory, randomPermanentPassword, type UserDirectory } from '../src/modules/residents/directory.js';
@@ -151,7 +152,7 @@ const unit = (id: string): Unit => ({
   exemptions: [],
 });
 
-function residentsWorld(opts: { phoneLogin?: boolean; seedEmails?: Record<string, string> } = {}) {
+function residentsWorld(opts: { phoneLogin?: boolean; seedEmails?: Record<string, string>; directory?: UserDirectory } = {}) {
   const memberships = new Map<string, UnitMembership>();
   const membershipRepo: MembershipRepository = {
     get: async (apt, user, u) => memberships.get(`${apt}|${user}|${u}`),
@@ -170,7 +171,8 @@ function residentsWorld(opts: { phoneLogin?: boolean; seedEmails?: Record<string
     getSite: async () => undefined,
   };
   const { people, repo } = memoryPeople();
-  const directory = fakeDirectory(opts.seedEmails);
+  // Gercek Cognito dizini (aws-sdk-client-mock) verilebilir; sahte dizinin alanlari o durumda kullanilmaz.
+  const directory = (opts.directory ?? fakeDirectory(opts.seedEmails)) as FakeDirectory;
   const phones = createMemoryPhoneIdentityStore(() => NOW);
   const membershipService = createMembershipService({ repository: membershipRepo, core, now: () => NOW });
   const service = createResidentsService({
@@ -331,6 +333,43 @@ describe('Adim 5b: Cognito telefon hesabi', () => {
       ],
     });
     cognito.restore();
+  });
+
+  it('setPhone: kullanici havuzda yoksa kisi bilgisiyle yeni havuzda acar ve yeni sub doner; oturum kapatma sessiz', async () => {
+    const userNotFound = () => new UserNotFoundException({ message: 'User does not exist.', $metadata: {} });
+    const cognito = mockClient(CognitoIdentityProviderClient);
+    try {
+      cognito.on(AdminUpdateUserAttributesCommand, { Username: 'old-sub' }).rejects(userNotFound());
+      cognito.on(AdminUpdateUserAttributesCommand, { Username: 'sub-existing' }).resolves({});
+      cognito.on(AdminGetUserCommand).rejects(userNotFound());
+      cognito.on(AdminGetUserCommand, { Username: 'var@site.com' }).resolves({ Username: 'u-var', UserAttributes: [{ Name: 'sub', Value: 'sub-existing' }] });
+      cognito.on(AdminCreateUserCommand).resolves({ User: { Attributes: [{ Name: 'sub', Value: 'sub-tel' }] } });
+      cognito.on(AdminSetUserPasswordCommand).resolves({});
+      cognito.on(AdminUserGlobalSignOutCommand).rejects(userNotFound());
+      const dir = createCognitoDirectory('pool', new CognitoIdentityProviderClient({}), () => 'uuid-x');
+
+      // Kisi bilgisi yoksa eski davranis: hata yukari cikar.
+      await expect(dir.setPhone!('old-sub', '+905321112233')).rejects.toBeInstanceOf(UserNotFoundException);
+
+      // E-postasiz kisi: yalnizca telefonla hesap (ad bossa 'Sakin').
+      expect(await dir.setPhone!('old-sub', '+905321112233', { fullName: '  ' })).toBe('sub-tel');
+      expect(cognito.commandCalls(AdminCreateUserCommand).at(-1)!.args[0].input.UserAttributes).toEqual([
+        { Name: 'name', Value: 'Sakin' },
+        { Name: 'phone_number', Value: '+905321112233' },
+        { Name: 'phone_number_verified', Value: 'true' },
+      ]);
+
+      // E-postasi yeni havuzda zaten olan kisi: o hesabin telefonu guncellenir, sub'i doner.
+      const creates = cognito.commandCalls(AdminCreateUserCommand).length;
+      expect(await dir.setPhone!('old-sub', '+905321112233', { email: 'var@site.com', fullName: 'Var' })).toBe('sub-existing');
+      expect(cognito.commandCalls(AdminCreateUserCommand)).toHaveLength(creates);
+      expect(cognito.commandCalls(AdminUpdateUserAttributesCommand).at(-1)!.args[0].input).toMatchObject({ Username: 'sub-existing' });
+
+      // Havuzda olmayan kullanicinin oturumu yoktur: hata yutulur.
+      await expect(dir.signOut!('old-sub')).resolves.toBeUndefined();
+    } finally {
+      cognito.restore();
+    }
   });
 
   it('rastgele kalici sifre havuz politikasini karsilar ve tekrar etmez', () => {
@@ -495,6 +534,73 @@ describe('Adim 5b: PATCH /api/residents/:userId/phone', () => {
     expect(res.status).toBe(404);
     expect((await t.phones.get('+905321112233'))?.userId).toBe(t.userId);
     expect(t.directory.cognitoPhones.get(t.userId)).toBe('+905321112233');
+  });
+
+  it('eski havuzdan kalan kisi (Cognito\'da yok): yeni havuzda olusturulur; PHONE#, uyelik ve kisi kaydi yeni sub\'a tasinir', async () => {
+    const userNotFound = () => new UserNotFoundException({ message: 'User does not exist.', $metadata: {} });
+    const cognito = mockClient(CognitoIdentityProviderClient);
+    cognito.on(AdminGetUserCommand).rejects(userNotFound());
+    cognito.on(AdminUpdateUserAttributesCommand).rejects(userNotFound());
+    cognito.on(AdminCreateUserCommand).resolves({ User: { Attributes: [{ Name: 'sub', Value: 'sub-new' }] } });
+    cognito.on(AdminSetUserPasswordCommand).resolves({});
+    cognito.on(AdminUserGlobalSignOutCommand).resolves({});
+    try {
+      const directory = createCognitoDirectory('pool', new CognitoIdentityProviderClient({}), () => 'uuid-new');
+      const t = residentsWorld({ directory });
+      // Eski havuzdan kalan kayitlar: kisi, aktif uyelik ve PHONE# eski sub'a bagli.
+      t.people.set(`${APT}|legacy-sub`, person(APT, 'legacy-sub', { email: 'ayse@site.com', phone: '+905321112233' }));
+      t.memberships.set(`${APT}|legacy-sub|u1`, {
+        ...membershipKeys.membership(APT, 'legacy-sub', 'u1'),
+        entityType: 'UNIT_MEMBERSHIP',
+        userId: 'legacy-sub',
+        apartmentId: APT,
+        unitId: 'u1',
+        relation: 'tenant',
+        residesInUnit: true,
+        status: 'active',
+        startDate: '2026-01-01',
+        ...stamp,
+      });
+      await t.phones.claim('+905321112233', 'legacy-sub', 'seed');
+
+      const res = await t.call('PATCH', '/legacy-sub/phone', { phone: '0533 999 88 77', reason: 'Yeni havuza geçiş, numara teyit edildi' });
+      expect(res.status).toBe(200);
+      expect(res.body.person).toMatchObject({ userId: 'sub-new', phone: '+905339998877', email: 'ayse@site.com', fullName: 'Ayşe Yılmaz' });
+
+      // Cognito: yeni havuzda e-posta + dogrulanmis telefonla, mesaj gondermeden, kalici sifreyle.
+      const create = cognito.commandCalls(AdminCreateUserCommand)[0]!.args[0].input;
+      expect(create).toMatchObject({ UserPoolId: 'pool', Username: 'uuid-new', MessageAction: 'SUPPRESS' });
+      expect(create.UserAttributes).toEqual(
+        expect.arrayContaining([
+          { Name: 'email', Value: 'ayse@site.com' },
+          { Name: 'phone_number', Value: '+905339998877' },
+          { Name: 'phone_number_verified', Value: 'true' },
+        ]),
+      );
+      expect(cognito.commandCalls(AdminSetUserPasswordCommand)[0]!.args[0].input).toMatchObject({ Username: 'uuid-new', Permanent: true });
+      expect(cognito.commandCalls(AdminUserGlobalSignOutCommand).map((c) => c.args[0].input.Username)).toEqual(['sub-new']);
+
+      // PHONE#: eski numara ve eski kimlik birakildi, yeni numara yeni sub'da; denetim yeni kimlik icin.
+      expect(await t.phones.get('+905321112233')).toBeUndefined();
+      expect((await t.phones.get('+905339998877'))?.userId).toBe('sub-new');
+      expect(t.phones.audits.at(-1)).toMatchObject({
+        action: 'person.phone_change',
+        apartmentId: APT,
+        reason: 'Yeni havuza geçiş, numara teyit edildi',
+        target: { type: 'user', id: 'sub-new' },
+        details: { to: '+90 5** *** 88 77', by: 'manager', migratedFrom: 'legacy-sub' },
+      });
+
+      // Uyelik: eski iptal (silme yok), yeni sub ayni alanlarla aktif.
+      expect(t.memberships.get(`${APT}|legacy-sub|u1`)).toMatchObject({ status: 'inactive' });
+      expect(t.memberships.get(`${APT}|sub-new|u1`)).toMatchObject({ status: 'active', relation: 'tenant', residesInUnit: true, startDate: '2026-01-01' });
+
+      // Kisi: eski kaydin telefonu temizlendi, yeni kayit e-posta + telefonla.
+      expect(t.people.get(`${APT}|legacy-sub`)?.phone).toBeUndefined();
+      expect(t.people.get(`${APT}|sub-new`)).toMatchObject({ email: 'ayse@site.com', phone: '+905339998877' });
+    } finally {
+      cognito.restore();
+    }
   });
 
   it('Cognito yazilamazsa PHONE# eski haline doner', async () => {

@@ -31,7 +31,8 @@ import { type Person, type PersonRepository, personKeys, personRepository } from
  *
  * Numara duzeltmesi (`correctPhone`): yonetici, kendi sitesindeki kisinin giris numarasini
  * gerekceyle duzeltir; `PHONE#` eski/yeni kaydi atomik tasinir (denetim kaydi ayni islemde),
- * Cognito guncellenir, kisinin tum oturumlari dusurulur.
+ * Cognito guncellenir, kisinin tum oturumlari dusurulur. Kisi Cognito'da yoksa (eski havuzdan
+ * kalan kayit) hesap yeni havuzda acilir ve PHONE# / uyelik / kisi kayitlari yeni `sub`'a tasinir.
  */
 
 export type ResidentsErrorCode = 'invitations_disabled' | 'rate_limited' | 'invalid_email' | 'phone_in_use' | 'phone_mismatch';
@@ -69,7 +70,7 @@ export type InviteResult = {
 export type ResidentsServiceDeps = {
   people: PersonRepository;
   core: Pick<CoreRepository, 'getUnit'>;
-  memberships: Pick<MembershipService, 'create'>;
+  memberships: Pick<MembershipService, 'create'> & Partial<Pick<MembershipService, 'list' | 'deactivate'>>;
   directory: UserDirectory;
   /** Adim 5b: platform geneli telefon kimligi (`PHONE#`). */
   phones: PhoneIdentityStore;
@@ -103,6 +104,8 @@ export function cognitoErrorToResidents(err: unknown): unknown {
     return new ResidentsError('invitations_disabled', 'Davet servisi bu ortamda yapilandirilmamis');
   }
   const name = err instanceof Error ? err.name : '';
+  // Numara yeni havuzda baska bir hesabin takma adi (gecis / es zamanli yazim).
+  if (name === 'AliasExistsException') return new ResidentsError('phone_in_use', 'Bu telefon numarası başka bir kullanıcıya kayıtlı');
   if (name === 'InvalidParameterException') {
     return new ResidentsError('invalid_email', 'E-posta adresi kabul edilmedi');
   }
@@ -301,8 +304,10 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
           throw cognitoErrorToResidents(err);
         }
       }
+      let effectiveUserId = userId;
       try {
-        await directory.setPhone(userId, phone);
+        const migrated = await directory.setPhone(userId, phone, { email: person.email, fullName: person.fullName });
+        if (typeof migrated === 'string' && migrated && migrated !== userId) effectiveUserId = migrated;
       } catch (err) {
         // Telafi: PHONE# kaydi eski haline (Cognito degismedi).
         if (!owner) {
@@ -311,14 +316,97 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
         }
         throw cognitoErrorToResidents(err);
       }
-      // Giris kimligi baskasi tarafindan degisti: acik oturumlar dusurulur (en iyi caba).
-      try {
-        await directory.signOut?.(userId);
-      } catch (err) {
-        deps.log.error(JSON.stringify({ level: 'error', msg: 'phone_change_signout_failed', error: err instanceof Error ? err.name : 'unknown' }));
+      if (effectiveUserId !== userId) {
+        // Havuz gecisi: kisi Cognito'da yoktu, yeni havuzda yeni `sub` ile olusturuldu.
+        return toView(await migrateUser(ctx, person, effectiveUserId, phone, reason), ctx.role);
       }
+      // Giris kimligi baskasi tarafindan degisti: acik oturumlar dusurulur (en iyi caba).
+      await signOutQuietly(userId);
     }
     return toView(await upsertPerson(ctx, userId, person.fullName, { phone }), ctx.role);
+  }
+
+  async function signOutQuietly(userId: string): Promise<void> {
+    try {
+      await deps.directory.signOut?.(userId);
+    } catch (err) {
+      deps.log.error(JSON.stringify({ level: 'error', msg: 'phone_change_signout_failed', error: err instanceof Error ? err.name : 'unknown' }));
+    }
+  }
+
+  /**
+   * Eski havuzdan kalan kisi (DynamoDB'de var, Cognito'da yok) yeni havuzda `newUserId` ile acildiktan
+   * sonra bu sitedeki kayitlari yeni kimlige tasir:
+   *  1. `PHONE#`: eski kimlikten birakilir, yeni kimlik adina tescil edilir (denetim `person.phone_change`).
+   *  2. Uyelikler: eski kimligin aktif uyelikleri iptal edilir (silme yok), ayni alanlarla yeni kimlige
+   *     acilir. Once iptal: aksi halde ayni daire / donemdeki malik payi iki kez sayilir.
+   *  3. Kisi kaydi: eski `PERSON#` kaydinin telefonu temizlenir, yeni kimlik icin kayit yazilir.
+   *  4. Oturumlar yeni kimlik icin dusurulur (eski kimligin havuzda oturumu yoktur).
+   */
+  async function migrateUser(ctx: ResidentsContext, person: Person, newUserId: string, phone: string, reason: string): Promise<Person> {
+    const { phones, memberships } = deps;
+    const oldUserId = person.userId;
+    const logInfo = (msg: string, extra: Record<string, unknown> = {}) =>
+      deps.log.error(JSON.stringify({ level: 'warn', msg, apartmentId: ctx.apartmentId, oldUserId, newUserId, ...extra }));
+
+    // 1. PHONE# kimligi.
+    await phones.release(phone, oldUserId);
+    try {
+      await phones.claim(phone, newUserId, ctx.userId, {
+        apartmentId: ctx.apartmentId,
+        action: 'person.phone_change',
+        actorId: ctx.userId,
+        reason,
+        details: { to: auditPhone(phone), by: 'manager', migratedFrom: oldUserId },
+      });
+    } catch (err) {
+      throw cognitoErrorToResidents(err);
+    }
+
+    // 2. Uyelikler.
+    const mctx = { apartmentId: ctx.apartmentId, userId: ctx.userId };
+    if (memberships.list && memberships.deactivate) {
+      const active = await memberships.list(mctx, { userId: oldUserId, status: 'active' });
+      const existing = new Set((await memberships.list(mctx, { userId: newUserId, status: 'active' })).map((m) => m.unitId));
+      for (const m of active) {
+        await memberships.deactivate(mctx, oldUserId, m.unitId);
+        if (existing.has(m.unitId)) continue;
+        const input = {
+          userId: newUserId,
+          unitId: m.unitId,
+          relation: m.relation,
+          residesInUnit: m.residesInUnit,
+          startDate: m.startDate,
+          ...(m.endDate ? { endDate: m.endDate } : {}),
+        };
+        try {
+          await memberships.create(mctx, { ...input, ...(m.ownershipShare ? { ownershipShare: m.ownershipShare } : {}) });
+        } catch (err) {
+          // Mulkiyet sicili olan bolumde pay yalnizca sicilden degisir: uyelik paysiz acilir.
+          if (!(m.ownershipShare && err instanceof CoreError && err.code === 'conflict')) throw err;
+          await memberships.create(mctx, input);
+          logInfo('phone_migration_share_from_register', { unitId: m.unitId });
+        }
+      }
+    } else {
+      logInfo('phone_migration_memberships_skipped');
+    }
+
+    // 3. Kisi kayitlari.
+    if (person.phone) {
+      const { phone: _old, ...rest } = person;
+      try {
+        await deps.people.update({ ...rest, updatedAt: deps.now().toISOString(), updatedBy: ctx.userId, version: person.version + 1 }, person.version);
+      } catch (err) {
+        logInfo('phone_migration_old_person_update_failed', { error: err instanceof Error ? err.name : 'unknown' });
+      }
+    }
+    const migrated = await upsertPerson(ctx, newUserId, person.fullName, { email: person.email, phone });
+
+    // 4. Oturumlar.
+    await signOutQuietly(newUserId);
+    logInfo('phone_migration_completed');
+    return migrated;
   }
 
   return { invite, list, resendInvitation, correctPhone };
