@@ -3,9 +3,9 @@ import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testi
 
 /*
  * Gercek app/ dizini + mock kimlik + demo API: site ozelligine bagli "Diğer" ogesi listede gorunmez,
- * ekranina bildirim / derin baglantiyla gelinirse "Bu özellik sitenizde kapalı" notu cikar. Bugunku
- * katalogda "Diğer" ogesine karsilik gelen anahtar olmadigindan Tüketimim, demo sitede KAPALI olan
- * `channels.whatsapp` anahtarina baglanarak sinanir (mekanizma veriyle calisir: nav.ts `feature`).
+ * ekranina bildirim / derin baglantiyla gelinirse "Bu özellik sitenizde kapalı" notu cikar. Demo site
+ * Tam moddadir (Adim 4b anahtarlari dahil hepsi acik); bu yuzden Tüketimim (`modules.meters`) demoda KAPALI
+ * olan `channels.whatsapp` anahtarina baglanarak sinanir (mekanizma veriyle calisir: nav.ts `feature`).
  * (Adim 3'ten beri `resident.expenseChart` demoda acik: ana sayfa halka grafigi.)
  */
 

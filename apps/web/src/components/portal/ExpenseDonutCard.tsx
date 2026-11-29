@@ -13,8 +13,9 @@ import {
   currentIstanbulMonth,
   donutSegments,
   expenseChartSummary,
-  formatShare,
+  formatPermille,
   monthLabel,
+  sharePermilles,
 } from '@/lib/portal/expenseChart';
 
 /** Ikon adi ortak pakette (`EXPENSE_CATEGORY_ICON`, mobil ayni eslemeyi kullanir); burada web bileseni. */
@@ -55,6 +56,9 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
   if (!on) return null;
   const data = q.data;
   const segments = data ? donutSegments(data.items, C) : [];
+  // Adim 4b: ekrandaki yuzdeler Largest Remainder ile; listenin toplami tam %100,0.
+  const permilles = data ? sharePermilles(data.items) : [];
+  const permilleTotal = permilles.reduce((a, b) => a + b, 0);
   const focused = data?.items.find((i) => i.category === active);
   // Ay degisirken (onceki ayin verisi ekranda) grafik soluklasir; yeni ay gelince tam renk.
   const switching = !!q.isPlaceholderData;
@@ -139,7 +143,7 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
 
           <div className="@container/list w-full min-w-0 @xl:max-w-xl">
             <ul className="flex flex-col divide-y divide-border" aria-label={`${monthLabel(data.month)} gider kalemleri`}>
-              {data.items.map((i) => {
+              {data.items.map((i, idx) => {
                 const Icon = iconOf(i.category);
                 return (
                   <li
@@ -155,14 +159,21 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
                     {/* Dar listede tutar ustte, yuzde altta; genis listede yuzde solda, tutar en sagda. */}
                     <span className="flex shrink-0 flex-col items-end @md/list:flex-row-reverse @md/list:items-baseline @md/list:gap-4">
                       <span className="font-semibold tabular-nums">{formatTRY(i.amount)}</span>
-                      <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right">{formatShare(i.shareBp, i.amount)}</span>
+                      <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right">{formatPermille(permilles[idx] ?? 0, i.amount)}</span>
                     </span>
                   </li>
                 );
               })}
               <li className="flex items-center justify-between gap-3 pt-2">
                 <span className="text-muted">Toplam</span>
-                <span className="font-semibold tabular-nums">{formatTRY(data.total)}</span>
+                <span className="flex shrink-0 flex-col items-end @md/list:flex-row-reverse @md/list:items-baseline @md/list:gap-4">
+                  <span className="font-semibold tabular-nums">{formatTRY(data.total)}</span>
+                  {permilleTotal > 0 && (
+                    <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right" data-testid="expense-total-share">
+                      {formatPermille(permilleTotal, undefined, true)}
+                    </span>
+                  )}
+                </span>
               </li>
             </ul>
           </div>

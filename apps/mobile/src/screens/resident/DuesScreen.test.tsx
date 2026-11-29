@@ -19,9 +19,11 @@ describe('Borçlarım', () => {
     await renderApp(<DuesScreen />, { routes: routes(3) });
     expect(await screen.findByText('₺3.000,00')).toBeTruthy();
     expect(screen.getByText('₺1.500,00 gecikmede (en eski vade 10 Eki 2026, 49 gün).')).toBeTruthy();
-    expect(screen.getByLabelText('Toplam tahakkuk: ₺21.000,00')).toBeTruthy();
+    // Adim 4b sade dil: "Toplam tahakkuk" -> "Toplam borç"; son odeme gunu borcun altinda one cikar.
+    expect(screen.getByLabelText('Toplam borç: ₺21.000,00')).toBeTruthy();
     expect(screen.getByLabelText('Toplam ödenen: ₺18.000,00')).toBeTruthy();
-    expect(screen.getByLabelText('Sıradaki son ödeme: 10 Ara 2026')).toBeTruthy();
+    expect(screen.getByText('Son ödeme günü: 10 Ara 2026')).toBeTruthy();
+    expect(screen.queryByText('Toplam tahakkuk')).toBeNull();
     expect(screen.getByRole('link', { name: 'Online öde' })).toBeTruthy();
   });
 
@@ -43,6 +45,30 @@ describe('Borçlarım', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'MKB-23 numaralı makbuzu aç' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('https://s3.test/makbuz.pdf?sig=1'));
     expect(calls.some((c) => c.path === '/api/documents/my-receipts/pay-23')).toBe(true);
+  });
+
+  it('Adim 4b: iptal / duzeltme kayitlari varsayilan listede gizli, anahtarla gorunur; "Borç" etiketi', async () => {
+    const st = statement(3);
+    const entries = st.accounts[0]!.entries as Record<string, unknown>[];
+    entries.push(
+      { date: '2025-02-01', transactionId: 'tx-rev-src', entryType: 'ACCRUAL', description: 'Hatalı aidat', reversed: true, debit: 50000, credit: 0, balance: 0 },
+      { date: '2025-02-02', transactionId: 'tx-rev', entryType: 'REVERSAL', description: 'Hatalı aidat (düzeltme)', debit: 0, credit: 50000, balance: 0 },
+    );
+    await renderApp(<DuesScreen />, { routes: { ...routes(3), 'GET /api/portal/my-statement': st } });
+    expect(await screen.findByText('3 hareket, en yeni önce')).toBeTruthy();
+    expect(screen.queryByText('Hatalı aidat')).toBeNull();
+    expect(screen.getAllByText('Borç').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Tahakkuk')).toBeNull();
+    const toggle = screen.getByRole('switch', { name: 'İptal ve düzeltme kayıtlarını göster (2)' });
+    await fireEvent(toggle, 'valueChange', true);
+    expect(await screen.findByText('5 hareket, en yeni önce')).toBeTruthy();
+  });
+
+  it('Adim 4b: makbuz dugmesi "Makbuz" yazar (bos cizgi yok)', async () => {
+    await renderApp(<DuesScreen />, { routes: routes(3) });
+    const btn = await screen.findByRole('button', { name: 'MKB-1 numaralı makbuzu aç' });
+    expect(btn).toBeTruthy();
+    expect(screen.queryByText('—')).toBeNull();
   });
 
   it('makbuz alinamazsa Turkce hata gosterilir', async () => {

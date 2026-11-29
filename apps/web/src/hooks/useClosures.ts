@@ -43,6 +43,10 @@ export function useUnitClosures(unitId: string | undefined) {
   });
 }
 
+/**
+ * Ayrilan sakin carileri. Adim 4b: "Ayrılan cariler" sekmesi kapali olsa da okunur; "Tahsilat ekle"
+ * penceresi ayrilan sakinin acik borcunu buradan secer (API ucu bilerek ozellikten bagimsiz).
+ */
 export function useFormerAccounts(all = false, enabled = true) {
   const { apt, canRead } = useApt();
   return useQuery({

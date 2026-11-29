@@ -34,11 +34,12 @@ const get = async (a: ReturnType<typeof app>, path: string, role = 'apartment_ma
 };
 
 describe('ozellik anahtarlari', () => {
-  it('varsayilan acik (eski ve sade profil): mevcut siteler degismez', () => {
+  it('Adim 4b: Tam (eski) sitelerde acik, Sade modda kapali (platform tek tikla acar)', () => {
     for (const key of ['modules.pollsAssemblies', 'modules.tenders'] as const) {
-      expect(FEATURE_CATALOG[key].defaults).toEqual({ legacy: true, simple: true });
+      expect(FEATURE_CATALOG[key].defaults).toEqual({ legacy: true, simple: false });
       expect(resolveFeatures(undefined)[key]).toBe(true);
-      expect(resolveFeatures({ profile: 'simple', overrides: {} })[key]).toBe(true);
+      expect(resolveFeatures({ profile: 'simple', overrides: {} })[key]).toBe(false);
+      expect(resolveFeatures({ profile: 'simple', overrides: { [key]: true } })[key]).toBe(true);
     }
   });
 

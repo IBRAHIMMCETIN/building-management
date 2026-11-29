@@ -211,7 +211,18 @@ export function readOnlyError(status: SubscriptionStatus | 'legacy'): Entitlemen
  * `payments.online` burada YOK: mevcut guard (teklif + baslatma) site ayariyla ayni kalsin, yoldaki
  * odeme sonuclari her zaman okunabilsin; plan izni o guard'a okuyucu uzerinden zaten eklenir.
  */
-export const FEATURE_ROUTES: readonly { prefix: string; feature: FeatureKey; methods?: readonly string[] }[] = [
+export type FeatureRoute = {
+  prefix: string;
+  feature: FeatureKey;
+  methods?: readonly string[];
+  /**
+   * Adim 4b: onek altinda ozellikten bagimsiz acik kalan uclar (yontem + tam yol kalibi). Ornek:
+   * Banka sekmesi kapaliyken de IBAN Ayarlar ekranindan girilebilsin.
+   */
+  except?: readonly { methods: readonly string[]; path: RegExp }[];
+};
+
+export const FEATURE_ROUTES: readonly FeatureRoute[] = [
   { prefix: '/api/gate', feature: 'modules.gate' },
   { prefix: '/api/portal/gate', feature: 'modules.gate' },
   { prefix: '/api/reservations', feature: 'modules.reservations' },
@@ -227,6 +238,29 @@ export const FEATURE_ROUTES: readonly { prefix: string; feature: FeatureKey; met
   // Acik arka plan isi baslatma; buyuk sitede otomatik ise donen tahakkuk ve is durumu sorgusu
   // bilerek baglanmaz (aidat tahakkuku planla kesilmemeli).
   { prefix: '/api/finance/dues/jobs', feature: 'modules.bulkJobs', methods: ['POST'] },
+  // Adim 4b: yonetici paneli sadelestirme - opsiyonel yonetici modulleri (site ayari; abonelikten bagimsiz).
+  { prefix: '/api/metering', feature: 'modules.meters' },
+  { prefix: '/api/meter-readings', feature: 'modules.meters' },
+  { prefix: '/api/portal/meters', feature: 'modules.meters' },
+  { prefix: '/api/imports', feature: 'modules.bulkImport' },
+  // Denetim gunlugu ekrani (Genel Bakis "Son hareketler" karti da ayni ozellige bagli). Kayitlar her
+  // durumda yazilir; yalnizca apartman rollerinin okumasi kapanir (platform yoneticisi muaf).
+  { prefix: '/api/audit', feature: 'modules.auditLog' },
+  // Guvenlik merkezi: apartman rollerinin MFA durum / sifirlama uclari. Destek oturumu uclari
+  // (`/api/support`) bilerek baglanmaz: destek gozlemcisi oturumu her zaman sonlandirabilmeli.
+  { prefix: '/api/mfa/users', feature: 'modules.securityCenter' },
+  // Ileri finans: Banka sekmesi. Hesap listesi ve IBAN / hesap sahibi profili Ayarlar ekranindan
+  // her zaman duzenlenebilir (sakin havale karti).
+  {
+    prefix: '/api/bank',
+    feature: 'finance.bankReconciliation',
+    except: [
+      { methods: ['GET'], path: /^\/api\/bank\/accounts$/ },
+      { methods: ['PUT'], path: /^\/api\/bank\/accounts\/[^/]+\/profile$/ },
+    ],
+  },
+  // Finans -> "Online ödemeler" sekmesi (yonetici listesi); sakin odeme sonucu her zaman okunur.
+  { prefix: '/api/finance/online-payments', feature: 'payments.online' },
 ];
 
 /**
@@ -266,7 +300,10 @@ export function readOnlyExempt(method: string, path: string): boolean {
 
 export function featureForRequest(method: string, path: string): FeatureKey | undefined {
   const m = method.toUpperCase();
-  return FEATURE_ROUTES.find((r) => under(path, r.prefix) && (!r.methods || r.methods.includes(m)))?.feature;
+  const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  return FEATURE_ROUTES.find(
+    (r) => under(p, r.prefix) && (!r.methods || r.methods.includes(m)) && !r.except?.some((x) => x.methods.includes(m) && x.path.test(p)),
+  )?.feature;
 }
 
 /** Dogrudan `platform_admin` (destek oturumu degil) abonelik kurallarindan muaftir (Adim 1 guard'i gibi). */

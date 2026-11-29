@@ -9,7 +9,7 @@ import { ForbiddenPage, NotFoundPage, RouteErrorPage } from '@/pages/errors/Erro
 import { ADMIN_ROLES, APARTMENT_ADMIN_ROLES, AUDIT_ROLES, EQUIPMENT_ROLES, GATE_ROLES, METER_READING_ROLES, METER_ROLES, MY_TASKS_ROLES, OFFICE_ROLES, PLATFORM_ROLES, PORTFOLIO_ROLES, RESIDENT_ROLES, SECURITY_ROLES, TEAM_ROLES, TICKET_ROLES } from '@/types/roles';
 import { RedirectIfAuthenticated, RequireRole, RequireSession, RootRedirect } from './guards';
 import { PageSuspense, lazyPage } from './lazyPage';
-import { RequireFeature } from './RequireFeature';
+import { AuditRoute, RequireFeature } from './RequireFeature';
 
 // Sayfalar ayri parcalardir (giris ekrani ve hata sayfalari haric): rota acilinca indirilir.
 const AnnouncementsPage = lazyPage(() => import('@/pages/admin/announcements/AnnouncementsPage'), 'AnnouncementsPage');
@@ -147,8 +147,8 @@ export const router = createBrowserRouter([
                   { path: 'units', element: <UnitsPage /> },
                   { path: 'finance', element: <FinancePage /> },
                   { path: 'announcements', element: <AnnouncementsPage /> },
-                  // Ortak alan rezervasyonu (denetci salt okur).
-                  { path: 'reservations', element: <ReservationsPage /> },
+                  // Ortak alan rezervasyonu (denetci salt okur). Adim 4b: opsiyonel modul.
+                  { element: <RequireFeature feature="modules.reservations" title="Rezervasyonlar" />, children: [{ path: 'reservations', element: <ReservationsPage /> }] },
                   // Ihale / teklif toplama (denetci yalnizca paylasilanlari salt okur).
                   {
                     element: <RequireFeature feature="modules.tenders" title="İhaleler" />,
@@ -158,16 +158,21 @@ export const router = createBrowserRouter([
                     ],
                   },
                   // Y1: anket / oylama (yonetici + yonetim firmasi yazar, denetci salt okur).
-                  { path: 'polls', element: <PollsPage /> },
-                  { element: <RequireFeature feature="modules.pollsAssemblies" title="Genel Kurul" />, children: [{ path: 'assemblies', element: <AssembliesPage /> }] },
-                  { path: 'import', element: <ImportPage /> },
+                  {
+                    element: <RequireFeature feature="modules.pollsAssemblies" title="Oylamalar ve Genel Kurul" />,
+                    children: [
+                      { path: 'polls', element: <PollsPage /> },
+                      { path: 'assemblies', element: <AssembliesPage /> },
+                    ],
+                  },
+                  { element: <RequireFeature feature="modules.bulkImport" title="Toplu Aktarım" />, children: [{ path: 'import', element: <ImportPage /> }] },
                   { path: 'settings', element: <SettingsPage /> },
                 ],
               },
               {
                 // Sayac dagitimi (Finans 2.3): yonetici + denetci; hizli okuma: yonetici + bina gorevlisi.
                 element: <RequireRole roles={METER_ROLES} redirectHome />,
-                children: [{ path: 'meters', element: <MetersPage /> }],
+                children: [{ element: <RequireFeature feature="modules.meters" title="Sayaç Dağıtımı" />, children: [{ path: 'meters', element: <MetersPage /> }] }],
               },
               {
                 // Faz 3 (O1): ariza & bakim; gorevlinin mobil is listesi.
@@ -177,12 +182,12 @@ export const router = createBrowserRouter([
               {
                 // Ariza & bakim v2: ekipman sicili (yonetim yazar; denetci ve bina gorevlisi okur).
                 element: <RequireRole roles={EQUIPMENT_ROLES} redirectHome />,
-                children: [{ path: 'equipment', element: <EquipmentPage /> }],
+                children: [{ element: <RequireFeature feature="modules.equipment" title="Ekipman" />, children: [{ path: 'equipment', element: <EquipmentPage /> }] }],
               },
               {
                 // Guvenlik kapisi: gorevli kapi ekrani + yonetimin arac / gecis / gunluk ekranlari.
                 element: <RequireRole roles={GATE_ROLES} redirectHome />,
-                children: [{ path: 'gate', element: <GatePage /> }],
+                children: [{ element: <RequireFeature feature="modules.gate" title="Güvenlik Kapısı" />, children: [{ path: 'gate', element: <GatePage /> }] }],
               },
               {
                 element: <RequireRole roles={MY_TASKS_ROLES} redirectHome />,
@@ -190,21 +195,23 @@ export const router = createBrowserRouter([
               },
               {
                 element: <RequireRole roles={METER_READING_ROLES} redirectHome />,
-                children: [{ path: 'meter-readings', element: <ReadingEntryPage /> }],
+                children: [{ element: <RequireFeature feature="modules.meters" title="Sayaç Okuma" />, children: [{ path: 'meter-readings', element: <ReadingEntryPage /> }] }],
               },
               {
                 // Ekip (Faz 1): yonetici + yonetim firmasi yazar, denetci salt okur.
                 element: <RequireRole roles={TEAM_ROLES} redirectHome />,
-                children: [{ path: 'team', element: <TeamPage /> }],
+                children: [{ element: <RequireFeature feature="modules.staff" title="Ekip" />, children: [{ path: 'team', element: <TeamPage /> }] }],
               },
               {
                 // Denetim gunlugu: apartman rolleri kendi zinciri, platform yoneticisi platform zinciri.
                 element: <RequireRole roles={AUDIT_ROLES} redirectHome />,
-                children: [{ path: 'audit', element: <AuditPage /> }],
+                // Adim 4b: apartman rolleri icin `modules.auditLog`; platform yoneticisinde ozellik saglayicisi
+                // apartman disi oldugundan kendi zincir ekrani `AuditRoute` ile korumasiz acilir.
+                children: [{ element: <AuditRoute />, children: [{ path: 'audit', element: <AuditPage /> }] }],
               },
               {
                 element: <RequireRole roles={SECURITY_ROLES} redirectHome />,
-                children: [{ path: 'security', element: <SecurityPage /> }],
+                children: [{ element: <RequireFeature feature="modules.securityCenter" title="Güvenlik" />, children: [{ path: 'security', element: <SecurityPage /> }] }],
               },
               {
                 // Platform geneli ekranlar; apartman rolleri kendi panellerine yonlenir.
@@ -235,31 +242,31 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <ResidentHomePage /> },
               { path: 'dues', element: <DuesPage /> },
-              { path: 'tuketim', element: <ConsumptionPage /> },
-              { path: 'ziyaretci', element: <MyGatePage /> },
+              // Adim 4b: opsiyonel sakin modulleri kapaliyken Ana Sayfa'ya nazikce yonlendirilir.
+              { element: <RequireFeature feature="modules.meters" title="Tüketimim" redirectTo="/app" />, children: [{ path: 'tuketim', element: <ConsumptionPage /> }] },
+              { element: <RequireFeature feature="modules.gate" title="Ziyaretçi" redirectTo="/app" />, children: [{ path: 'ziyaretci', element: <MyGatePage /> }] },
               // Faz 3 (O1-6): ariza / talep.
               { path: 'talepler', element: <MyTicketsPage /> },
               { path: 'talepler/yeni', element: <NewTicketWizard /> },
               { path: 'talepler/:ticketId', element: <MyTicketDetailPage /> },
-              { path: 'rezervasyon', element: <MyReservationsPage /> },
+              { element: <RequireFeature feature="modules.reservations" title="Rezervasyon" redirectTo="/app" />, children: [{ path: 'rezervasyon', element: <MyReservationsPage /> }] },
               {
-                element: <RequireFeature feature="modules.tenders" title="İhaleler" />,
+                element: <RequireFeature feature="modules.tenders" title="İhaleler" redirectTo="/app" />,
                 children: [
                   { path: 'ihale', element: <MyTendersPage /> },
                   { path: 'ihale/:tenderId', element: <MyTenderDetailPage /> },
                 ],
               },
               // Adim 1: online odeme baslatma `payments.online` ozelligine bagli; sonuc sayfasi her zaman acik.
-              { element: <RequireFeature feature="payments.online" title="Online ödeme" />, children: [{ path: 'odeme', element: <PaymentPage /> }] },
+              { element: <RequireFeature feature="payments.online" title="Online ödeme" redirectTo="/app" />, children: [{ path: 'odeme', element: <PaymentPage /> }] },
               { path: 'odeme/sonuc', element: <PaymentResultPage /> },
               { path: 'announcements', element: <ResidentAnnouncementsPage /> },
-              // Y1: anket / oylama.
-              { path: 'oylamalar', element: <MyPollsPage /> },
-              { path: 'oylamalar/:pollId', element: <MyPollDetailPage /> },
-              // Genel kurul devami: kat maliklerine toplantilar, kararlar ve tutanak.
+              // Y1: anket / oylama; genel kurul devami: kat maliklerine toplantilar, kararlar ve tutanak.
               {
-                element: <RequireFeature feature="modules.pollsAssemblies" title="Genel Kurul" />,
+                element: <RequireFeature feature="modules.pollsAssemblies" title="Oylamalar ve Genel Kurul" redirectTo="/app" />,
                 children: [
+                  { path: 'oylamalar', element: <MyPollsPage /> },
+                  { path: 'oylamalar/:pollId', element: <MyPollDetailPage /> },
                   { path: 'genel-kurul', element: <MyAssembliesPage /> },
                   { path: 'genel-kurul/:assemblyId', element: <MyAssemblyDetailPage /> },
                 ],

@@ -3,7 +3,7 @@ import { RequestFeatureButton } from '@/components/features/FeatureDisabledNotic
 import { Alert, Badge, Card, CardTitle, Skeleton } from '@/components/ui';
 import { useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { useSubscriptionStatus } from '@/hooks/useSubscriptions';
-import { PROFILE_LABELS, isPlanModuleKey } from '@/lib/features/catalog';
+import { PROFILE_LABELS, groupFeatureDefs, isPlanModuleKey } from '@/lib/features/catalog';
 
 /**
  * Adim 1 - yoneticinin kendi sitesindeki ozellik durumu (salt okunur). Anahtarlari yalnizca platform
@@ -30,31 +30,38 @@ export function SiteFeaturesCard() {
             Kullanım modu: <span className="font-medium text-text">{PROFILE_LABELS[view.profile]}</span>. Özellikleri platform ekibi açar veya kapatır;
             kapalı bir özelliğe ihtiyacınız varsa talep gönderebilirsiniz.
           </p>
-          <ul className="flex flex-col divide-y divide-border" aria-label="Site özellikleri">
-            {catalog.map((def) => {
-              const on = view.features[def.key];
-              return (
-                <li key={def.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="text-small font-medium">{def.label}</p>
-                    <p className="text-small text-muted">{def.description}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                    {def.upcoming ? (
-                      <Badge>Yakında</Badge>
-                    ) : on ? (
-                      <Badge tone="success">Açık</Badge>
-                    ) : view.planRestricted?.includes(def.key) ? (
-                      <Badge tone="warning">Aboneliğinizde yok</Badge>
-                    ) : (
-                      <Badge>Kapalı</Badge>
-                    )}
-                    {!on && !def.upcoming && <RequestFeatureButton feature={def.key} compact />}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          {groupFeatureDefs(catalog).map((section) => (
+            <section key={section.group} className="flex flex-col gap-1" aria-labelledby={`site-features-${section.group}`}>
+              <h3 id={`site-features-${section.group}`} className="text-small font-semibold text-text">
+                {section.label}
+              </h3>
+              <ul className="flex flex-col divide-y divide-border" aria-label={section.label}>
+                {section.items.map((def) => {
+                  const on = view.features[def.key];
+                  return (
+                    <li key={def.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="text-small font-medium">{def.label}</p>
+                        <p className="text-small text-muted">{def.description}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                        {def.upcoming ? (
+                          <Badge>Yakında</Badge>
+                        ) : on ? (
+                          <Badge tone="success">Açık</Badge>
+                        ) : view.planRestricted?.includes(def.key) ? (
+                          <Badge tone="warning">Aboneliğinizde yok</Badge>
+                        ) : (
+                          <Badge>Kapalı</Badge>
+                        )}
+                        {!on && !def.upcoming && <RequestFeatureButton feature={def.key} compact />}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
         </>
       )}
     </Card>

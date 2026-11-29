@@ -3,6 +3,7 @@ import { createApp } from '../src/app.js';
 import { createMockAuthenticator, encodeMockToken } from '../src/auth/authenticators.js';
 import { type AuditEntry, GENESIS_HASH, buildEntry, computeHash } from '../src/modules/audit/log.js';
 import type { AuditReader, Checkpoint } from '../src/modules/audit/repository.js';
+import { staticSiteFeatureReader } from '../src/modules/features/guard.js';
 
 /**
  * `POST /api/audit/verify` - yoneticinin gece isini beklemeden zinciri dogrulatmasi.
@@ -42,6 +43,8 @@ function world(entries = chain(3), initial?: Checkpoint) {
     auditCheckpoints: { get: async (s) => stored.get(s), put: async (s, cp) => void stored.set(s, cp) },
     // Denetim uclarinin saati (verifiedAt, 60 sn bekleme, bayatlik) tum testlerde NOW'a sabit.
     auditNow: () => now,
+    // Adim 4b: `/api/audit` `modules.auditLog` kapisindan gecer; site kaydi okunmadan Tam mod (hepsi acik).
+    siteFeatures: staticSiteFeatureReader(),
   });
   const token = (sub: string, role: string, apartmentId?: string) => `Bearer ${encodeMockToken({ sub, role, ...(apartmentId ? { apartmentId } : {}) })}`;
   const call = async (path: string, auth: string) => {

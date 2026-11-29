@@ -16,12 +16,23 @@ describe('sakin menusu: alt sekmeler ve "Diğer"', () => {
     expect(splitResidentNav(residentNavFor(false)).more.map((n) => n.to)).toEqual(['/app/ziyaretci', '/app/rezervasyon', '/app/oylamalar', '/app/tuketim', '/app/ihale']);
   });
 
-  it('Oylamalar, Genel Kurul ve İhaleler abonelik modul anahtarina bagli (modules.pollsAssemblies / modules.tenders)', () => {
+  it('Adim 4b: cekirdek 4 sekme disindaki her oge bir opsiyonel module bagli', () => {
     expect(RESIDENT_NAV.filter((n) => n.feature).map((n) => [n.to, n.feature])).toEqual([
+      ['/app/ziyaretci', 'modules.gate'],
+      ['/app/rezervasyon', 'modules.reservations'],
       ['/app/oylamalar', 'modules.pollsAssemblies'],
       ['/app/genel-kurul', 'modules.pollsAssemblies'],
+      ['/app/tuketim', 'modules.meters'],
       ['/app/ihale', 'modules.tenders'],
     ]);
+    expect(RESIDENT_NAV.slice(0, PRIMARY_TABS).every((n) => !n.feature)).toBe(true);
+  });
+
+  it('Adim 4b: tum opsiyonel moduller kapaliyken "Diğer" cekmecesi yok, 4 cekirdek sekme kalir', () => {
+    const visible = residentNavFor(true).filter((n) => !n.feature);
+    const { primary, more } = splitResidentNav(visible);
+    expect(primary.map((n) => n.label)).toEqual(['Ana Sayfa', 'Borçlarım', 'Talepler', 'Duyurular']);
+    expect(more).toEqual([]);
   });
 
   it('cekmeceye tek oge kalacaksa hepsi cubukta gosterilir', () => {

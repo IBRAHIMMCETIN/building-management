@@ -14,11 +14,23 @@ import { describe, expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const labels = readFileSync(join(root, 'apps/web/src/lib/audit/labels.ts'), 'utf8');
 
+/**
+ * Site ozellik anahtarlari (`finance.budget`, `modules.meters` ...) denetim eylemi degildir; ayni
+ * bicimde yazildiklari icin (katalog, `requireFeature(...)`, `FEATURE_ROUTES`) taramadan cikarilir.
+ */
+const featureCatalog = readFileSync(join(root, 'apps/api/src/modules/features/catalog.ts'), 'utf8');
+const FEATURE_KEYS = new Set(
+  [...(featureCatalog.slice(featureCatalog.indexOf('export const FEATURE_KEYS = ['), featureCatalog.indexOf('] as const;')).matchAll(/'([a-zA-Z]+\.[a-zA-Z]+)'/g))].map(
+    (m) => m[1] as string,
+  ),
+);
+const isFeatureCatalogFile = (file: string) => file.replace(/\\/g, '/').endsWith('modules/features/catalog.ts');
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sourceFiles(path);
-    return path.endsWith('.ts') && !path.endsWith('.test.ts') ? [path] : [];
+    return path.endsWith('.ts') && !path.endsWith('.test.ts') && !isFeatureCatalogFile(path) ? [path] : [];
   });
 }
 
@@ -42,6 +54,7 @@ function apiActions(prefixes: readonly string[]): Map<string, string> {
       if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) continue;
       for (const m of code.matchAll(literal)) {
         const action = m[1] as string;
+        if (FEATURE_KEYS.has(action)) continue;
         if (prefixes.some((p) => action.startsWith(p)) && !found.has(action)) found.set(action, file.slice(root.length));
       }
     }
@@ -61,7 +74,7 @@ function auditActionLiterals(): Map<string, string> {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       const code = line.trim();
       if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) continue;
-      for (const re of patterns) for (const m of code.matchAll(re)) if (!found.has(m[1] as string)) found.set(m[1] as string, file.slice(root.length));
+      for (const re of patterns) for (const m of code.matchAll(re)) if (!FEATURE_KEYS.has(m[1] as string) && !found.has(m[1] as string)) found.set(m[1] as string, file.slice(root.length));
     }
   }
   return found;

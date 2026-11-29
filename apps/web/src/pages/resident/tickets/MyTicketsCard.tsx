@@ -26,12 +26,10 @@ export function MyTicketsCard({ className }: { className?: string }) {
           {waiting > 0 && <span className="ml-1 font-medium text-success">· {waiting} talep onayınızı bekliyor</span>}
         </p>
       )}
-      {/* Ana sayfada son odemeler / duyurular kartlariyla ayni satirda: ayni dip cizgisi ve hizasi. */}
+      {/* Ana sayfada son odemeler / duyurular kartlariyla ayni satirda: ayni dip cizgisi ve hizasi.
+          Adim 4b: "Arıza bildir" baglantisi kaldirildi; ana sayfadaki buyuk dugmeyle yineleniyordu. */}
       <div className="mt-auto flex flex-wrap gap-4 border-t border-border pt-3 text-small">
-        <Link to="/app/talepler/yeni" className="font-medium text-accent underline-offset-4 hover:underline">
-          Arıza bildir
-        </Link>
-        <Link to="/app/talepler" className="inline-flex items-center gap-1 text-muted hover:text-text">
+        <Link to="/app/talepler" className="inline-flex items-center gap-1 font-medium text-accent underline-offset-4 hover:underline">
           Taleplerim
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Link>

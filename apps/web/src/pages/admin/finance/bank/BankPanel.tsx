@@ -131,8 +131,11 @@ function ReconciliationCard({ bankAccountId }: { bankAccountId: string }) {
   );
 }
 
-/** Sakin kartinda gosterilen IBAN ve hesap sahibi (apartmanin kendi tahsilat hesabi). */
-function ProfileDialog({ open, onClose, account }: { open: boolean; onClose: () => void; account: BankAccount | undefined }) {
+/**
+ * Sakin kartinda gosterilen IBAN ve hesap sahibi (apartmanin kendi tahsilat hesabi). Adim 4b: Ayarlar
+ * ekranindan da acilir (Banka sekmesi kapaliyken; API'de bu uc ozellikten bagimsiz acik).
+ */
+export function ProfileDialog({ open, onClose, account }: { open: boolean; onClose: () => void; account: BankAccount | undefined }) {
   const save = useSaveBankProfile();
   const [iban, setIban] = useState('');
   const [holder, setHolder] = useState('');

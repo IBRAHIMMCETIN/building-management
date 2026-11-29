@@ -67,7 +67,7 @@ export function SummaryCards() {
         }
       />
       <StatCard
-        label="Bekleyen tahsilat"
+        label="Ödenmemiş aidatlar"
         value={formatTRY(data.receivables)}
         icon={AlertTriangle}
         tone={data.overdue > 0 ? 'warning' : 'default'}

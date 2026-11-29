@@ -56,7 +56,42 @@ export function monthLabel(month: string): string {
 export function formatShare(shareBp: number, amount?: number): string {
   const rounded = Math.round((shareBp / 100) * 10) / 10;
   if (rounded === 0 && (shareBp > 0 || (amount ?? 0) > 0)) return `<%${new Intl.NumberFormat('tr-TR').format(0.1)}`;
-  return `%${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(rounded)}`;
+  return formatPercent(rounded);
+}
+
+/** "%12,5" / "%50"; `fixed`: her zaman tek ondalik ("%100,0", liste toplami). */
+function formatPercent(value: number, fixed = false): string {
+  return `%${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: 1 }).format(value)}`;
+}
+
+/**
+ * Adim 4b: ekranda gosterilen yuzdeler binde birim (%0,1 adim) olarak Largest Remainder ile dagitilir;
+ * boylece listedeki yuzdelerin toplami tam %100,0 olur (tek tek yuvarlamada %99,9 / %100,1 cikabiliyordu).
+ * Toplam taban puan 10.000 ise sonuc toplami 1.000'dir. Esitlikte onceki kalem kazanir (deterministik).
+ */
+export function sharePermilles(items: readonly { shareBp: number }[]): number[] {
+  const total = items.reduce((sum, i) => sum + Math.max(0, i.shareBp), 0);
+  if (total <= 0) return items.map(() => 0);
+  const target = Math.round(total / 10);
+  const raw = items.map((i) => (Math.max(0, i.shareBp) * target) / total);
+  const out = raw.map((r) => Math.floor(r));
+  let rest = target - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, idx) => ({ idx, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac || a.idx - b.idx);
+  for (const { idx } of order) {
+    if (rest <= 0) break;
+    out[idx] = (out[idx] ?? 0) + 1;
+    rest -= 1;
+  }
+  return out;
+}
+
+/**
+ * Binde birim pay -> "%12,5" (kalem satiri, `formatShare` ile ayni bicim). Tutari olan ama payi 0'a
+ * dusen kalem "<%0,1". `fixed`: liste toplami icin tek ondalikli ("%100,0").
+ */
+export function formatPermille(permille: number, amount?: number, fixed = false): string {
+  if (permille === 0 && (amount ?? 0) > 0) return `<%${new Intl.NumberFormat('tr-TR').format(0.1)}`;
+  return formatPercent(permille / 10, fixed);
 }
 
 export type DonutArc = {

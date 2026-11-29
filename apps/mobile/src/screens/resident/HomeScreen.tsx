@@ -3,7 +3,7 @@ import { formatDate, formatDateTime } from '@bm/shared/dates';
 import { formatTRY } from '@bm/shared/money';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ArrowRight, CircleCheck, Megaphone, Plus, TriangleAlert, Wrench } from '@/components/icons';
+import { ArrowRight, CircleCheck, Megaphone, TriangleAlert, Wrench } from '@/components/icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { BankTransferCard } from '@/components/portal/BankTransferCard';
@@ -138,8 +138,8 @@ function MyTicketsCard() {
           )}
         </AppText>
       )}
+      {/* Adim 4b: "Arıza bildir" burada yinelenmez; ekranin ustundeki buyuk dugme tek birincil eylem. */}
       <View style={styles.wrap}>
-        <Button variant="secondary" icon={Plus} label="Arıza bildir" onPress={() => router.push('/resident/tickets/new')} />
         <Button variant="ghost" icon={ArrowRight} label="Taleplerim" onPress={() => router.navigate('/resident/tickets')} />
       </View>
     </Card>

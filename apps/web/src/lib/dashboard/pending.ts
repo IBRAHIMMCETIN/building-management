@@ -8,6 +8,7 @@
  * yaklasan son tarih). Liste aciliyete, sonra kaynak sirasina gore dizilir.
  */
 import { formatDate } from '@/lib/dates';
+import type { FeatureKey } from '@/lib/features/catalog';
 import type { OpsPendingItem } from '@/lib/tickets/pending';
 
 export type PendingTone = 'danger' | 'warning' | 'info';
@@ -34,6 +35,19 @@ const FINANCE: Record<string, { to: string; tone: PendingTone; area: PendingArea
   periods_never_closed: { to: '/admin/finance?tab=closing', tone: 'info', area: 'finance' },
 };
 
+/**
+ * Adim 4b: kapali opsiyonel modul / finans sekmesine goturen finans kalemleri listelenmez
+ * (kullanilmayan modulun isi Genel Bakis'ta kafa karistirmasin).
+ */
+export const FINANCE_PENDING_FEATURES: Partial<Record<string, FeatureKey>> = {
+  bank_unmatched: 'finance.bankReconciliation',
+  payment_review: 'payments.online',
+  offset_requests_pending: 'finance.advanceOffset',
+  meter_pending: 'modules.meters',
+  periods_unclosed: 'finance.periodClosing',
+  periods_never_closed: 'finance.periodClosing',
+};
+
 /** KMK m.29: cagri toplantidan en az 15 gun once tebligde; guvenli son gun toplanti - 16 gun (API `serviceReport.deadline`). */
 export const CALL_LEAD_DAYS = 16;
 /** Cagri son gunune bu kadar gun kala listede gorunur. */
@@ -52,6 +66,8 @@ export type PendingSources = {
   equipment?: readonly { expired: boolean }[];
   assemblies?: readonly { status: string; scheduledAt: string; calls?: readonly unknown[] }[];
   consents?: readonly { status: string; expiresOn?: string }[];
+  /** Adim 4b: site ozelligi (verilmezse her sey acik). */
+  isEnabled?: (key: FeatureKey) => boolean;
 };
 
 const DAY = 86_400_000;
@@ -72,6 +88,8 @@ export function buildPending(s: PendingSources): PendingItem[] {
   }
 
   for (const p of s.finance ?? []) {
+    const feature = FINANCE_PENDING_FEATURES[p.code];
+    if (feature && s.isEnabled && !s.isEnabled(feature)) continue;
     const meta = FINANCE[p.code] ?? { to: '/admin/finance', tone: 'info' as const, area: 'finance' as const };
     out.push({ key: p.code, area: meta.area, tone: meta.tone, message: p.message, to: meta.to, ...(p.code !== 'periods_never_closed' ? { count: p.count } : {}) });
   }

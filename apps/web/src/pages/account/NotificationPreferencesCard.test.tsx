@@ -19,9 +19,15 @@ type State = {
   /** Aktif rol ve abonelik sisteminin acik olup olmadigi (abonelik satiri). */
   role: string;
   billing: boolean;
+  /** Adim 4b: site ozellikleri (verilmeyen anahtar acik: saglayicisiz eski davranis). */
+  features?: Record<string, boolean>;
 };
 const state: State = { saving: false, mutate: vi.fn(), role: 'resident', billing: true };
 
+vi.mock('@/context/SiteFeaturesContext', () => ({
+  useFeature: (k: string) => state.features?.[k] ?? true,
+  useSiteFeatures: () => ({ status: 'ready', isEnabled: (k: string) => state.features?.[k] ?? true }),
+}));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { role: state.role } }) }));
 vi.mock('@/hooks/useSubscriptions', () => ({ useSubscriptionStatus: () => ({ data: { enabled: state.billing, status: 'legacy', legacy: true, readOnly: false } }) }));
 
@@ -35,7 +41,7 @@ let root: ReturnType<typeof createRoot> | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = '';
-  Object.assign(state, { data: undefined, loadError: undefined, saving: false, saveError: undefined, mutate: vi.fn(), devices: undefined, role: 'resident', billing: true });
+  Object.assign(state, { data: undefined, loadError: undefined, saving: false, saveError: undefined, mutate: vi.fn(), devices: undefined, role: 'resident', billing: true, features: undefined });
 });
 
 const PHONE = { deviceId: 'd1', platform: 'ios', lastSeenAt: '2026-11-28T08:00:00.000Z' };
@@ -207,5 +213,23 @@ describe('tercih semasi', () => {
     expect(parsed.email).toEqual({ enabled: true, polls: false });
     expect(categoryEnabled(parsed, 'polls')).toBe(false);
     expect(categoryEnabled(parsed, 'finance')).toBe(true);
+  });
+});
+
+describe('Adim 4b: kapali modullerin bildirim tercihleri gizli', () => {
+  const OFF = { 'modules.gate': false, 'modules.reservations': false, 'modules.pollsAssemblies': false, 'modules.tenders': false };
+
+  it('tum opsiyonel moduller kapaliyken yalnizca aidat, duyuru ve ariza konulari', () => {
+    const { box } = render({ data: { email: { enabled: true } }, features: OFF });
+    for (const c of ['finance', 'announcements', 'tickets']) expect(box(c)).not.toBeNull();
+    for (const c of ['gate', 'reservations', 'polls', 'assemblies', 'tenders']) expect(box(c)).toBeNull();
+  });
+
+  it('acik modulun konusu gorunur; mobil bolum ayni kurali izler', () => {
+    const { box } = render({ data: { email: { enabled: true } }, features: { ...OFF, 'modules.reservations': true }, devices: [PHONE] });
+    expect(box('reservations')).not.toBeNull();
+    expect(box('push.reservations')).not.toBeNull();
+    expect(box('gate')).toBeNull();
+    expect(box('push.gate')).toBeNull();
   });
 });

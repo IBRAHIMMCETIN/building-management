@@ -343,8 +343,10 @@ describe('abonelik yetkileri (entitlement)', () => {
   it('plan modulleri Adim 1 katalogunun licensable anahtarlari (ayri anahtar sistemi yok); yeni anahtarlar iki profilde de acik', () => {
     expect(PLAN_FEATURES).toEqual(FEATURE_KEYS.filter((k) => FEATURE_CATALOG[k].licensable));
     expect(PLAN_FEATURES).toEqual(expect.arrayContaining(['payments.online', 'modules.gate', 'modules.tenders', 'channels.push']));
+    // Adim 4b: yonetici modulu olan plan anahtarlari Sade modda kapali; abonelige ozel olanlar acik.
+    const adminModules = new Set(['modules.gate', 'modules.reservations', 'modules.pollsAssemblies', 'modules.tenders', 'modules.equipment']);
     for (const k of PLAN_FEATURES.filter((k) => k !== 'payments.online')) {
-      expect(FEATURE_CATALOG[k].defaults, k).toEqual({ legacy: true, simple: true });
+      expect(FEATURE_CATALOG[k].defaults, k).toEqual({ legacy: true, simple: !adminModules.has(k) });
     }
   });
 
@@ -389,6 +391,25 @@ describe('abonelik yetkileri (entitlement)', () => {
     expect(featureForRequest('GET', '/api/jobs/j1')).toBeUndefined();
     expect(featureForRequest('GET', '/api/gate/plates')).toBe('modules.gate');
     expect(featureForRequest('GET', '/api/gateway')).toBeUndefined();
+    // Adim 4b: opsiyonel yonetici modulleri ve ileri finans onekleri.
+    expect(featureForRequest('GET', '/api/metering/meters')).toBe('modules.meters');
+    expect(featureForRequest('POST', '/api/meter-readings')).toBe('modules.meters');
+    expect(featureForRequest('GET', '/api/portal/meters/consumption')).toBe('modules.meters');
+    expect(featureForRequest('POST', '/api/imports/preview')).toBe('modules.bulkImport');
+    expect(featureForRequest('GET', '/api/audit')).toBe('modules.auditLog');
+    expect(featureForRequest('POST', '/api/audit/verify')).toBe('modules.auditLog');
+    expect(featureForRequest('GET', '/api/mfa/users/u1')).toBe('modules.securityCenter');
+    expect(featureForRequest('POST', '/api/support/sessions')).toBeUndefined();
+    expect(featureForRequest('GET', '/api/bank/queue')).toBe('finance.bankReconciliation');
+    expect(featureForRequest('POST', '/api/bank/statements')).toBe('finance.bankReconciliation');
+    expect(featureForRequest('GET', '/api/finance/online-payments')).toBe('payments.online');
+    // IBAN istisnasi: hesap listesi ve profil Ayarlar'dan her zaman.
+    expect(featureForRequest('GET', '/api/bank/accounts')).toBeUndefined();
+    expect(featureForRequest('GET', '/api/bank/accounts/')).toBeUndefined();
+    expect(featureForRequest('PUT', '/api/bank/accounts/b1/profile')).toBeUndefined();
+    expect(featureForRequest('POST', '/api/bank/accounts/b1/profile')).toBe('finance.bankReconciliation');
+    // Ekip (decision 4): yonetici / denetci daveti yolu acik.
+    expect(featureForRequest('POST', '/api/apartment-roles')).toBeUndefined();
     // Online odeme merkezden baglanmaz: mevcut guard (teklif + baslatma) plan iznini okuyucudan alir.
     expect(featureForRequest('POST', '/api/portal/payments')).toBeUndefined();
   });

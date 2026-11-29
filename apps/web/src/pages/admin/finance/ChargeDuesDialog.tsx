@@ -147,7 +147,7 @@ export function ChargeDuesDialog({ open, onClose }: Props) {
   const landShareMissing = charge.error instanceof ApiError && /arsa payi/i.test(charge.error.message);
 
   return (
-    <Dialog open={open} onClose={() => !charge.isPending && onClose()} title="Aidat tahakkuk et">
+    <Dialog open={open} onClose={() => !charge.isPending && onClose()} title="Aidat oluştur">
       {job ? (
         <div className="flex flex-col gap-4 py-2">
           <p className="text-small text-muted">

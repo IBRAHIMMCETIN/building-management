@@ -5,8 +5,9 @@ import { Alert, Button } from '@/components/ui';
 import { useFinancePermissions } from '@/hooks/useFinance';
 import { FeatureDisabledNotice } from '@/components/features/FeatureDisabledNotice';
 import { useSiteFeatures } from '@/context/SiteFeaturesContext';
-import type { FeatureKey } from '@/lib/features/catalog';
 import { cn } from '@/lib/cn';
+import { DEFAULT_TAB, TABS, TAB_FEATURES, type TabId, visibleFinanceTabs } from './financeTabs';
+import { FeatureRedirect } from '@/router/RequireFeature';
 import { BankPanel } from './bank/BankPanel';
 import { ChargeDuesDialog } from './ChargeDuesDialog';
 import { DuesPanel } from './DuesPanel';
@@ -25,40 +26,19 @@ import { RestructureWizard } from './RestructureWizard';
 import { SummaryCards } from './SummaryCards';
 import { TransactionsPanel } from './TransactionsPanel';
 
-const TABS = [
-  { id: 'transactions', label: 'Hareketler' },
-  { id: 'dues', label: 'Aidat durumu' },
-  { id: 'former', label: 'Ayrılan cariler' },
-  { id: 'ownership', label: 'Paydaşlar / hisse' },
-  { id: 'plans', label: 'Taksit planları' },
-  { id: 'online', label: 'Online ödemeler' },
-  { id: 'bank', label: 'Banka' },
-  { id: 'payables', label: 'Tedarikçiler' },
-  // Finans 2.4: raporlar, butce / isletme projesi, donem kapanisi (/admin/finance?tab=closing).
-  { id: 'reports', label: 'Raporlar' },
-  { id: 'budget', label: 'Bütçe' },
-  { id: 'closing', label: 'Dönem kapanışı' },
-] as const;
-type TabId = (typeof TABS)[number]['id'];
-
-/**
- * Adim 1: sekmeler site ozelligine baglidir. Kapali sekme menude gorunmez; adresle (?tab=plans)
- * gelinirse kapali ozellik gorunumu gosterilir.
- */
-export const TAB_FEATURES: Partial<Record<TabId, FeatureKey>> = {
-  ownership: 'admin.sharedOwnership',
-  plans: 'admin.debtRestructure',
-};
+export { TAB_FEATURES } from './financeTabs';
 
 type Modal = { kind: 'payment'; preset?: PaymentPreset } | { kind: 'expense' } | { kind: 'charge' } | { kind: 'offset' } | { kind: 'restructure' } | null;
 
 export function FinancePage() {
   const { canRead, canWrite } = useFinancePermissions();
-  const { isEnabled } = useSiteFeatures();
+  const { status, isEnabled } = useSiteFeatures();
   const restructureOn = isEnabled('admin.debtRestructure');
-  const visibleTabs = TABS.filter((t) => !TAB_FEATURES[t.id] || isEnabled(TAB_FEATURES[t.id] as FeatureKey));
+  const offsetOn = isEnabled('finance.advanceOffset');
+  const visibleTabs = visibleFinanceTabs(isEnabled);
   const [params, setParams] = useSearchParams();
-  const tab: TabId = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'transactions';
+  const tab: TabId = TABS.find((t) => t.id === params.get('tab'))?.id ?? DEFAULT_TAB;
+  const tabFeature = TAB_FEATURES[tab];
   const [modal, setModal] = useState<Modal>(null);
 
   if (!canRead) {
@@ -70,7 +50,10 @@ export function FinancePage() {
     );
   }
 
-  const selectTab = (id: TabId) => setParams(id === 'transactions' ? {} : { tab: id }, { replace: true });
+  // Kapali sekmeye dogrudan adresle gelindi: Genel Bakis'a nazik yonlendirme (bilgi notuyla).
+  if (tabFeature && status === 'ready' && !isEnabled(tabFeature)) return <FeatureRedirect feature={tabFeature} to="/admin" />;
+
+  const selectTab = (id: TabId) => setParams(id === DEFAULT_TAB ? {} : { tab: id }, { replace: true });
   const close = () => setModal(null);
 
   return (
@@ -78,18 +61,21 @@ export function FinancePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-title font-bold">Finans</h1>
-          <p className="text-small text-muted">Kasa, banka, aidat tahakkuku, tahsilat ve avans mahsubu{restructureOn ? ' ile borç yapılandırma' : ''}.</p>
+          <p className="text-small text-muted">Kasa, banka, aidat ve gider takibi.</p>
         </div>
         {canWrite && (
           <div className="flex flex-wrap gap-2">
+            {/* Adim 4b: 3 cekirdek eylem (Aidat oluştur, Gider ekle, Tahsilat ekle) + opsiyonel Avans mahsubu. */}
             <Button variant="secondary" onClick={() => setModal({ kind: 'charge' })}>
               <FilePlus2 className="size-4" aria-hidden="true" />
-              Aidat tahakkuk et
+              Aidat oluştur
             </Button>
-            <Button variant="secondary" onClick={() => setModal({ kind: 'offset' })}>
-              <ArrowLeftRight className="size-4" aria-hidden="true" />
-              Avans mahsubu
-            </Button>
+            {offsetOn && (
+              <Button variant="secondary" onClick={() => setModal({ kind: 'offset' })}>
+                <ArrowLeftRight className="size-4" aria-hidden="true" />
+                Avans mahsubu
+              </Button>
+            )}
             {restructureOn && (
               <Button variant="secondary" onClick={() => setModal({ kind: 'restructure' })}>
                 <CalendarRange className="size-4" aria-hidden="true" />
@@ -132,8 +118,8 @@ export function FinancePage() {
           ))}
         </ScrollableTabs>
         <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {TAB_FEATURES[tab] && !isEnabled(TAB_FEATURES[tab] as FeatureKey) ? (
-            <FeatureDisabledNotice feature={TAB_FEATURES[tab] as FeatureKey} />
+          {tabFeature && !isEnabled(tabFeature) ? (
+            <FeatureDisabledNotice feature={tabFeature} />
           ) : (
             <>
               {tab === 'transactions' && <TransactionsPanel />}
@@ -157,7 +143,7 @@ export function FinancePage() {
           <PaymentDialog open={modal?.kind === 'payment'} onClose={close} preset={modal?.kind === 'payment' ? modal.preset : null} />
           <ExpenseDialog open={modal?.kind === 'expense'} onClose={close} />
           <ChargeDuesDialog open={modal?.kind === 'charge'} onClose={close} />
-          <OffsetDialog open={modal?.kind === 'offset'} onClose={close} />
+          {offsetOn && <OffsetDialog open={modal?.kind === 'offset'} onClose={close} />}
           {restructureOn && <RestructureWizard open={modal?.kind === 'restructure'} onClose={close} />}
         </>
       )}

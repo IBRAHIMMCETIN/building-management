@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FeatureKey } from '../features/catalog';
 
 /**
  * GET|PUT /api/me/notification-preferences (kayit yoksa varsayilan: e-posta ve mobil bildirim acik). Rol claim'i gerektirmez.
@@ -90,3 +91,23 @@ export const NOTIFICATION_CATEGORY_META: Record<AnyNotificationCategory, { label
   tenders: { label: 'İhale ve teklifler', description: 'Yönetimin teklifleri sakinlerle paylaşması, ihalenin karara bağlanması veya iptali ve ihaleye yazdığınız soruların yanıtlanması.' },
   billing: { label: 'Abonelik ve faturalar', description: 'Deneme süresinin bitmesi, abonelik faturası, geciken ödeme, askıya alma ve yeniden açılma. Yalnızca yönetime gönderilir.' },
 };
+
+/**
+ * Adim 4b: opsiyonel modullere ait konular. Hesabım -> Bildirimler ekraninda yalnizca ilgili modul
+ * aktif sitede aciksa listelenir (kayitli tercih silinmez; modul yeniden acilinca aynen gorunur).
+ */
+export const NOTIFICATION_CATEGORY_FEATURES: Partial<Record<AnyNotificationCategory, FeatureKey>> = {
+  gate: 'modules.gate',
+  reservations: 'modules.reservations',
+  polls: 'modules.pollsAssemblies',
+  assemblies: 'modules.pollsAssemblies',
+  tenders: 'modules.tenders',
+};
+
+/** Aktif sitede acik modullere ait konular (sira korunur). */
+export function visibleNotificationCategories<C extends AnyNotificationCategory>(categories: readonly C[], isEnabled: (key: FeatureKey) => boolean): C[] {
+  return categories.filter((c) => {
+    const feature = NOTIFICATION_CATEGORY_FEATURES[c];
+    return !feature || isEnabled(feature);
+  });
+}

@@ -1,5 +1,6 @@
 import { Lock, Send } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { Alert, Button, Card, CardTitle, FormField, Textarea } from '@/components/ui';
 import { useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { useCanRequestFeature, useRequestFeature, useSiteFeatureRequests } from '@/hooks/useSiteFeatureAdmin';
@@ -85,5 +86,51 @@ export function FeatureDisabledNotice({ feature, title }: { feature: FeatureKey;
       </p>
       {status !== 'error' && <RequestFeatureButton feature={feature} />}
     </Card>
+  );
+}
+
+/** Adim 4b: kapali ozellik nedeniyle Genel Bakis'a yonlendirmede tasinan konum durumu. */
+export type FeatureRedirectState = { featureDisabled?: FeatureKey };
+
+export function isFeatureRedirectState(state: unknown): state is { featureDisabled: FeatureKey } {
+  return !!state && typeof state === 'object' && typeof (state as FeatureRedirectState).featureDisabled === 'string';
+}
+
+/**
+ * Adim 4b: kapali bir ekrana / sekmeye dogrudan adresle gelinip Genel Bakis'a yonlendirildiginde,
+ * acilis sayfasinin ustunde nazik bir bilgi notu (kapatilabilir) ve yoneticiye "Açtırmak istiyorum".
+ */
+export function FeatureRedirectNotice({ feature, onDismiss, homeLabel = 'Genel Bakış' }: { feature: FeatureKey; onDismiss: () => void; homeLabel?: string }) {
+  const label = useFeatureLabel(feature);
+  return (
+    <div className="mb-6">
+      <Alert tone="info">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <strong>{label}</strong> siteniz için kapalı olduğundan {homeLabel} sayfasına yönlendirildiniz.
+          </p>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <RequestFeatureButton feature={feature} compact />
+            <Button size="sm" variant="ghost" onClick={onDismiss}>
+              Tamam
+            </Button>
+          </div>
+        </div>
+      </Alert>
+    </div>
+  );
+}
+
+/** Duzen (layout) icinde: yonlendirme durumu varsa bilgi notunu gosterir; "Tamam" durumu temizler. */
+export function FeatureRedirectBanner() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (!isFeatureRedirectState(location.state)) return null;
+  return (
+    <FeatureRedirectNotice
+      feature={location.state.featureDisabled}
+      homeLabel={location.pathname.startsWith('/app') ? 'Ana Sayfa' : 'Genel Bakış'}
+      onDismiss={() => void navigate(`${location.pathname}${location.search}`, { replace: true, state: null })}
+    />
   );
 }

@@ -10,7 +10,9 @@ jest.mock('@react-native-community/netinfo', () => require('@react-native-commun
 jest.mock('@/lib/push/notificationsAdapter', () => ({ notificationsAdapter: require('@/test/notifications').inertNotifications }));
 
 // Pano (ana sayfa IBAN / referans kodu kopyala): yerel modul testte yok; testler cagrilari bu sahteden okur.
-jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+// `virtual`: paket node_modules'ta henuz kurulu olmasa da (ornek: birlestirme sonrasi `npm install`
+// oncesi) Jest cozumlemesi kirilmaz; kuruluysa da ayni sahte kullanilir.
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }), { virtual: true });
 
 // Biyometri testte yok (expo-local-authentication'a gidilmez); kilit testleri `fakeBiometrics()` verir.
 jest.mock('@/lib/lock/biometrics', () => ({ biometrics: require('@/test/biometrics').noBiometrics }));

@@ -1,7 +1,7 @@
 import { BellRing } from 'lucide-react';
 import { useId } from 'react';
 import { Alert, Card, CardTitle, Skeleton } from '@/components/ui';
-import { useFeature } from '@/context/SiteFeaturesContext';
+import { useFeature, useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useSubscriptionStatus } from '@/hooks/useSubscriptions';
 import { useMyDevices, useNotificationPreferences, useSaveNotificationPreferences } from '@/hooks/useTeam';
@@ -17,6 +17,7 @@ import {
   WHATSAPP_CATEGORIES,
   categoryEnabled,
   channelEnabled,
+  visibleNotificationCategories,
 } from '@/lib/api/notificationPreferences';
 import type { Role } from '@/types/roles';
 
@@ -49,8 +50,12 @@ export function NotificationPreferencesCard() {
   const { user } = useAuth();
   const managing = !!user?.role && MANAGING_ROLES.includes(user.role);
   const billing = useSubscriptionStatus();
-  const categories: readonly AnyNotificationCategory[] =
-    managing && billing.data?.enabled === true ? [...NOTIFICATION_CATEGORIES, ...MANAGEMENT_NOTIFICATION_CATEGORIES] : NOTIFICATION_CATEGORIES;
+  // Adim 4b: kapali opsiyonel modullerin konulari (rezervasyon, anket, genel kurul, ihale, ziyaretci) gizli.
+  const { isEnabled } = useSiteFeatures();
+  const categories: readonly AnyNotificationCategory[] = visibleNotificationCategories(
+    managing && billing.data?.enabled === true ? [...NOTIFICATION_CATEGORIES, ...MANAGEMENT_NOTIFICATION_CATEGORIES] : NOTIFICATION_CATEGORIES,
+    isEnabled,
+  );
   const emailEnabled = prefs.data?.email.enabled ?? true;
   // Adim 4: WhatsApp konulari yalnizca site ozelligi acik ve sakin izin vermisse.
   const whatsappOn = useFeature('channels.whatsapp');

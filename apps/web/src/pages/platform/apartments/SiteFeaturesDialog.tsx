@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Dialog, FormField, Select, Skeleton, Textarea } from '@/components/ui';
 import { usePlatformSiteFeatures, useUpdateSiteFeatures } from '@/hooks/useSiteFeatureAdmin';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { FEATURE_AREA_LABELS, PROFILE_LABELS, type FeatureProfile, isPlanModuleKey } from '@/lib/features/catalog';
+import { FEATURE_AREA_LABELS, PROFILE_LABELS, type FeatureProfile, groupFeatureDefs, isPlanModuleKey } from '@/lib/features/catalog';
 import { useBillingSettings } from '@/hooks/useSubscriptions';
 import { type FeatureChoice, type FeatureDraft, REASON_MIN, buildFeaturePatch, draftFromView, effectiveValue } from '@/lib/features/draft';
 
@@ -79,40 +79,48 @@ export function SiteFeaturesDialog({ site, onClose }: { site: { siteId: string; 
             </Select>
           </FormField>
 
-          <ul className="flex flex-col divide-y divide-border" aria-label="Özellik anahtarları">
-            {view.catalog.filter((def) => showPlanModules || !isPlanModuleKey(def.key)).map((def) => {
-              const labels = CHOICE_LABELS(def.defaults[draft.profile]);
-              const on = effectiveValue(draft, def.key, def.defaults);
-              return (
-                <li key={def.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-small font-medium">
-                      {def.label}
-                      <Badge>{FEATURE_AREA_LABELS[def.area]}</Badge>
-                      {def.upcoming && <Badge tone="warning">Yakında</Badge>}
-                      {def.platformSetup && <Badge tone="accent">Kurulum</Badge>}
-                    </p>
-                    <p className="text-small text-muted">{def.description}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {on ? <Badge tone="success">Açık</Badge> : <Badge>Kapalı</Badge>}
-                    <Select
-                      aria-label={`${def.label} seçimi`}
-                      className="w-56"
-                      value={draft.choices[def.key]}
-                      onChange={(e) => setDraft({ ...draft, choices: { ...draft.choices, [def.key]: e.target.value as FeatureChoice } })}
-                    >
-                      {(['default', 'on', 'off'] as const).map((c) => (
-                        <option key={c} value={c}>
-                          {labels[c]}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          {/* Adim 4b: "Yönetici Modülleri" ve "İleri Finans Özellikleri" basliklari altinda gruplu liste. */}
+          {groupFeatureDefs(view.catalog.filter((def) => showPlanModules || !isPlanModuleKey(def.key))).map((section) => (
+            <section key={section.group} className="flex flex-col gap-1" aria-labelledby={`features-${section.group}`}>
+              <h3 id={`features-${section.group}`} className="text-small font-semibold text-text">
+                {section.label}
+              </h3>
+              <ul className="flex flex-col divide-y divide-border" aria-label={section.label}>
+                {section.items.map((def) => {
+                  const labels = CHOICE_LABELS(def.defaults[draft.profile]);
+                  const on = effectiveValue(draft, def.key, def.defaults);
+                  return (
+                    <li key={def.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2 text-small font-medium">
+                          {def.label}
+                          <Badge>{FEATURE_AREA_LABELS[def.area]}</Badge>
+                          {def.upcoming && <Badge tone="warning">Yakında</Badge>}
+                          {def.platformSetup && <Badge tone="accent">Kurulum</Badge>}
+                        </p>
+                        <p className="text-small text-muted">{def.description}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {on ? <Badge tone="success">Açık</Badge> : <Badge>Kapalı</Badge>}
+                        <Select
+                          aria-label={`${def.label} seçimi`}
+                          className="w-56"
+                          value={draft.choices[def.key]}
+                          onChange={(e) => setDraft({ ...draft, choices: { ...draft.choices, [def.key]: e.target.value as FeatureChoice } })}
+                        >
+                          {(['default', 'on', 'off'] as const).map((c) => (
+                            <option key={c} value={c}>
+                              {labels[c]}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
 
           <FormField label="Gerekçe" hint={`Denetim günlüğüne yazılır (en az ${REASON_MIN} karakter).`}>
             <Textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />

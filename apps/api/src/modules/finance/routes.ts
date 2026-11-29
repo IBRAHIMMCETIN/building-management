@@ -181,6 +181,9 @@ export function financeRoutes({ authenticate, service, closures, offsets, plans,
   r.get('/dues-status', requireRole(READ_ROLES), async (c) => c.json(await service.duesStatus(ctx(c))));
 
   // Ayrilan sakin/malik carileri (tasinmada kapama); `?all=true` kapanmis olanlar dahil.
+  // Adim 4b: "Ayrilan cariler" SEKMESI `finance.separatedLedgers`e baglidir, bu okuma ucu bilerek acik
+  // kalir: tasinmada cari kapama cekirdektir ve "Tahsilat ekle" penceresi ayrilan sakinin acik borcunu
+  // bu listeden secer (IBAN profili gibi cekirdek akisin istisnasi).
   r.get('/former-accounts', requireRole(READ_ROLES), async (c) => c.json(await service.formerAccounts(ctx(c), { all: c.req.query('all') })));
 
   r.get('/transactions', requireRole(READ_ROLES), async (c) =>
@@ -239,6 +242,9 @@ export function financeRoutes({ authenticate, service, closures, offsets, plans,
 
   // ----- Finans 2.2: avans mahsubu -----
   if (offsets) {
+    // Adim 4b: "Avans mahsubu" eylemi ve sakin mahsup talepleri `finance.advanceOffset` (403 feature_disabled).
+    const offsetGate = requireFeature(features, 'finance.advanceOffset');
+    for (const path of ['/offsets', '/offsets/*', '/offset-requests', '/offset-requests/*']) r.use(path, offsetGate);
     r.post('/offsets/preview', requireRole(WRITE_ROLES), async (c) => c.json(await offsets.preview(ctx(c), await readJson(c))));
     r.post('/offsets', requireRole(WRITE_ROLES), async (c) => {
       const result = await offsets.create(ctx(c), await readJson(c));
@@ -339,6 +345,11 @@ export function financeRoutes({ authenticate, service, closures, offsets, plans,
 
   // Finans 2.4: mali donem kapanisi (okuma: + denetci; kapatma / yeniden acma: yonetici + firma).
   if (periods) {
+    // Adim 4b: "Donem kapanisi" sekmesi `finance.periodClosing`. Kapali donem kilidi (geriye tarihli
+    // kayit engeli) bu ayardan bagimsiz olarak defterde aynen uygulanir.
+    const periodGate = requireFeature(features, 'finance.periodClosing');
+    r.use('/periods', periodGate);
+    r.use('/periods/*', periodGate);
     r.get('/periods', requireRole(READ_ROLES), async (c) => c.json(await periods.status(ctx(c))));
     r.get('/periods/:period/checklist', requireRole(READ_ROLES), async (c) => c.json(await periods.checklist(ctx(c), c.req.param('period'))));
     r.get('/periods/:period', requireRole(READ_ROLES), async (c) => c.json(await periods.get(ctx(c), c.req.param('period'))));
@@ -362,6 +373,8 @@ export function financeRoutes({ authenticate, service, closures, offsets, plans,
       debtors: (x: ReturnType<typeof ctx>) => reports.debtors(x),
       'funds-ledger': (x: ReturnType<typeof ctx>, p: ReturnType<typeof q>) => reports.fundsLedger(x, p),
     } as const;
+    // Adim 4b: "Butce - gerceklesen" raporu butce ozelligine bagli (rota kaydindan once ara katman).
+    r.use('/reports/budget-vs-actual', requireFeature(features, 'finance.budget'));
     for (const [kind, handler] of Object.entries(handlers)) {
       r.get(`/reports/${kind}`, requireRole(READ_ROLES), async (c) => {
         if (c.req.query('format') === 'pdf') return c.json(await reports.pdf(ctx(c), kind, q(c)));
@@ -375,6 +388,10 @@ export function financeRoutes({ authenticate, service, closures, offsets, plans,
 
   // Finans 2.4-4: butce / isletme projesi.
   if (budgets) {
+    // Adim 4b: "Butce" sekmesi ve Genel Bakis butce karti `finance.budget`.
+    const budgetGate = requireFeature(features, 'finance.budget');
+    r.use('/budgets', budgetGate);
+    r.use('/budgets/*', budgetGate);
     r.get('/budgets', requireRole(READ_ROLES), async (c) => c.json(await budgets.list(ctx(c), { year: c.req.query('year') })));
     r.post('/budgets', requireRole(WRITE_ROLES), async (c) => c.json(await budgets.create(ctx(c), await readJson(c)), 201));
     r.get('/budgets/:budgetId', requireRole(READ_ROLES), async (c) => c.json(await budgets.get(ctx(c), c.req.param('budgetId'))));

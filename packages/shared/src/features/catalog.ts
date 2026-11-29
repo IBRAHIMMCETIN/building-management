@@ -29,6 +29,17 @@ export const FEATURE_KEYS = [
   'modules.portfolio',
   'modules.bulkJobs',
   'channels.push',
+  // Adim 4b: opsiyonel yonetici modulleri ve ileri finans ozellikleri (Sade: kapali, Tam: acik).
+  'modules.meters',
+  'modules.staff',
+  'modules.bulkImport',
+  'modules.auditLog',
+  'modules.securityCenter',
+  'finance.bankReconciliation',
+  'finance.separatedLedgers',
+  'finance.budget',
+  'finance.periodClosing',
+  'finance.advanceOffset',
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -47,12 +58,22 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   'payments.online': 'Online aidat ödemesi',
   'modules.gate': 'Güvenlik kapısı',
   'modules.reservations': 'Ortak alan rezervasyonu',
-  'modules.pollsAssemblies': 'Anket, oylama ve genel kurul',
+  'modules.pollsAssemblies': 'Oylamalar ve genel kurul',
   'modules.tenders': 'İhale / teklif toplama',
   'modules.equipment': 'Ekipman sicili',
   'modules.portfolio': 'Yönetim firması portföyü',
   'modules.bulkJobs': 'Arka plan toplu işleri',
   'channels.push': 'Mobil bildirim (push)',
+  'modules.meters': 'Sayaç dağıtımı ve okuma',
+  'modules.staff': 'Ekip (personel yönetimi)',
+  'modules.bulkImport': 'Toplu aktarım (Excel)',
+  'modules.auditLog': 'Denetim günlüğü ekranı',
+  'modules.securityCenter': 'Güvenlik merkezi',
+  'finance.bankReconciliation': 'Banka (ekstre ve mutabakat)',
+  'finance.separatedLedgers': 'Ayrılan cariler',
+  'finance.budget': 'Bütçe (işletme projesi)',
+  'finance.periodClosing': 'Dönem kapanışı',
+  'finance.advanceOffset': 'Avans mahsubu',
 };
 
 export function isFeatureKey(value: unknown): value is FeatureKey {
@@ -80,6 +101,12 @@ export type SiteFeatures = z.infer<typeof siteFeaturesSchema>;
 export function featureMapOf(view: Pick<SiteFeatures, 'features'>): FeatureMap {
   return Object.fromEntries(FEATURE_KEYS.map((k) => [k, view.features[k] === true])) as FeatureMap;
 }
+
+/**
+ * Adim 4b: mobil "Diğer" sekmesindeki opsiyonel sakin modulleri. Hepsi kapaliysa (ve sakine ait
+ * baska "Diğer" ogesi yoksa) alt menude yalnizca 4 cekirdek sekme kalir.
+ */
+export const RESIDENT_OPTIONAL_KEYS: readonly FeatureKey[] = ['modules.gate', 'modules.reservations', 'modules.pollsAssemblies', 'modules.meters', 'modules.tenders'];
 
 /** Ozelligin okunur adi: API katalogu, yoksa yerel yedek. */
 export function featureLabel(key: FeatureKey, catalog?: SiteFeatures['catalog']): string {

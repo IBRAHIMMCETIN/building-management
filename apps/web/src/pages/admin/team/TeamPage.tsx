@@ -186,10 +186,14 @@ function inviteMessage(err: unknown): string {
   return errorMessage(err);
 }
 
-export function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * Ekibe davet. Adim 4b: `onlyRoles` verilirse yalnizca bu roller secilebilir (Ekip modulu kapaliyken
+ * Ayarlar'daki "Yönetim ekibi" karti: ikinci yonetici / denetci / yonetim firmasi daveti acik kalir).
+ */
+export function InviteDialog({ open, onClose, onlyRoles, title = 'Ekibe davet et' }: { open: boolean; onClose: () => void; onlyRoles?: readonly StaffRole[]; title?: string }) {
   const { role } = useTeamPermissions();
   const invite = useInviteMember();
-  const grantable = (role ? GRANTABLE_BY[role] : undefined) ?? [];
+  const grantable = ((role ? GRANTABLE_BY[role] : undefined) ?? []).filter((r) => !onlyRoles || onlyRoles.includes(r));
   const empty = (): InviteDraft => ({ fullName: '', email: '', role: '', startDate: todayIstanbul(), endDate: '' });
   const [draft, setDraft] = useState<InviteDraft>(empty);
   const [touched, setTouched] = useState(false);
@@ -222,7 +226,7 @@ export function InviteDialog({ open, onClose }: { open: boolean; onClose: () => 
 
   const done = invite.data;
   return (
-    <Dialog open={open} onClose={() => !invite.isPending && onClose()} title="Ekibe davet et" className="max-w-lg">
+    <Dialog open={open} onClose={() => !invite.isPending && onClose()} title={title} className="max-w-lg">
       {done ? (
         <div className="flex flex-col gap-3">
           <Alert tone="success">

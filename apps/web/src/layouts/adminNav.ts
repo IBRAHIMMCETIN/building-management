@@ -1,6 +1,6 @@
 import { ArrowLeftRight, BadgeCheck, Briefcase, Building, CalendarDays, ClipboardPen, Contact, CreditCard, DoorOpen, FileText, FileUp, Gauge, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, MailX, Megaphone, Receipt, Scale, ScrollText, Settings, ShieldCheck, Tag, UserCog, Users, Vote, Wallet, Wrench } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { type FeatureKey, isPlanModuleKey } from '@/lib/features/catalog';
+import type { FeatureKey } from '@/lib/features/catalog';
 import { AUDIT_ROLES, EQUIPMENT_ROLES, GATE_ROLES, METER_READING_ROLES, METER_ROLES, MY_TASKS_ROLES, OFFICE_ROLES, PORTFOLIO_ROLES, type Role, SECURITY_ROLES, TEAM_ROLES, TICKET_ROLES, isPlatformRole } from '@/types/roles';
 
 export type NavItem = {
@@ -21,7 +21,13 @@ export type NavItem = {
   feature?: FeatureKey;
 };
 
-/** Apartmana ozel yonetim menusu (aktif apartman baglami gerektirir). */
+/**
+ * Apartmana ozel yonetim menusu (aktif apartman baglami gerektirir).
+ *
+ * Adim 4b: 6 cekirdek oge (Genel Bakış, Daireler, Finans, Arıza & Bakım, Duyurular, Ayarlar) her zaman
+ * acik; 12 opsiyonel modul `feature` tasir ve platform yoneticisinin Site Özellikleri ekranindan acilir
+ * (Sade mod: kapali, Tam mod: acik). Portföy ve İşlerim rol ekranlaridir (sayima girmez).
+ */
 export const APARTMENT_NAV: readonly NavItem[] = [
   // Apartmanlar arasi ozet: tek apartmanin menusunden once.
   { to: '/admin/portfolio', label: 'Portföy', icon: Briefcase, roles: PORTFOLIO_ROLES, portfolioOnly: true, feature: 'modules.portfolio' },
@@ -34,16 +40,16 @@ export const APARTMENT_NAV: readonly NavItem[] = [
   { to: '/admin/equipment', label: 'Ekipman', icon: Tag, roles: EQUIPMENT_ROLES, feature: 'modules.equipment' },
   { to: '/admin/reservations', label: 'Rezervasyonlar', icon: CalendarDays, roles: OFFICE_ROLES, feature: 'modules.reservations' },
   { to: '/admin/tenders', label: 'İhaleler', icon: Scale, roles: OFFICE_ROLES, feature: 'modules.tenders' },
-  { to: '/admin/meters', label: 'Sayaç Dağıtımı', icon: Gauge, roles: METER_ROLES },
-  { to: '/admin/meter-readings', label: 'Sayaç Okuma', icon: ClipboardPen, roles: METER_READING_ROLES },
-  { to: '/admin/team', label: 'Ekip', icon: Contact, roles: TEAM_ROLES },
+  { to: '/admin/meters', label: 'Sayaç Dağıtımı', icon: Gauge, roles: METER_ROLES, feature: 'modules.meters' },
+  { to: '/admin/meter-readings', label: 'Sayaç Okuma', icon: ClipboardPen, roles: METER_READING_ROLES, feature: 'modules.meters' },
+  { to: '/admin/team', label: 'Ekip', icon: Contact, roles: TEAM_ROLES, feature: 'modules.staff' },
   { to: '/admin/announcements', label: 'Duyurular', icon: Megaphone, roles: OFFICE_ROLES },
   { to: '/admin/polls', label: 'Oylamalar', icon: Vote, roles: OFFICE_ROLES, feature: 'modules.pollsAssemblies' },
   { to: '/admin/assemblies', label: 'Genel Kurul', icon: Landmark, roles: OFFICE_ROLES, feature: 'modules.pollsAssemblies' },
-  { to: '/admin/import', label: 'Toplu Aktarım', icon: FileUp, roles: OFFICE_ROLES },
+  { to: '/admin/import', label: 'Toplu Aktarım', icon: FileUp, roles: OFFICE_ROLES, feature: 'modules.bulkImport' },
   { to: '/admin/settings', label: 'Ayarlar', icon: Settings, roles: OFFICE_ROLES },
-  { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText, roles: AUDIT_ROLES },
-  { to: '/admin/security', label: 'Güvenlik', icon: ShieldCheck, roles: SECURITY_ROLES },
+  { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText, roles: AUDIT_ROLES, feature: 'modules.auditLog' },
+  { to: '/admin/security', label: 'Güvenlik', icon: ShieldCheck, roles: SECURITY_ROLES, feature: 'modules.securityCenter' },
 ];
 
 /** Platform geneli menu: apartman ici ekran yoktur (API de platform rolune apartman verisi acmaz). */
@@ -72,11 +78,12 @@ export function navItemsFor(role: Role | undefined, portfolio = false, isEnabled
 }
 
 /**
- * Menu ozellik kontrolu: abonelik modul anahtarlari (`modules.*`) site ozellikleri yuklenirken veya
- * okunamazken GORUNUR kalir (abonelik oncesi davranis); diger Adim 1 anahtarlari eskisi gibi gizli.
+ * Menu ozellik kontrolu (Adim 4b: fail closed). Site ozellikleri yuklenirken veya okunamazken
+ * ozellige bagli HICBIR oge gorunmez; yalnizca cekirdek menu kalir. Saglayicisiz tekil testlerde
+ * (`none`) eski davranis: her ozellik acik.
  */
 export function navFeatureCheck(status: 'none' | 'loading' | 'ready' | 'error', isEnabled: (key: FeatureKey) => boolean): (key: FeatureKey) => boolean {
-  return (key) => (status !== 'ready' && isPlanModuleKey(key) ? true : isEnabled(key));
+  return (key) => (status === 'none' ? true : status === 'ready' && isEnabled(key));
 }
 
 /**

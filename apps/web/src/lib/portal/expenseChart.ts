@@ -10,8 +10,10 @@ export {
   EXPENSE_CATEGORY_SERIES,
   currentIstanbulMonth,
   expenseChartSummary,
+  formatPermille,
   formatShare,
   monthLabel,
+  sharePermilles,
   type ExpenseIconName,
 } from '@bm/shared/portal/expenseChart';
 

@@ -6,6 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/AuthContext';
 import { FEATURE_KEYS, type FeatureKey, uniformFeatures } from '@/lib/features/catalog';
+import { FeatureRedirectBanner } from '@/components/features/FeatureDisabledNotice';
 import { RequireFeature } from '@/router/RequireFeature';
 import { SiteFeaturesProvider, useFeature } from './SiteFeaturesContext';
 
@@ -84,22 +85,61 @@ describe('SiteFeaturesProvider', () => {
 });
 
 describe('RequireFeature', () => {
-  const routes = (feature: FeatureKey) =>
-    createMemoryRouter([{ element: <RequireFeature feature={feature} />, children: [{ path: '/x', element: <p data-testid="page">sayfa</p> }] }], {
-      initialEntries: ['/x'],
-    });
+  // Adim 4b: kapali ozellikte acilis sayfasina (yonetim: /admin, sakin: /app) nazik yonlendirme.
+  const home = (path: string) => ({
+    path,
+    element: (
+      <>
+        <FeatureRedirectBanner />
+        <p data-testid="home">acilis</p>
+      </>
+    ),
+  });
+  const routes = (feature: FeatureKey, redirectTo?: string) =>
+    createMemoryRouter(
+      [
+        { element: <RequireFeature feature={feature} {...(redirectTo ? { redirectTo } : {})} />, children: [{ path: '/x', element: <p data-testid="page">sayfa</p> }] },
+        home('/admin'),
+        home('/app'),
+      ],
+      { initialEntries: ['/x'] },
+    );
 
-  it('kapali ozellikte sayfa yerine kapali gorunumu ve yoneticiye talep dugmesi', async () => {
+  it('kapali ozellikte Genel Bakis\'a yonlendirir; bilgi notu ve yoneticiye talep dugmesi', async () => {
     current.mockResolvedValue(view({}));
-    const host = await render(<RouterProvider router={routes('payments.online')} />);
+    const router = routes('payments.online');
+    const host = await render(<RouterProvider router={router} />);
     expect(host.querySelector('[data-testid=page]')).toBeNull();
-    expect(host.textContent).toContain('Bu özellik siteniz için kapalı');
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(host.querySelector('[data-testid=home]')).not.toBeNull();
+    expect(host.textContent).toContain('siteniz için kapalı olduğundan Genel Bakış sayfasına yönlendirildiniz');
+    expect(host.textContent).toContain('L payments.online');
     expect(host.textContent).toContain('Açtırmak istiyorum');
+  });
+
+  it('bilgi notu "Tamam" ile kapanir (konum durumu temizlenir)', async () => {
+    current.mockResolvedValue(view({}));
+    const router = routes('modules.meters');
+    const host = await render(<RouterProvider router={router} />);
+    const ok = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Tamam') as HTMLButtonElement;
+    await act(async () => ok.click());
+    expect(host.textContent).not.toContain('yönlendirildiniz');
+    expect(router.state.location.pathname).toBe('/admin');
+  });
+
+  it('yuklenirken / hatada yonlendirme yok (bekleme / kapali gorunumu)', async () => {
+    current.mockRejectedValue(new Error('ag'));
+    const router = routes('modules.meters');
+    const host = await render(<RouterProvider router={router} />);
+    expect(router.state.location.pathname).toBe('/x');
+    expect(host.querySelector('[data-testid=page]')).toBeNull();
   });
 
   it('sakin talep dugmesi gormez; acik ozellikte sayfa acilir', async () => {
     current.mockResolvedValue(view({}));
-    const off = await render(<RouterProvider router={routes('payments.online')} />, 'resident');
+    const offRouter = routes('payments.online', '/app');
+    const off = await render(<RouterProvider router={offRouter} />, 'resident');
+    expect(offRouter.state.location.pathname).toBe('/app');
     expect(off.textContent).not.toContain('Açtırmak istiyorum');
 
     current.mockResolvedValue(view({ 'payments.online': true }));
