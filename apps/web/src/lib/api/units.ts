@@ -65,13 +65,17 @@ export const membershipSchema = z.object({
 export const personSchema = z.object({
   userId: z.string(),
   fullName: z.string(),
-  email: z.string(),
+  /** Adim 5b: telefonla davet edilen kiside e-posta olmayabilir. */
+  email: z.string().optional(),
+  /** Adim 5b: giris telefonu (E.164; denetcide maskeli). */
+  phone: z.string().optional(),
 });
 
 export const inviteResultSchema = z.object({
   person: personSchema,
   membership: membershipSchema,
-  invitation: z.enum(['sent', 'existing_user']),
+  /** Adim 5b: pending (sessiz, toplu aktarim) ve phone (telefonla giris hesabi; mesaj gonderilmedi). */
+  invitation: z.enum(['sent', 'pending', 'phone', 'existing_user']),
   /** Yalnizca yerel mock API: e-posta gonderilmedigi icin ilk giris bilgisi. */
   mock: z.object({ temporaryPassword: z.string().optional() }).optional(),
 });

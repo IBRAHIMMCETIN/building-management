@@ -4,7 +4,10 @@ import { type CoreRepository, coreRepository } from '../core/repository.js';
 import { CoreError } from '../core/service.js';
 import type { IsoDate } from '../core/types.js';
 import { ValidationError, asObject, assertId, reqString } from '../core/validation.js';
+import { AccountPhoneError, resolveAccount } from '../identity/accounts.js';
+import { auditPhone, createDynamoPhoneIdentityStore, PhoneInUseError, type PhoneIdentityStore } from '../identity/phoneIdentity.js';
 import { type MembershipService, type MembershipView, createMembershipService } from '../memberships/service.js';
+import { maskPhone, normalizeTrMobile } from '../whatsapp/phone.js';
 import { type UserDirectory, DirectoryUnavailableError, createDirectoryFromEnv } from './directory.js';
 import { type Person, type PersonRepository, personKeys, personRepository } from './repository.js';
 
@@ -13,39 +16,52 @@ import { type Person, type PersonRepository, personKeys, personRepository } from
  *
  * Davet akisi (`invite`):
  *  1. Girdi ve daire dogrulanir (Cognito'ya dokunmadan once: gecersiz istek kullanici olusturmaz).
- *  2. E-postaya ait Cognito kullanicisi bulunur ya da olusturulur (gecici sifre e-postasi).
+ *     Adim 5b: `email` veya `phone` (en az biri) zorunlu.
+ *  2. Hesap bulunur ya da olusturulur (`identity/accounts.ts`):
+ *     - e-postayla: gecici sifre e-postasi (degismedi);
+ *     - yalnizca telefonla: e-postasiz hesap, gorunmeyen kalici sifre, HICBIR mesaj gitmez
+ *       (sakine yonetici duyurur; WhatsApp daveti Adim 6);
+ *     - e-posta + telefon ve sitede `auth.phoneOtp` acik: telefonla giris hesabi (e-posta gitmez;
+ *       kisi isterse "Sifremi unuttum" ile e-posta sifresi belirler).
+ *     Telefon platform genelinde tekildir (`PHONE#`); baska kisinin numarasi `409 phone_in_use`.
  *  3. Uyelik, memberships servisinin TUM kurallariyla olusturulur (cakisma, hisse, tarih).
- *  4. Kisi kaydi (ad/e-posta) apartman bolumune yazilir.
+ *  4. Kisi kaydi (ad / e-posta / telefon) apartman bolumune yazilir.
  * 3. adim reddedilirse (ornegin daireye zaten kiraci atanmis) Cognito kullanicisi kalir ama
- * hicbir yetkisi olmaz; ayni e-postayla yeniden davet onu yeniden kullanir.
+ * hicbir yetkisi olmaz; ayni e-posta / telefonla yeniden davet onu yeniden kullanir.
+ *
+ * Numara duzeltmesi (`correctPhone`): yonetici, kendi sitesindeki kisinin giris numarasini
+ * gerekceyle duzeltir; `PHONE#` eski/yeni kaydi atomik tasinir (denetim kaydi ayni islemde),
+ * Cognito guncellenir, kisinin tum oturumlari dusurulur.
  */
 
-export type ResidentsErrorCode = 'invitations_disabled' | 'rate_limited' | 'invalid_email';
+export type ResidentsErrorCode = 'invitations_disabled' | 'rate_limited' | 'invalid_email' | 'phone_in_use' | 'phone_mismatch';
 
 export class ResidentsError extends Error {
   readonly code: ResidentsErrorCode;
-  readonly httpStatus: 400 | 429 | 503;
+  readonly httpStatus: 400 | 409 | 429 | 503;
 
   constructor(code: ResidentsErrorCode, message: string) {
     super(message);
     this.name = 'ResidentsError';
     this.code = code;
-    this.httpStatus = code === 'invalid_email' ? 400 : code === 'rate_limited' ? 429 : 503;
+    this.httpStatus =
+      code === 'invalid_email' ? 400 : code === 'rate_limited' ? 429 : code === 'phone_in_use' || code === 'phone_mismatch' ? 409 : 503;
   }
 }
 
 export type ResidentsContext = { apartmentId: string; userId: string; role: Role };
 
-export type PersonView = Pick<Person, 'userId' | 'fullName' | 'email' | 'createdAt' | 'updatedAt'>;
+export type PersonView = Pick<Person, 'userId' | 'fullName' | 'email' | 'phone' | 'createdAt' | 'updatedAt'>;
 
 export type InviteResult = {
   person: PersonView;
   membership: MembershipView;
   /**
    * sent: yeni hesap, gecici sifre e-postasi gitti. pending: yeni hesap sessiz olusturuldu
-   * (toplu aktarim; e-posta daha sonra). existing_user: hesap zaten vardi.
+   * (toplu aktarim; e-posta daha sonra). phone: yeni hesap telefonla giris icin acildi (mesaj
+   * gonderilmedi). existing_user: hesap zaten vardi.
    */
-  invitation: 'sent' | 'pending' | 'existing_user';
+  invitation: 'sent' | 'pending' | 'phone' | 'existing_user';
   /** Yalnizca yerel mock dizinde: e-posta gonderilmedigi icin ilk giris bilgisi. */
   mock?: { temporaryPassword?: string };
 };
@@ -55,12 +71,23 @@ export type ResidentsServiceDeps = {
   core: Pick<CoreRepository, 'getUnit'>;
   memberships: Pick<MembershipService, 'create'>;
   directory: UserDirectory;
+  /** Adim 5b: platform geneli telefon kimligi (`PHONE#`). */
+  phones: PhoneIdentityStore;
+  /**
+   * Sitede `auth.phoneOtp` acik mi? E-posta + telefonla davette hesabin telefonla giris icin mi
+   * (e-posta gitmez) yoksa e-posta daveti ile mi acilacagini belirler. Verilmezse kapali sayilir.
+   */
+  phoneLoginEnabled?: (apartmentId: string) => Promise<boolean>;
   now: () => Date;
+  log: Pick<Console, 'error'>;
 };
 
 export type ResidentsService = ReturnType<typeof createResidentsService>;
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const REASON_MIN = 5;
+const REASON_MAX = 300;
 
 /** Denetci (observer) kisilerin e-postasini maskeli gorur: ayse@site.com -> a***@site.com */
 export function maskEmail(email: string): string {
@@ -70,6 +97,8 @@ export function maskEmail(email: string): string {
 
 /** Cognito / dizin hatalarini anlamli HTTP hatalarina cevirir (sakin ve ekip daveti ortak). */
 export function cognitoErrorToResidents(err: unknown): unknown {
+  if (err instanceof PhoneInUseError) return new ResidentsError('phone_in_use', err.message);
+  if (err instanceof AccountPhoneError) return new ResidentsError('phone_mismatch', err.message);
   if (err instanceof DirectoryUnavailableError) {
     return new ResidentsError('invitations_disabled', 'Davet servisi bu ortamda yapilandirilmamis');
   }
@@ -83,13 +112,34 @@ export function cognitoErrorToResidents(err: unknown): unknown {
   return err;
 }
 
+/** Davet govdesindeki iletisim alanlari: e-posta ve/veya TR cep telefonu (en az biri). */
+export function readContact(o: Record<string, unknown>, options: { emailRequired?: boolean } = {}): { email?: string; phone?: string } {
+  const rawEmail = typeof o.email === 'string' ? o.email.trim() : o.email;
+  const rawPhone = typeof o.phone === 'string' ? o.phone.trim() : o.phone;
+  let email: string | undefined;
+  let phone: string | undefined;
+  if (rawEmail !== undefined && rawEmail !== null && rawEmail !== '') {
+    email = reqString({ email: rawEmail }, 'email', 254, 3).toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new ValidationError('email gecerli bir e-posta adresi olmalidir', 'email');
+  }
+  if (rawPhone !== undefined && rawPhone !== null && rawPhone !== '') {
+    phone = normalizeTrMobile(rawPhone);
+    if (!phone) throw new ValidationError('phone gecerli bir Turkiye cep telefonu olmalidir (orn. 0532 123 45 67)', 'phone');
+  }
+  if (options.emailRequired && !email) throw new ValidationError('Bu rol icin e-posta zorunludur (giris e-posta + sifre + iki adimli dogrulama ile yapilir)', 'email');
+  if (!email && !phone) throw new ValidationError('email veya phone alanlarindan en az biri gerekli', 'phone');
+  return { email, phone };
+}
+
 export function createResidentsService(overrides: Partial<ResidentsServiceDeps> = {}) {
   const deps: ResidentsServiceDeps = {
     people: personRepository,
     core: coreRepository,
     memberships: overrides.memberships ?? createMembershipService(),
     directory: overrides.directory ?? createDirectoryFromEnv(),
+    phones: overrides.phones ?? createDynamoPhoneIdentityStore(),
     now: () => new Date(),
+    log: console,
     ...overrides,
   };
 
@@ -98,12 +148,13 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
   const toView = (p: Person, role: Role): PersonView => ({
     userId: p.userId,
     fullName: p.fullName,
-    email: role === 'observer' ? maskEmail(p.email) : p.email,
+    ...(p.email ? { email: role === 'observer' ? maskEmail(p.email) : p.email } : {}),
+    ...(p.phone ? { phone: role === 'observer' ? (maskPhone(p.phone) ?? p.phone) : p.phone } : {}),
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   });
 
-  async function upsertPerson(ctx: ResidentsContext, userId: string, fullName: string, email: string): Promise<Person> {
+  async function upsertPerson(ctx: ResidentsContext, userId: string, fullName: string, contact: { email?: string; phone?: string }): Promise<Person> {
     const ts = deps.now().toISOString();
     const existing = await deps.people.get(ctx.apartmentId, userId);
     if (!existing) {
@@ -113,7 +164,8 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
         apartmentId: ctx.apartmentId,
         userId,
         fullName,
-        email,
+        ...(contact.email ? { email: contact.email } : {}),
+        ...(contact.phone ? { phone: contact.phone } : {}),
         createdAt: ts,
         createdBy: ctx.userId,
         updatedAt: ts,
@@ -132,12 +184,16 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
         throw err;
       }
     }
-    if (existing.fullName === fullName && existing.email === email) return existing;
+    // Verilmeyen iletisim alani korunur (telefonla davet, kayitli e-postayi silmez).
+    const email = contact.email ?? existing.email;
+    const phone = contact.phone ?? existing.phone;
+    if (existing.fullName === fullName && existing.email === email && existing.phone === phone) return existing;
     // Yoneticinin son girdigi ad esas alinir (ornegin yazim duzeltmesi).
     const updated: Person = {
       ...existing,
       fullName,
-      email,
+      ...(email ? { email } : {}),
+      ...(phone ? { phone } : {}),
       updatedAt: ts,
       updatedBy: ctx.userId,
       version: existing.version + 1,
@@ -151,32 +207,36 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
     const o = asObject(body);
     const unitId = assertId(o.unitId, 'unitId');
     const fullName = reqString(o, 'fullName', 100, 2).replace(/\s+/g, ' ');
-    const email = reqString(o, 'email', 254, 3).toLowerCase();
-    if (!EMAIL_RE.test(email)) throw new ValidationError('email gecerli bir e-posta adresi olmalidir', 'email');
+    const { email, phone } = readContact(o);
 
     const unit = await deps.core.getUnit(ctx.apartmentId, unitId);
     if (!unit || unit.status !== 'active') throw new CoreError('not_found', 'Bagimsiz bolum bulunamadi veya pasif');
 
-    let account: Awaited<ReturnType<UserDirectory['findOrCreate']>>;
+    const phoneLogin = !!phone && (!email || ((await deps.phoneLoginEnabled?.(ctx.apartmentId)) ?? false));
+    let account: Awaited<ReturnType<typeof resolveAccount>>;
     try {
-      account = await deps.directory.findOrCreate({ email, fullName, sendInvitation });
+      account = await resolveAccount(
+        { directory: deps.directory, phones: deps.phones },
+        { email, phone, fullName, sendInvitation, phoneLogin, apartmentId: ctx.apartmentId, actorId: ctx.userId },
+      );
     } catch (err) {
       throw cognitoErrorToResidents(err);
     }
 
     // Uyelik kurallari tek yerde: memberships servisi. Davet yalnizca userId'yi saglar.
-    const { email: _e, fullName: _f, ...membershipInput } = o;
+    const { email: _e, fullName: _f, phone: _p, ...membershipInput } = o;
     const membership = await deps.memberships.create(
       { apartmentId: ctx.apartmentId, userId: ctx.userId },
       { ...membershipInput, userId: account.userId, startDate: o.startDate ?? today() },
     );
 
-    const person = await upsertPerson(ctx, account.userId, fullName, email);
+    const person = await upsertPerson(ctx, account.userId, fullName, { email, phone });
     return {
       person: toView(person, ctx.role),
       membership,
-      invitation: account.created ? (sendInvitation ? 'sent' : 'pending') : 'existing_user',
-      ...(deps.directory.kind === 'mock' ? { mock: { temporaryPassword: account.temporaryPassword } } : {}),
+      invitation: account.invitation,
+      // Yerel mock dizin: yanitta her zaman `mock` (yeni hesapta gecici sifreyle, mevcut hesapta bos).
+      ...(deps.directory.kind === 'mock' ? { mock: account.temporaryPassword ? { temporaryPassword: account.temporaryPassword } : {} } : {}),
     };
   }
 
@@ -197,5 +257,69 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
     }
   }
 
-  return { invite, list, resendInvitation };
+  /**
+   * Yonetici numara duzeltmesi: `PATCH /api/residents/:userId/phone { phone, reason }`.
+   * Kisi bu sitenin kisi kaydinda olmalidir (baska sitenin kisisi 404: tenant izolasyonu).
+   */
+  async function correctPhone(ctx: ResidentsContext, userId: string, body: unknown): Promise<PersonView> {
+    assertId(userId, 'userId');
+    const o = asObject(body);
+    const phone = normalizeTrMobile(o.phone);
+    if (!phone) throw new ValidationError('phone gecerli bir Turkiye cep telefonu olmalidir (orn. 0532 123 45 67)', 'phone');
+    const reason = reqString(o, 'reason', REASON_MAX, REASON_MIN).trim();
+
+    const person = await deps.people.get(ctx.apartmentId, userId);
+    if (!person || person.apartmentId !== ctx.apartmentId) throw new CoreError('not_found', 'Kisi bulunamadi');
+    const { directory, phones } = deps;
+    if (!directory.setPhone) throw cognitoErrorToResidents(new DirectoryUnavailableError());
+
+    let current: string | undefined;
+    try {
+      current = (directory.getPhone ? await directory.getPhone(userId) : undefined) ?? person.phone;
+    } catch (err) {
+      throw cognitoErrorToResidents(err);
+    }
+    if (current !== phone) {
+      const owner = await phones.get(phone);
+      if (owner && owner.userId !== userId) throw new ResidentsError('phone_in_use', 'Bu telefon numarası başka bir kullanıcıya kayıtlı');
+      if (!owner) {
+        try {
+          await phones.move({
+            userId,
+            from: current,
+            to: phone,
+            actorId: ctx.userId,
+            audit: {
+              apartmentId: ctx.apartmentId,
+              action: 'person.phone_change',
+              actorId: ctx.userId,
+              reason,
+              details: { from: auditPhone(current), to: auditPhone(phone), by: 'manager' },
+            },
+          });
+        } catch (err) {
+          throw cognitoErrorToResidents(err);
+        }
+      }
+      try {
+        await directory.setPhone(userId, phone);
+      } catch (err) {
+        // Telafi: PHONE# kaydi eski haline (Cognito degismedi).
+        if (!owner) {
+          await phones.release(phone, userId).catch(() => undefined);
+          if (current) await phones.claim(current, userId, ctx.userId).catch(() => undefined);
+        }
+        throw cognitoErrorToResidents(err);
+      }
+      // Giris kimligi baskasi tarafindan degisti: acik oturumlar dusurulur (en iyi caba).
+      try {
+        await directory.signOut?.(userId);
+      } catch (err) {
+        deps.log.error(JSON.stringify({ level: 'error', msg: 'phone_change_signout_failed', error: err instanceof Error ? err.name : 'unknown' }));
+      }
+    }
+    return toView(await upsertPerson(ctx, userId, person.fullName, { phone }), ctx.role);
+  }
+
+  return { invite, list, resendInvitation, correctPhone };
 }

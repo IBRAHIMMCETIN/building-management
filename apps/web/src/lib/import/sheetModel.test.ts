@@ -39,6 +39,7 @@ describe('baslik ve hucre donusumu', () => {
   it('sayfa turu ad veya basliktan bulunur', () => {
     expect(detectKind('Kişiler', [])).toBe('people');
     expect(detectKind('Sayfa1', ['Blok', 'Daire No', 'E-posta'])).toBe('people');
+    expect(detectKind('Sayfa1', ['Blok', 'Daire No', 'Cep Telefonu'])).toBe('people');
     expect(detectKind(undefined, ['Blok', 'Daire', 'Cari', 'Tutar'])).toBe('balances');
     expect(detectKind('x', ['Blok', 'No', 'm2'])).toBe('units');
     expect(detectKind('x', ['a', 'b'])).toBeUndefined();
@@ -83,15 +84,26 @@ describe('sayfa ayristirma', () => {
 
   it('bicim ipuclu basliklar eslesir; gri ornek satir (Blok = Örnek) aktarilmaz', () => {
     const r = parseSheet('Kişiler', [
-      ['Blok*', 'Daire No*', 'Ad Soyad*', 'E-posta*', 'İlişki*', 'Başlangıç Tarihi (YYYY-AA-GG)', 'Hisse (Örn: 1/1)'],
-      ['Örnek', '1', 'Mehmet Kaya', 'mehmet@ornek.com', 'Malik', new Date(Date.UTC(2026, 0, 1)), '1/1'],
-      ['A', '1', 'Ali Veli', 'ali@site.com', 'Malik', 1012026, new Date(Date.UTC(2026, 0, 1))],
+      ['Blok*', 'Daire No*', 'Ad Soyad*', 'Telefon*', 'E-posta', 'İlişki*', 'Başlangıç Tarihi (YYYY-AA-GG)', 'Hisse (Örn: 1/1)'],
+      ['Örnek', '1', 'Mehmet Kaya', '0532 123 45 67', 'mehmet@ornek.com', 'Malik', new Date(Date.UTC(2026, 0, 1)), '1/1'],
+      ['A', '1', 'Ali Veli', 5321112233, 'ali@site.com', 'Malik', 1012026, new Date(Date.UTC(2026, 0, 1))],
     ]);
     expect(r).toMatchObject({ ok: true, ignoredColumns: [] });
     expect(r.ok && r.rows).toEqual([
       // Sayiya donmus tarih sunucuya metin gider (sunucu kurtarir); kesirdeki tarih isaretlenir.
-      { row: 3, block: 'A', number: '1', fullName: 'Ali Veli', email: 'ali@site.com', relation: 'Malik', startDate: '1012026', share: FRACTION_AS_DATE },
+      // Sayiya donmus telefon (bastaki 0 duser) metin gider; sunucu E.164'e cevirir.
+      { row: 3, block: 'A', number: '1', fullName: 'Ali Veli', phone: '5321112233', email: 'ali@site.com', relation: 'Malik', startDate: '1012026', share: FRACTION_AS_DATE },
     ]);
+  });
+
+  it('Adim 5b: Kisiler sayfasinda Telefon zorunlu, E-posta istege bagli', () => {
+    const missing = parseSheet('Kişiler', [['Blok', 'Daire No', 'Ad Soyad', 'E-posta', 'İlişki']]);
+    expect(missing).toMatchObject({ ok: false, message: expect.stringContaining('Telefon') });
+    const noEmail = parseSheet('Kişiler', [
+      ['Blok', 'Daire No', 'Ad Soyad', 'Telefon', 'İlişki'],
+      ['A', '2', 'Ayşe Yılmaz', '0533 222 22 22', 'Kiracı'],
+    ]);
+    expect(noEmail.ok && noEmail.rows).toEqual([{ row: 2, block: 'A', number: '2', fullName: 'Ayşe Yılmaz', phone: '0533 222 22 22', relation: 'Kiracı' }]);
   });
 
   it('zorunlu sutun eksikse sayfa reddedilir', () => {

@@ -63,7 +63,8 @@ export const SHEETS: Record<SheetKind, SheetDef> = {
       { key: 'block', title: 'Blok', required: true, aliases: ['blok', 'blokadi', 'block'], width: 14, hint: 'Daireler sayfasındaki ile aynı', sample: 'Örnek' },
       { key: 'number', title: 'Daire No', required: true, aliases: ['daireno', 'daire', 'no', 'bbno', 'number'], width: 10, hint: 'Daireler sayfasındaki ile aynı', sample: '1' },
       { key: 'fullName', title: 'Ad Soyad', required: true, aliases: ['adsoyad', 'adisoyadi', 'isim', 'adsoyadi', 'fullname'], width: 22, hint: '', sample: 'Mehmet Kaya' },
-      { key: 'email', title: 'E-posta', required: true, aliases: ['eposta', 'email', 'mail', 'epostaadresi'], width: 26, hint: 'Giriş ve davet bu adrese', sample: 'mehmet@ornek.com' },
+      { key: 'phone', title: 'Telefon', required: true, aliases: ['telefon', 'tel', 'cep', 'ceptelefonu', 'ceptel', 'telefonno', 'cepno', 'gsm', 'phone'], width: 18, hint: 'Cep telefonu; giriş bu numarayla (örn. 0532 123 45 67)', sample: '0532 123 45 67' },
+      { key: 'email', title: 'E-posta', aliases: ['eposta', 'email', 'mail', 'epostaadresi'], width: 26, hint: 'İsteğe bağlı', sample: 'mehmet@ornek.com' },
       { key: 'relation', title: 'İlişki', required: true, aliases: ['iliski', 'tur', 'relation'], width: 10, hint: 'Malik veya Kiracı', sample: 'Malik' },
       { key: 'residesInUnit', title: 'Dairede Oturuyor', aliases: ['dairedeoturuyor', 'oturuyor', 'oturan', 'residesinunit'], width: 16, hint: 'Evet/Hayır (kiracı için her zaman Evet)', sample: 'Evet' },
       { key: 'startDate', title: 'Başlangıç Tarihi (YYYY-AA-GG)', aliases: ['baslangictarihi', 'baslangic', 'giristarihi', 'startdate'], date: true, width: 28, hint: 'YYYY-AA-GG, örn. 2026-01-01 (boş: devir tarihi)', sample: '2026-01-01' },
@@ -147,7 +148,7 @@ export function detectKind(sheetName: string | undefined, headers: readonly stri
   if (byName) return byName;
   const set = new Set(headers.map(headerKey));
   const has = (kind: SheetKind, key: string) => SHEETS[kind].columns.find((c) => c.key === key)!.aliases.some((a) => set.has(a));
-  if (has('people', 'email')) return 'people';
+  if (has('people', 'phone') || has('people', 'email')) return 'people';
   if (has('balances', 'amount') && has('balances', 'party')) return 'balances';
   if (has('units', 'area')) return 'units';
   return undefined;

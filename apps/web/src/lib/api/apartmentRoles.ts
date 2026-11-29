@@ -18,6 +18,7 @@ export const apartmentRoleSchema = z
     displayName: z.string().optional(),
     fullName: z.string().optional(),
     email: z.string().optional(),
+    phone: z.string().optional(),
     status: z.string(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
@@ -30,7 +31,8 @@ export type ApartmentRoleView = z.infer<typeof apartmentRoleSchema>;
 
 export const inviteResultSchema = z.object({
   role: apartmentRoleSchema,
-  invitation: z.enum(['sent', 'existing_user']),
+  /** Adim 5b: phone = telefonla giris hesabi acildi (mesaj gonderilmedi). */
+  invitation: z.enum(['sent', 'phone', 'existing_user']),
   reactivated: z.boolean().default(false),
   mock: z.object({ temporaryPassword: z.string().optional() }).optional(),
 });

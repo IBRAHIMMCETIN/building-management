@@ -3,7 +3,8 @@ import type { AuditFields, IsoDate, IsoDateTime, TableKeys } from '../core/types
 export type ImportStatus = 'in_progress' | 'completed' | 'rolled_back';
 export type ImportKind = 'unit' | 'person' | 'balance' | 'funds';
 export type ImportOutcome = 'created' | 'exists' | 'error';
-export type InvitationState = 'pending' | 'sent' | 'existing_user' | 'not_pending';
+/** phone: Adim 5b - hesap telefonla giris icin acildi (davet e-postasi yok / gerekmez). */
+export type InvitationState = 'pending' | 'sent' | 'existing_user' | 'not_pending' | 'phone';
 
 export type ImportCounts = Record<ImportKind, Record<ImportOutcome, number>>;
 
@@ -45,6 +46,8 @@ export type ImportItem = TableKeys & {
   unitId?: string;
   userId?: string;
   email?: string;
+  /** Adim 5b: kisinin giris telefonu (E.164). */
+  phone?: string;
   transactionId?: string;
   invitation?: InvitationState;
   rolledBack?: boolean;

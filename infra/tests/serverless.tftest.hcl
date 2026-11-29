@@ -276,9 +276,10 @@ run "prod_plan" {
   assert {
     condition = toset([for a in flatten([for st in data.aws_iam_policy_document.api.statement : st.actions]) : a if startswith(a, "cognito-idp:")]) == toset([
       "cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser",
+      "cognito-idp:AdminSetUserPassword", "cognito-idp:AdminUpdateUserAttributes",
       "cognito-idp:AdminListGroupsForUser", "cognito-idp:AdminSetUserMFAPreference", "cognito-idp:AdminUserGlobalSignOut",
     ])
-    error_message = "API Lambda yalnizca davet (AdminGetUser/AdminCreateUser) ve MFA sifirlama yetkilerine sahip olmali; silme/sifre/group yazma yok"
+    error_message = "API Lambda yalnizca davet (AdminGetUser/AdminCreateUser; Adim 5b telefonla hesap: AdminSetUserPassword/AdminUpdateUserAttributes) ve MFA sifirlama yetkilerine sahip olmali; silme/group yazma yok"
   }
   assert {
     condition     = aws_lambda_function.api.environment[0].variables.APP_VERSION == "test-sha"
@@ -1107,7 +1108,7 @@ run "payments_disabled_by_default" {
       length(aws_cloudwatch_metric_alarm.payout_returned) == 0 && length(aws_cloudwatch_metric_alarm.payout_failed) == 0 &&
       # Odemeden bagimsiz KMS yetkileri: banka ekstresi IBAN HMAC'i (Faz B1, bank_iban_hmac testi) ve
       # tanitim sayfasi demo formu IP HMAC'i (prod_plan testi).
-      length([for a in flatten([for st in data.aws_iam_policy_document.api.statement : st.actions if st.sid != "BankIbanMac" && st.sid != "DemoIpMac"]) : a if startswith(a, "kms:")]) == 0
+      length([for a in flatten([for st in data.aws_iam_policy_document.api.statement : st.actions if !contains(["BankIbanMac", "DemoIpMac", "OtpMac"], st.sid)]) : a if startswith(a, "kms:")]) == 0
     )
     error_message = "Odeme kapaliyken alici anahtari, aktarim/fatura isleri ve alarmlari olusmamali"
   }
@@ -1267,7 +1268,7 @@ run "payments_iyzico" {
   assert {
     condition = (
       # BankIbanMac (Faz B1) ve DemoIpMac (tanitim sayfasi) ayri anahtarlar, ayri testlerde dogrulanir.
-      [for st in data.aws_iam_policy_document.api.statement : { sid = st.sid, actions = toset(st.actions), ctx = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"] } if st.sid != "BankIbanMac" && st.sid != "DemoIpMac" && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
+      [for st in data.aws_iam_policy_document.api.statement : { sid = st.sid, actions = toset(st.actions), ctx = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"] } if !contains(["BankIbanMac", "DemoIpMac", "OtpMac"], st.sid) && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
       [{ sid = "EncryptPaymentPayee", actions = toset(["kms:Encrypt"]), ctx = ["StringEquals|kms:EncryptionContext:purpose|payment-payee"] }]
     )
     error_message = "API Lambda alici anahtariyla yalnizca kms:Encrypt (payment-payee baglami) yapabilmeli"
@@ -2116,6 +2117,24 @@ run "phone_otp_cognito_and_triggers" {
       [for st in data.aws_iam_policy_document.auth_challenge_groups.statement : toset(st.actions)] == [toset(["cognito-idp:AdminListGroupsForUser"])]
     )
     error_message = "Tetikleyiciler yalnizca OTP sayaci / bilet / kota bolumlerine yazabilmeli; Cognito'da yalnizca grup okuma"
+  }
+  # Adim 5b: telefon kimligi (PHONE#) ve numara degisikligi kodu (OTPCHG#) silinmez, durum alaniyla
+  # birakilir / tuketilir (TTL); API'de hicbir yerde DeleteItem yetkisi yok (append-only).
+  assert {
+    condition = length([
+      for st in data.aws_iam_policy_document.api.statement : st
+      if coalesce(st.effect, "Allow") == "Allow" && contains(st.actions, "dynamodb:DeleteItem")
+    ]) == 0
+    error_message = "API Lambda hicbir kaydi silememeli (DeleteItem yok)"
+  }
+  assert {
+    condition = (
+      aws_lambda_function.api.environment[0].variables.OTP_CODE_LENGTH == "6" &&
+      aws_lambda_function.api.environment[0].variables.OTP_MAX_ATTEMPTS == "3" &&
+      aws_lambda_function.api.environment[0].variables.OTP_PHONE_DAILY_LIMIT == "10" &&
+      aws_lambda_function.api.environment[0].variables.WHATSAPP_OTP_RESERVE == "50"
+    )
+    error_message = "Numara degisikligi kodu (API) giris koduyla ayni OTP parametrelerini ve kotayi kullanmali"
   }
   assert {
     condition = (

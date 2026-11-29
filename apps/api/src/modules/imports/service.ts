@@ -8,6 +8,7 @@ import { ValidationError, asObject, assertId, optString, reqString } from '../co
 import { cancelledTransactions } from '../finance/lateFee.js';
 import { type FinanceRepository, accountTransactions, financeRepository } from '../finance/repository.js';
 import { FinanceError, type FinanceService, SYSTEM_ACCOUNTS } from '../finance/service.js';
+import { createDynamoPhoneIdentityStore, type PhoneIdentityStore } from '../identity/phoneIdentity.js';
 import { type MembershipService, createMembershipService } from '../memberships/service.js';
 import { type PersonRepository, personRepository } from '../residents/repository.js';
 import { ResidentsError, type ResidentsService } from '../residents/service.js';
@@ -28,6 +29,7 @@ import {
   parsePersonRow,
   parseSignedKurus,
   parseUnitRow,
+  nameKeyOf,
   unitKeyOf,
 } from './parse.js';
 import { type ImportRepository, importKeys, importRepository } from './repository.js';
@@ -69,6 +71,8 @@ export type ImportsServiceDeps = {
   residents: Pick<ResidentsService, 'invite' | 'resendInvitation'>;
   memberships: Pick<MembershipService, 'list' | 'deactivate'>;
   people: Pick<PersonRepository, 'list'>;
+  /** Adim 5b: onizlemede numaralarin platform genelindeki sahipleri (`PHONE#`). */
+  phones: Pick<PhoneIdentityStore, 'getMany'>;
   finance: Pick<FinanceService, 'postOpeningBalance' | 'postOpeningFunds' | 'reverseTransaction'>;
   financeRepo: Pick<FinanceRepository, 'listTransactions'> & Partial<Pick<FinanceRepository, 'listAccounts' | 'listAccountEntries' | 'getTransactions'>>;
   now: () => Date;
@@ -99,7 +103,7 @@ function readRows<T extends { row: number }>(value: unknown, field: string, keys
 }
 
 const UNIT_KEYS = ['block', 'number', 'floor', 'type', 'area', 'landShare'] as const;
-const PERSON_KEYS = ['block', 'number', 'fullName', 'email', 'relation', 'residesInUnit', 'startDate', 'share'] as const;
+const PERSON_KEYS = ['block', 'number', 'fullName', 'phone', 'email', 'relation', 'residesInUnit', 'startDate', 'share'] as const;
 const BALANCE_KEYS = ['block', 'number', 'party', 'amount', 'dueDate', 'description'] as const;
 
 function readSheets(o: Record<string, unknown>, max: number): Sheets {
@@ -124,7 +128,7 @@ const emptyCounts = (): ImportCounts => ({
 function businessMessage(err: unknown): string | undefined {
   // Abonelik bolum limiti: satir hatasi (plan yukseltilmeden tekrar denemek sonucu degistirmez).
   if (err instanceof ValidationError || err instanceof CoreError || err instanceof FinanceError || err instanceof EntitlementError) return err.message;
-  if (err instanceof ResidentsError && err.code === 'invalid_email') return err.message;
+  if (err instanceof ResidentsError && (err.code === 'invalid_email' || err.code === 'phone_in_use' || err.code === 'phone_mismatch')) return err.message;
   return undefined;
 }
 
@@ -135,6 +139,7 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
     coreRepo: coreRepository,
     memberships: createMembershipService(),
     people: personRepository,
+    phones: overrides.phones ?? createDynamoPhoneIdentityStore(),
     financeRepo: financeRepository,
     now: () => new Date(),
     newId: () => randomUUID(),
@@ -234,20 +239,48 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
     };
 
     // --- Kisiler ---
-    const [people, memberships] = await Promise.all([
+    const parsedPeople = sheets.people.map((input) => ({ input, parsed: parsePersonRow(input, asOfDate) }));
+    const filePhones = parsedPeople.flatMap(({ parsed }) => (parsed.ok ? [parsed.value.phone] : []));
+    const [people, memberships, phoneOwners] = await Promise.all([
       deps.people.list(ctx.apartmentId),
       deps.memberships.list({ apartmentId: ctx.apartmentId, userId: ctx.userId }, { status: 'active' }),
+      filePhones.length ? deps.phones.getMany(filePhones) : Promise.resolve(new Map<string, string>()),
     ]);
-    const userByEmail = new Map(people.map((p) => [p.email.toLowerCase(), p.userId]));
+    const mine = people.filter((p) => p.apartmentId === ctx.apartmentId);
+    const userByEmail = new Map(mine.filter((p) => p.email).map((p) => [(p.email as string).toLowerCase(), p.userId]));
+    const userByPhone = new Map(mine.filter((p) => p.phone).map((p) => [p.phone as string, p.userId]));
+    const phoneOfUser = new Map(mine.filter((p) => p.phone).map((p) => [p.userId, p.phone as string]));
     const unitIdOf = (unitKey: string) => unitsByKey.get(unitKey)?.unitId;
     const seenPeople = new Set<string>();
     const tenantsInFile = new Set<string>();
-    for (const input of sheets.people) {
-      push<PersonRow>('people', input, parsePersonRow(input, asOfDate), (p) => {
+    // Dosya ici kimlik tutarliligi: ayni numara tek kisiye, ayni e-posta tek numaraya ait olmali.
+    const personByPhone = new Map<string, { row: number; email?: string; name: string }>();
+    const phoneByEmail = new Map<string, { row: number; phone: string }>();
+    for (const { input, parsed } of parsedPeople) {
+      push<PersonRow>('people', input, parsed, (p) => {
         if (!knownUnit(p.unitKey)) return { field: 'number', message: 'Daire bulunamadı (Daireler sayfasında veya sistemde yok)' };
-        if (seenPeople.has(p.key)) return { field: 'email', message: 'Bu kişi bu daireye dosyada birden fazla kez atanmış' };
+        if (seenPeople.has(p.key)) return { field: 'phone', message: 'Bu kişi bu daireye dosyada birden fazla kez atanmış' };
+        const same = personByPhone.get(p.phone);
+        if (same && ((same.email && p.email && same.email !== p.email) || same.name !== nameKeyOf(p.fullName))) {
+          return { field: 'phone', message: `Bu telefon dosyada farklı bir kişiye atanmış (satır ${same.row})` };
+        }
+        const sameEmail = p.email ? phoneByEmail.get(p.email) : undefined;
+        if (sameEmail && sameEmail.phone !== p.phone) {
+          return { field: 'email', message: `Bu e-posta dosyada farklı bir telefonla geçiyor (satır ${sameEmail.row})` };
+        }
+        // Mevcut kullanici dizini: numaranin sahibi, e-postayla eslesen kisiden farkli olamaz.
+        const owner = phoneOwners.get(p.phone);
+        const emailUser = p.email ? userByEmail.get(p.email) : undefined;
+        if (owner && emailUser && owner !== emailUser) return { field: 'phone', message: 'Bu telefon başka bir kullanıcıya kayıtlı' };
+        const emailUserPhone = emailUser ? phoneOfUser.get(emailUser) : undefined;
+        if (emailUserPhone && emailUserPhone !== p.phone) {
+          return { field: 'phone', message: 'Bu e-postadaki kişinin farklı bir giriş telefonu kayıtlı; numarayı kişi kaydından düzeltin' };
+        }
         seenPeople.add(p.key);
-        const userId = userByEmail.get(p.email);
+        if (!same) personByPhone.set(p.phone, { row: p.row, email: p.email, name: nameKeyOf(p.fullName) });
+        else if (!same.email && p.email) same.email = p.email;
+        if (p.email && !sameEmail) phoneByEmail.set(p.email, { row: p.row, phone: p.phone });
+        const userId = owner ?? userByPhone.get(p.phone) ?? emailUser;
         const unitId = unitIdOf(p.unitKey);
         if (userId && unitId && memberships.some((m) => m.userId === userId && m.unitId === unitId)) return 'exists';
         if (p.relation === 'tenant') {
@@ -441,7 +474,7 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
 
     for (const input of sheets.people) {
       const parsed = parsePersonRow(input, job.asOfDate);
-      const label = `${input.block ?? ''} · ${input.number ?? ''} · ${input.email ?? ''}`;
+      const label = `${input.block ?? ''} · ${input.number ?? ''} · ${input.fullName ?? ''}`;
       if (!parsed.ok) {
         results.push({ sheet: 'people', row: input.row, label, outcome: 'error', message: parsed.errors.map((e) => e.message).join('; ') });
         continue;
@@ -454,7 +487,9 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
             { apartmentId: ctx.apartmentId, userId: ctx.userId },
             { unitId: unit.unitId, status: 'active' },
           );
-          const sameUser = (await deps.people.list(ctx.apartmentId)).find((x) => x.email.toLowerCase() === p.email)?.userId;
+          const sameUser = (await deps.people.list(ctx.apartmentId)).find(
+            (x) => x.apartmentId === ctx.apartmentId && (x.phone === p.phone || (!!p.email && x.email?.toLowerCase() === p.email)),
+          )?.userId;
           if (current.some((m) => m.relation === 'tenant' && m.userId !== sameUser)) {
             throw new CoreError('conflict', 'Bu dairede zaten aktif bir kiraci var');
           }
@@ -464,7 +499,8 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
           {
             unitId: unit.unitId,
             fullName: p.fullName,
-            email: p.email,
+            phone: p.phone,
+            ...(p.email ? { email: p.email } : {}),
             relation: p.relation,
             residesInUnit: p.residesInUnit,
             startDate: p.startDate,
@@ -476,8 +512,9 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
           outcome: 'created',
           unitId: unit.unitId,
           userId: r.person.userId,
-          email: p.email,
-          invitation: r.invitation === 'existing_user' ? 'existing_user' : 'pending',
+          ...(p.email ? { email: p.email } : {}),
+          phone: p.phone,
+          invitation: r.invitation === 'existing_user' ? 'existing_user' : r.invitation === 'phone' ? 'phone' : 'pending',
         };
       });
       record('people', item);

@@ -22,7 +22,13 @@ export type Person = TableKeys &
     /** Cognito `sub`. */
     userId: string;
     fullName: string;
-    email: string;
+    /** Adim 5b: telefonla davet edilen kiside e-posta olmayabilir. */
+    email?: string;
+    /**
+     * Adim 5b: dogrulanmis giris telefonu (E.164; platform geneli `PHONE#` kimliginin bu sitedeki
+     * gorunumu). Yonetici duzeltmesi ve kullanicinin kendi degisikligi bu alani da gunceller.
+     */
+    phone?: string;
     /**
      * E-posta dogrulama durumu. Davet akisi Cognito'da adresi dogrulanmis olarak olusturur;
      * alan yoksa dogrulanmis sayilir. `false` ise bildirim e-postasi gonderilmez.
@@ -49,7 +55,7 @@ export type PersonRepository = {
 export const personRepository: PersonRepository = {
   get: (apartmentId, userId) => getTenantItem<Person>(personKeys.person(apartmentId, userId)),
   list: (apartmentId) => queryTenantAll<Person>(apartmentId, PERSON_PREFIX, { ConsistentRead: true }),
-  // Kisi kaydi (davet): denetimde ad / e-posta tutulmaz, yalnizca kimlik.
+  // Kisi kaydi (davet): denetimde ad / e-posta / telefon tutulmaz, yalnizca kimlik.
   create: (person) =>
     auditedPutNew(person, { apartmentId: person.apartmentId, action: 'person.create', target: { type: 'person', id: person.userId }, actorId: person.createdBy }),
   update: (person, expectedVersion) =>

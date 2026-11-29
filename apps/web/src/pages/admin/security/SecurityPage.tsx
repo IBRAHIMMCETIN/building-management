@@ -13,7 +13,7 @@ export type SecurityPerson = { userId: string; name: string; email?: string; rol
 
 /** Kisiler (sakinler) ve gorev rolleri tek listede: kullanici basina tek satir. */
 export function mergePeople(
-  people: readonly { userId: string; fullName: string; email: string }[],
+  people: readonly { userId: string; fullName: string; email?: string }[],
   roles: readonly { userId: string; role: string; displayName?: string }[],
 ): SecurityPerson[] {
   const byId = new Map<string, SecurityPerson>();

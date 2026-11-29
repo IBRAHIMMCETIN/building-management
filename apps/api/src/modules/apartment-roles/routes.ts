@@ -17,7 +17,9 @@ export type ApartmentRoleRoutesDeps = { authenticate: Authenticator; service: Ap
  *   GET    /:userId/:role
  *   PATCH  /:userId/:role       { version, startDate?, endDate? (null = temizle), displayName? }
  *   DELETE /:userId/:role       -> pasife alir
- *   POST   /invite              { email, fullName, role, startDate?, endDate? } -> 201 { role, invitation, reactivated }
+ *   POST   /invite              { email?, phone?, fullName, role, startDate?, endDate? } -> 201 { role, invitation, reactivated }
+ *                                (Adim 5b: building_staff / security_guard telefonla da; diger rollerde e-posta zorunlu;
+ *                                409 phone_in_use / phone_mismatch)
  *   POST   /:userId/:role/end   { version, reason, endDate? } -> gerekceli bitirme (bugun/oncesi: pasif)
  *   POST   /:userId/:role/resend-invite -> { result: 'sent' | 'not_pending' }
  * Son yonetici korumasi: apartmanda guncel yonetici kalmayacaksa 409.

@@ -26,6 +26,7 @@ import type { ImportItem, ImportJob } from '../src/modules/imports/types.js';
 import type { MembershipRepository } from '../src/modules/memberships/repository.js';
 import { createMembershipService } from '../src/modules/memberships/service.js';
 import type { UnitMembership } from '../src/modules/portal/types.js';
+import { createMemoryPhoneIdentityStore } from '../src/modules/identity/phoneIdentity.js';
 import type { UserDirectory } from '../src/modules/residents/directory.js';
 import type { Person, PersonRepository } from '../src/modules/residents/repository.js';
 import { createResidentsService } from '../src/modules/residents/service.js';
@@ -96,7 +97,7 @@ describe('aktarim hucre ayristiricilari (Turkce yazimlar)', () => {
     }
     expect(parseFractionCell('0,5', 'Arsa payı')).toMatchObject({ ok: false, message: expect.stringContaining('ondalık') });
     expect(parseFractionCell('3/2', 'Hisse')).toMatchObject({ ok: false });
-    const p = parsePersonRow({ row: 2, block: 'A', number: '1', fullName: 'Ali Veli', email: 'a@b.co', relation: 'Malik', share: '1.Oca', startDate: '32.01.2026' }, '2026-10-31');
+    const p = parsePersonRow({ row: 2, block: 'A', number: '1', fullName: 'Ali Veli', phone: '0532 111 11 11', email: 'a@b.co', relation: 'Malik', share: '1.Oca', startDate: '32.01.2026' }, '2026-10-31');
     expect(!p.ok && p.errors).toEqual([
       { field: 'startDate', message: 'Geçersiz başlangıç tarihi: Lütfen YYYY-AA-GG biçiminde giriniz (örn. 2026-01-01)' },
       { field: 'share', message: "Hisse bir tarih olamaz. Lütfen '1/1 biçiminde (başında tek tırnakla) giriniz" },
@@ -107,13 +108,13 @@ describe('aktarim hucre ayristiricilari (Turkce yazimlar)', () => {
     const r = parseUnitRow({ row: 3, block: '', number: '5', area: 'x', landShare: '3' });
     expect(r.ok).toBe(false);
     expect(!r.ok && r.errors.map((e) => e.field)).toEqual(['block', 'area', 'landShare']);
-    const p = parsePersonRow({ row: 4, block: 'A', number: '1', fullName: 'Ay', email: 'x', relation: 'Kiracı', share: '1/2' }, '2026-10-31');
+    const p = parsePersonRow({ row: 4, block: 'A', number: '1', fullName: 'Ay', phone: '0532 111 11 11', email: 'x', relation: 'Kiracı', share: '1/2' }, '2026-10-31');
     expect(!p.ok && p.errors.map((e) => e.field)).toEqual(['email', 'share']);
   });
 
   it('varsayilanlar: kiraci dairede oturur, baslangic/vade devir tarihi', () => {
-    const p = parsePersonRow({ row: 2, block: 'A Blok', number: '5', fullName: 'Ayşe Yılmaz', email: ' AYSE@site.com ', relation: 'Kiracı' }, '2026-10-31');
-    expect(p.ok && p.value).toMatchObject({ email: 'ayse@site.com', relation: 'tenant', residesInUnit: true, startDate: '2026-10-31', key: 'person:ayse@site.com|a blok|5' });
+    const p = parsePersonRow({ row: 2, block: 'A Blok', number: '5', fullName: 'Ayşe Yılmaz', phone: '0533 222 22 22', email: ' AYSE@site.com ', relation: 'Kiracı' }, '2026-10-31');
+    expect(p.ok && p.value).toMatchObject({ phone: '+905332222222', email: 'ayse@site.com', relation: 'tenant', residesInUnit: true, startDate: '2026-10-31', key: 'person:+905332222222|a blok|5' });
     const b = parseBalanceRow({ row: 2, block: 'A Blok', number: '5', party: 'Oturan', amount: '1.200' }, '2026-10-31');
     expect(b.ok && b.value).toMatchObject({ party: 'occupant', amount: 120000, dueDate: '2026-10-31', description: 'Devir bakiyesi' });
   });
@@ -176,24 +177,39 @@ function setup() {
     update: async (p) => void people.set(`${p.apartmentId}|${p.userId}`, p),
   };
   const accounts = new Map<string, string>();
+  const cognitoPhones = new Map<string, string>();
   const created: { email: string; sendInvitation?: boolean }[] = [];
   const resent: string[] = [];
   const directory: UserDirectory = {
-    findOrCreate: async ({ email, sendInvitation }) => {
+    findOrCreate: async ({ email, sendInvitation, phone }) => {
       created.push({ email, sendInvitation });
       const existing = accounts.get(email);
       if (existing) return { userId: existing, created: false };
       const sub = `sub-${accounts.size + 1}`;
       accounts.set(email, sub);
+      if (phone) cognitoPhones.set(sub, phone);
       return { userId: sub, created: true };
     },
     resendInvitation: async (email) => {
       resent.push(email);
       return 'sent';
     },
+    // Adim 5b: telefonla (e-postasiz) hesap ve giris telefonu.
+    findByEmail: async (email) => accounts.get(email),
+    createWithPhone: async ({ phone }) => {
+      const existing = accounts.get(phone);
+      if (existing) return { userId: existing, created: false };
+      const sub = `sub-${accounts.size + 1}`;
+      accounts.set(phone, sub);
+      cognitoPhones.set(sub, phone);
+      return { userId: sub, created: true };
+    },
+    getPhone: async (userId) => cognitoPhones.get(userId),
+    setPhone: async (userId, phone) => void cognitoPhones.set(userId, phone),
   };
   const membershipService = createMembershipService({ repository: membershipRepo, core: coreRepo, now });
-  const residents = createResidentsService({ people: peopleRepo, core: coreRepo, memberships: membershipService, directory, now });
+  const phones = createMemoryPhoneIdentityStore();
+  const residents = createResidentsService({ people: peopleRepo, core: coreRepo, memberships: membershipService, directory, phones, now });
 
   // --- finans ---
   const fin = createFakeFinanceRepo();
@@ -232,13 +248,14 @@ function setup() {
     residents,
     memberships: membershipService,
     people: peopleRepo,
+    phones,
     finance,
     financeRepo: fin.repo,
     now,
     newId,
   });
 
-  return { service, core, coreRepo, finance, fin, units, blocks, memberships, created, resent, items, jobs };
+  return { service, core, coreRepo, finance, fin, units, blocks, memberships, created, resent, items, jobs, phones, people, directory };
 }
 
 const unitsSheet = [
@@ -247,8 +264,8 @@ const unitsSheet = [
   { row: 4, block: 'B Blok', number: 'D1', floor: '0', type: 'Dükkan', area: '60' },
 ];
 const peopleSheet = [
-  { row: 2, block: 'A Blok', number: '1', fullName: 'Ali Veli', email: 'ali@site.com', relation: 'Malik', residesInUnit: 'E', startDate: '01.01.2020' },
-  { row: 3, block: 'a blok', number: '2', fullName: 'Ayşe Yılmaz', email: 'ayse@site.com', relation: 'Kiracı' },
+  { row: 2, block: 'A Blok', number: '1', fullName: 'Ali Veli', phone: '0532 100 00 01', email: 'ali@site.com', relation: 'Malik', residesInUnit: 'E', startDate: '01.01.2020' },
+  { row: 3, block: 'a blok', number: '2', fullName: 'Ayşe Yılmaz', phone: '0532 100 00 02', email: 'ayse@site.com', relation: 'Kiracı' },
 ];
 const balancesSheet = [
   { row: 2, block: 'A Blok', number: '1', party: 'Malik', amount: '1.000,00', dueDate: '10.10.2026', description: 'Eski aidat borcu' },
@@ -288,8 +305,8 @@ describe('aktarim - onizleme (yazmaz)', () => {
       units: [...unitsSheet, { row: 5, block: 'A BLOK', number: '1', area: '90' }, { row: 6, block: 'C', number: '9', area: '50', landShare: '3/4' }],
       people: [
         ...peopleSheet,
-        { row: 4, block: 'A Blok', number: '2', fullName: 'Can Kaya', email: 'can@site.com', relation: 'Kiracı' },
-        { row: 5, block: 'Z', number: '9', fullName: 'Yok Kisi', email: 'yok@site.com', relation: 'Malik' },
+        { row: 4, block: 'A Blok', number: '2', fullName: 'Can Kaya', phone: '0532 100 00 03', email: 'can@site.com', relation: 'Kiracı' },
+        { row: 5, block: 'Z', number: '9', fullName: 'Yok Kisi', phone: '0532 100 00 04', email: 'yok@site.com', relation: 'Malik' },
       ],
       balances: [...balancesSheet, { row: 4, block: 'A Blok', number: '1', party: 'Malik', amount: '5' }],
     });
@@ -314,7 +331,7 @@ describe('aktarim - mevcut kiraci', () => {
     await runAll(t);
     const r = await t.service.preview(t.ctx, {
       asOfDate: '2026-10-31',
-      people: [{ row: 2, block: 'A Blok', number: '2', fullName: 'Can Kaya', email: 'can@site.com', relation: 'Kiracı' }],
+      people: [{ row: 2, block: 'A Blok', number: '2', fullName: 'Can Kaya', phone: '0532 100 00 03', email: 'can@site.com', relation: 'Kiracı' }],
     });
     expect(r.rows[0]).toMatchObject({ status: 'error' });
   });
@@ -387,7 +404,7 @@ describe('aktarim - yazim', () => {
     await t.service.start(t.ctx, { importId: 'imp2', asOfDate: '2026-10-31' });
     const r = await t.service.processRows(t.ctx, 'imp2', {
       units: unitsSheet,
-      people: [...peopleSheet, { row: 9, block: 'A Blok', number: '2', fullName: 'Can Kaya', email: 'can@site.com', relation: 'Kiracı' }],
+      people: [...peopleSheet, { row: 9, block: 'A Blok', number: '2', fullName: 'Can Kaya', phone: '0532 100 00 03', email: 'can@site.com', relation: 'Kiracı' }],
     });
     expect(r.results.map((x) => x.outcome)).toEqual(['exists', 'created', 'created', 'created', 'created', 'error']);
     expect(r.results.at(-1)?.message).toBeTruthy();
@@ -437,6 +454,89 @@ describe('aktarim - davetler ve geri alma', () => {
     const r = await t.service.rollback(t.ctx, 'imp1', {});
     expect(r.report).toMatchObject({ unitsDeactivated: 2, unitsKept: 1 });
     expect(t.units.get(u3.unitId)?.status).toBe('active');
+  });
+});
+
+describe('Adim 5b - kisiler sayfasinda telefon', () => {
+  it('telefon zorunlu ve TR cep telefonu olmali; e-posta istege bagli', () => {
+    const missing = parsePersonRow({ row: 2, block: 'A', number: '1', fullName: 'Ali Veli', phone: '', relation: 'Malik' }, '2026-10-31');
+    expect(!missing.ok && missing.errors).toEqual([{ field: 'phone', message: 'Telefon boş olamaz (giriş telefonla yapılır)' }]);
+    const landline = parsePersonRow({ row: 2, block: 'A', number: '1', fullName: 'Ali Veli', phone: '0212 123 45 67', relation: 'Malik' }, '2026-10-31');
+    expect(!landline.ok && landline.errors[0]?.field).toBe('phone');
+    const ok = parsePersonRow({ row: 2, block: 'A', number: '1', fullName: 'Ali Veli', phone: '5321234567', relation: 'Malik' }, '2026-10-31');
+    expect(ok.ok && ok.value).toMatchObject({ phone: '+905321234567', key: 'person:+905321234567|a|1' });
+    expect(ok.ok && 'email' in ok.value).toBe(false);
+  });
+
+  it('onizleme: dosya ici ayni numara farkli kisi, ayni e-posta farkli numara ve mevcut kullaniciyla cakisma raporlanir', async () => {
+    const t = await seeded();
+    // Numara platformda baska bir kullaniciya ait; e-posta bu sitede baska kisiye ait.
+    await t.phones.claim('+905329999999', 'baska-kisi', 'seed');
+    t.people.set(`${t.ctx.apartmentId}|sub-x`, {
+      PK: `APT#${t.ctx.apartmentId}`, SK: 'PERSON#sub-x', entityType: 'PERSON', apartmentId: t.ctx.apartmentId, userId: 'sub-x',
+      fullName: 'Kayıtlı Kişi', email: 'kayitli@site.com', phone: '+905328888888',
+      createdAt: '2026-10-01T00:00:00.000Z', createdBy: 'seed', updatedAt: '2026-10-01T00:00:00.000Z', updatedBy: 'seed', version: 1,
+    } as Person);
+    const r = await t.service.preview(t.ctx, {
+      asOfDate: '2026-10-31',
+      units: unitsSheet,
+      people: [
+        { row: 2, block: 'A Blok', number: '1', fullName: 'Ali Veli', phone: '0532 100 00 01', relation: 'Malik' },
+        // Ayni kisi ikinci daireye: cakisma degil.
+        { row: 3, block: 'B Blok', number: 'D1', fullName: 'Ali  VELİ', phone: '+90 532 100 00 01', relation: 'Malik' },
+        { row: 4, block: 'A Blok', number: '2', fullName: 'Başka Biri', phone: '05321000001', relation: 'Malik' },
+        { row: 5, block: 'A Blok', number: '2', fullName: 'Can Kaya', phone: '0532 100 00 05', email: 'can@site.com', relation: 'Malik' },
+        { row: 6, block: 'B Blok', number: 'D1', fullName: 'Can Kaya', phone: '0532 100 00 06', email: 'can@site.com', relation: 'Malik' },
+        { row: 7, block: 'B Blok', number: 'D1', fullName: 'Ece Su', phone: '0532 999 99 99', email: 'kayitli@site.com', relation: 'Malik' },
+        { row: 8, block: 'A Blok', number: '1', fullName: 'Kayıtlı Kişi', phone: '0532 777 77 77', email: 'kayitli@site.com', relation: 'Malik' },
+        { row: 9, block: 'A Blok', number: '1', fullName: 'Hatalı Numara', phone: '123', relation: 'Malik' },
+      ],
+    });
+    const errorOf = (row: number) => r.rows.find((x) => x.sheet === 'people' && x.row === row)?.errors?.[0];
+    expect(r.rows.find((x) => x.sheet === 'people' && x.row === 2)?.status).toBe('create');
+    expect(r.rows.find((x) => x.sheet === 'people' && x.row === 3)?.status).toBe('create');
+    expect(errorOf(4)).toEqual({ field: 'phone', message: 'Bu telefon dosyada farklı bir kişiye atanmış (satır 2)' });
+    expect(errorOf(6)).toEqual({ field: 'email', message: 'Bu e-posta dosyada farklı bir telefonla geçiyor (satır 5)' });
+    expect(errorOf(7)).toEqual({ field: 'phone', message: 'Bu telefon başka bir kullanıcıya kayıtlı' });
+    expect(errorOf(8)?.message).toMatch(/farklı bir giriş telefonu/);
+    expect(errorOf(9)?.field).toBe('phone');
+    expect(r.ok).toBe(false);
+  });
+
+  it('yalnizca telefonla kisiler aktarilir: e-postasiz hesap, davet e-postasi kuyruga girmez', async () => {
+    const t = await seeded();
+    await t.service.start(t.ctx, { importId: 'imp-tel', asOfDate: '2026-10-31' });
+    await t.service.processRows(t.ctx, 'imp-tel', { units: unitsSheet });
+    const r = await t.service.processRows(t.ctx, 'imp-tel', {
+      people: [
+        { row: 2, block: 'A Blok', number: '1', fullName: 'Ali Veli', phone: '0532 100 00 01', relation: 'Malik' },
+        { row: 3, block: 'B Blok', number: 'D1', fullName: 'Ali Veli', phone: '0532 100 00 01', relation: 'Malik' },
+      ],
+    });
+    expect(r.results.map((x) => x.outcome)).toEqual(['created', 'created']);
+    const items = [...t.items.values()].filter((i) => i.kind === 'person');
+    expect(items.map((i) => i.invitation)).toEqual(['phone', 'existing_user']);
+    expect(new Set(items.map((i) => i.userId)).size).toBe(1);
+    expect((await t.phones.get('+905321000001'))?.userId).toBe(items[0]?.userId);
+    expect(t.created).toHaveLength(0);
+    expect((await t.service.get(t.ctx, 'imp-tel')).pendingInvitations).toBe(0);
+  });
+
+  it('yazimda numara baska kullaniciya aitse satir hatasi olur (parca devam eder)', async () => {
+    const t = await seeded();
+    await t.phones.claim('+905329999999', 'baska-kisi', 'seed');
+    await t.service.start(t.ctx, { importId: 'imp-c', asOfDate: '2026-10-31' });
+    await t.service.processRows(t.ctx, 'imp-c', { units: unitsSheet });
+    const r = await t.service.processRows(t.ctx, 'imp-c', {
+      people: [
+        { row: 2, block: 'A Blok', number: '1', fullName: 'Ece Su', phone: '0532 999 99 99', email: 'ece@site.com', relation: 'Malik' },
+        { row: 3, block: 'A Blok', number: '2', fullName: 'Ayşe Yılmaz', phone: '0532 100 00 02', relation: 'Kiracı' },
+      ],
+    });
+    expect(r.results.map((x) => x.outcome)).toEqual(['error', 'created']);
+    expect(r.results[0]?.message).toMatch(/başka bir kullanıcıya/);
+    // Numara cakismasinda e-posta icin hesap acilmaz (davet e-postasi gitmez).
+    expect(t.created).toHaveLength(0);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { IsoDate, LiableParty, UnitType } from '../core/types.js';
 import { isIsoDate } from '../core/validation.js';
+import { normalizeTrMobile } from '../whatsapp/phone.js';
 
 /*
  * Toplu aktarim satir ayristirici (saf). Web, Excel/CSV hucrelerini METIN olarak gonderir
@@ -21,7 +22,10 @@ export type PersonRowInput = {
   block: Cell;
   number: Cell;
   fullName: Cell;
-  email: Cell;
+  /** Adim 5b: zorunlu giris telefonu (TR cep; "0532 123 45 67", "5321234567", "+90 532..."). */
+  phone: Cell;
+  /** Adim 5b: istege bagli. */
+  email?: Cell;
   relation: Cell;
   residesInUnit?: Cell;
   startDate?: Cell;
@@ -46,7 +50,9 @@ export type PersonRow = {
   block: string;
   number: string;
   fullName: string;
-  email: string;
+  /** E.164 (`+905XXXXXXXXX`). */
+  phone: string;
+  email?: string;
   relation: 'owner' | 'tenant';
   residesInUnit: boolean;
   startDate: IsoDate;
@@ -70,6 +76,9 @@ export type BalanceRow = {
 
 const text = (v: Cell) => (v ?? '').replace(/\s+/g, ' ').trim();
 const fold = (v: string) => v.toLocaleLowerCase('tr-TR').normalize('NFC');
+
+/** Ad karsilastirmasi (dosya ici ayni numara / farkli kisi kontrolu): bosluk ve harf buyuklugu duyarsiz. */
+export const nameKeyOf = (name: string) => fold(text(name));
 
 /** Blok + daire no ile dosya ici ve veritabani eslestirme anahtari (buyuk/kucuk harf duyarsiz). */
 export const unitKeyOf = (block: string, number: string) => `${fold(block)}|${fold(number)}`;
@@ -298,8 +307,12 @@ export function parsePersonRow(r: PersonRowInput, asOf: IsoDate): Parsed<PersonR
   const { block, number, unitKey } = unitRef(r, errors);
   const fullName = text(r.fullName);
   if (fullName.length < 2 || fullName.length > 100) errors.push({ field: 'fullName', message: 'Ad soyad 2-100 karakter olmalı' });
+  const phoneText = text(r.phone);
+  const phone = normalizeTrMobile(phoneText);
+  if (!phoneText) errors.push({ field: 'phone', message: 'Telefon boş olamaz (giriş telefonla yapılır)' });
+  else if (!phone) errors.push({ field: 'phone', message: 'Telefon geçersiz: Türkiye cep telefonu olmalı (örn. 0532 123 45 67)' });
   const email = text(r.email).toLowerCase();
-  if (!EMAIL_RE.test(email) || email.length > 254) errors.push({ field: 'email', message: 'E-posta geçersiz' });
+  if (email && (!EMAIL_RE.test(email) || email.length > 254)) errors.push({ field: 'email', message: 'E-posta geçersiz' });
   const relation = parseRelation(r.relation);
   if (!relation) errors.push({ field: 'relation', message: 'İlişki "Malik" veya "Kiracı" olmalı' });
   const resides = parseBool(r.residesInUnit);
@@ -317,12 +330,13 @@ export function parsePersonRow(r: PersonRowInput, asOf: IsoDate): Parsed<PersonR
     ok: true,
     value: {
       row: r.row,
-      key: `person:${email}|${unitKey}`,
+      key: `person:${phone}|${unitKey}`,
       unitKey,
       block,
       number,
       fullName,
-      email,
+      phone: phone as string,
+      ...(email ? { email } : {}),
       relation: rel,
       residesInUnit: resides ?? rel === 'tenant',
       startDate: startDate ?? asOf,

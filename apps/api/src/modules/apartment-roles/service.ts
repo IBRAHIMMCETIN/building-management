@@ -16,10 +16,13 @@ import {
   reqInt,
   reqString,
 } from '../core/validation.js';
+import { resolveAccount } from '../identity/accounts.js';
+import { createDynamoPhoneIdentityStore, type PhoneIdentityStore } from '../identity/phoneIdentity.js';
 import { type UserDirectory, createDirectoryFromEnv } from '../residents/directory.js';
-import { EMAIL_RE, cognitoErrorToResidents, maskEmail } from '../residents/service.js';
+import { cognitoErrorToResidents, maskEmail, readContact } from '../residents/service.js';
+import { maskPhone } from '../whatsapp/phone.js';
 import { type ApartmentRoleRepository, apartmentRoleKeys, apartmentRoleRepository } from './repository.js';
-import { type ApartmentRole, GRANTABLE_BY, MANAGING_ROLES, STAFF_ROLES, type StaffRole } from './types.js';
+import { type ApartmentRole, GRANTABLE_BY, MANAGING_ROLES, PHONE_INVITE_ROLES, STAFF_ROLES, type StaffRole } from './types.js';
 
 /**
  * Apartman yetki kayitlari (yonetici / yonetim firmasi / denetci / personel).
@@ -50,6 +53,10 @@ export type ApartmentRoleServiceDeps = {
   core: Pick<CoreRepository, 'getSite'>;
   /** Cognito kullanici dizini (davet). Verilmezse ortamdan secilir (bkz. residents/directory). */
   directory: UserDirectory;
+  /** Adim 5b: platform geneli telefon kimligi (`PHONE#`). */
+  phones: PhoneIdentityStore;
+  /** Sitede `auth.phoneOtp` acik mi (e-posta + telefonla davette hesap turu). Verilmezse kapali. */
+  phoneLoginEnabled?: (apartmentId: string) => Promise<boolean>;
   now: () => Date;
   /**
    * Abonelik: yeni kisiyle olusacak aktif ekip kullanicisi sayisi plan limitini asiyorsa hata firlatir
@@ -62,8 +69,11 @@ export type ApartmentRoleView = ApartmentRole & { isCurrent: boolean };
 
 export type RoleInviteResult = {
   role: ApartmentRoleView;
-  /** sent: yeni hesap + gecici sifre e-postasi; existing_user: hesap vardi (e-posta gitmez). */
-  invitation: 'sent' | 'existing_user';
+  /**
+   * sent: yeni hesap + gecici sifre e-postasi; phone: yeni hesap telefonla giris icin acildi (mesaj
+   * gonderilmedi); existing_user: hesap vardi (e-posta gitmez).
+   */
+  invitation: 'sent' | 'phone' | 'existing_user';
   /** Pasif (bitirilmis) kayit yeniden etkinlestirildi mi? */
   reactivated: boolean;
   /** Yalnizca yerel mock dizinde: ilk giris icin gecici sifre. */
@@ -84,6 +94,7 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
     repository: apartmentRoleRepository,
     core: coreRepository,
     directory: overrides.directory ?? createDirectoryFromEnv(),
+    phones: overrides.phones ?? createDynamoPhoneIdentityStore(),
     now: () => new Date(),
     ...overrides,
   };
@@ -103,11 +114,13 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
    * ikinci rolu sayilmaz. Not: kontrol okuma + yazma ile yapilir (atomik degil); es zamanli iki
    * davet en fazla bir kisi asabilir, sonraki her ekleme yine reddedilir (README).
    */
-  async function checkStaffCapacity(apartmentId: string, who: { userId?: string; email?: string }) {
+  async function checkStaffCapacity(apartmentId: string, who: { userId?: string; email?: string; phone?: string }) {
     if (!deps.assertStaffCapacity) return;
     const day = today();
     const seated = (await repo.list(apartmentId)).filter((r) => r.apartmentId === apartmentId && holdsSeat(r, day));
-    const known = seated.some((r) => (who.userId && r.userId === who.userId) || (who.email && r.email?.toLowerCase() === who.email));
+    const known = seated.some(
+      (r) => (who.userId && r.userId === who.userId) || (who.email && r.email?.toLowerCase() === who.email) || (who.phone && r.phone === who.phone),
+    );
     if (known) return;
     await deps.assertStaffCapacity(apartmentId, new Set(seated.map((r) => r.userId)).size + 1);
   }
@@ -115,8 +128,9 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
   function view(r: ApartmentRole, viewerRole?: Role): ApartmentRoleView {
     return {
       ...r,
-      // Denetci kisilerin e-postasini maskeli gorur (sakin dizinindeki kuralla ayni).
+      // Denetci kisilerin e-postasini / telefonunu maskeli gorur (sakin dizinindeki kuralla ayni).
       ...(viewerRole === 'observer' && r.email ? { email: maskEmail(r.email) } : {}),
+      ...(viewerRole === 'observer' && r.phone ? { phone: maskPhone(r.phone) ?? r.phone } : {}),
       isCurrent: isCurrentOn(r, today()),
     };
   }
@@ -296,16 +310,21 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
   }
 
   /**
-   * E-postayla ekip daveti: Cognito kullanicisi bulunur ya da olusturulur (gecici sifre
-   * e-postasi), ardindan yetki kaydi yazilir. Pasif kayit yeniden etkinlestirilir; aktif kayit
-   * 409. Gecersiz istek Cognito'ya dokunmadan reddedilir.
+   * Ekip daveti: Cognito kullanicisi bulunur ya da olusturulur, ardindan yetki kaydi yazilir. Pasif
+   * kayit yeniden etkinlestirilir; aktif kayit 409. Gecersiz istek Cognito'ya dokunmadan reddedilir.
+   * Adim 5b: `building_staff` / `security_guard` telefonla da davet edilebilir (e-posta istege
+   * bagli; telefonla davette mesaj gitmez); yonetici, yonetim firmasi ve denetci icin e-posta
+   * zorunludur (e-posta + sifre + TOTP). Telefon platform genelinde tekil (`409 phone_in_use`).
    */
   async function invite(ctx: ApartmentRoleContext, body: unknown): Promise<RoleInviteResult> {
     const o = asObject(body);
     const role = reqEnum(o, 'role', STAFF_ROLES);
     const fullName = reqString(o, 'fullName', 100, 2).replace(/\s+/g, ' ');
-    const email = reqString(o, 'email', 254, 3).toLowerCase();
-    if (!EMAIL_RE.test(email)) throw new ValidationError('email gecerli bir e-posta adresi olmalidir', 'email');
+    const phoneAllowed = PHONE_INVITE_ROLES.includes(role);
+    if (!phoneAllowed && o.phone !== undefined && o.phone !== null && o.phone !== '') {
+      throw new ValidationError('Bu rol telefonla davet edilemez; e-posta ile davet edin', 'phone');
+    }
+    const { email, phone } = readContact(o, { emailRequired: !phoneAllowed });
     const startDate = o.startDate == null ? today() : reqDate(o, 'startDate');
     const endDate = o.endDate == null ? undefined : reqDate(o, 'endDate');
     assertDates(startDate, endDate);
@@ -315,11 +334,15 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
     const site = await deps.core.getSite(ctx.apartmentId);
     if (!site) throw new CoreError('not_found', 'Site bulunamadi');
     // Limit Cognito hesabi olusturulmadan once kontrol edilir (davet e-postasi gitmez).
-    await checkStaffCapacity(ctx.apartmentId, { email });
+    await checkStaffCapacity(ctx.apartmentId, { email, phone });
 
-    let account: Awaited<ReturnType<UserDirectory['findOrCreate']>>;
+    const phoneLogin = !!phone && (!email || ((await deps.phoneLoginEnabled?.(ctx.apartmentId)) ?? false));
+    let account: Awaited<ReturnType<typeof resolveAccount>>;
     try {
-      account = await deps.directory.findOrCreate({ email, fullName, sendInvitation: true });
+      account = await resolveAccount(
+        { directory: deps.directory, phones: deps.phones },
+        { email, phone, fullName, sendInvitation: true, phoneLogin, apartmentId: ctx.apartmentId, actorId: ctx.userId },
+      );
     } catch (err) {
       throw cognitoErrorToResidents(err);
     }
@@ -340,7 +363,8 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
           startDate,
           endDate,
           fullName,
-          email,
+          ...(email ? { email } : {}),
+          ...(phone ? { phone } : {}),
           displayName: fullName,
           updatedAt: ts,
           updatedBy: ctx.userId,
@@ -359,7 +383,8 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
         organizationId: role === 'management_company' ? site.tenantId : undefined,
         displayName: fullName,
         fullName,
-        email,
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
         status: 'active',
         startDate,
         endDate,
@@ -381,9 +406,9 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
     }
     return {
       role: saved,
-      invitation: account.created ? 'sent' : 'existing_user',
+      invitation: account.invitation === 'existing_user' ? 'existing_user' : account.invitation === 'phone' ? 'phone' : 'sent',
       reactivated: !!existing,
-      ...(deps.directory.kind === 'mock' ? { mock: { temporaryPassword: account.temporaryPassword } } : {}),
+      ...(deps.directory.kind === 'mock' ? { mock: account.temporaryPassword ? { temporaryPassword: account.temporaryPassword } : {} } : {}),
     };
   }
 

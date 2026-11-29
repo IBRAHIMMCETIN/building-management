@@ -123,9 +123,18 @@ data "aws_iam_policy_document" "api" {
     }
   }
 
+  # Davet (Adim 5b: telefonla davet ve giris numarasi): AdminCreateUser + AdminGetUser; telefonla
+  # acilan hesaba gorunmeyen kalici sifre (AdminSetUserPassword, FORCE_CHANGE_PASSWORD'da kalmaz) ve
+  # giris numarasi (AdminUpdateUserAttributes: phone_number / phone_number_verified). Silme / grup
+  # yazma yok.
   statement {
-    sid       = "InviteResidents"
-    actions   = ["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"]
+    sid = "InviteResidents"
+    actions = [
+      "cognito-idp:AdminGetUser",
+      "cognito-idp:AdminCreateUser",
+      "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:AdminUpdateUserAttributes",
+    ]
     resources = [aws_cognito_user_pool.main.arn]
   }
 
@@ -257,11 +266,9 @@ resource "aws_lambda_function" "api" {
       DEMO_IP_MAC_KEY_ID = aws_kms_key.demo_ip_hmac.arn
       # Buyuk toplu tahakkuk / sayac onayi arka plan isi (bulk_jobs.tf).
       BULK_JOBS_QUEUE_URL = aws_sqs_queue.bulk_jobs.url
-      # Adim 5a: telefonla giris baslatma ucu (auth_otp.tf). Kod parametreleri tetikleyicilerde.
-      OTP_MAC_KEY_ID         = aws_kms_key.otp_hmac.arn
-      OTP_IP_HOURLY_LIMIT    = tostring(var.otp_ip_hourly_limit)
-      OTP_TICKET_TTL_SECONDS = tostring(var.otp_ticket_ttl_seconds)
-    }, local.payments_env, local.whatsapp_env)
+      # Adim 5a/5b: telefonla giris baslatma ucu ve kullanicinin numara degisikligi kodu ayni OTP
+      # parametrelerini (auth_otp.tf local.otp_env) ve WhatsApp gunluk kotasini kullanir.
+    }, local.payments_env, local.whatsapp_env, local.otp_env, local.whatsapp_quota_env)
   }
 
   tracing_config {

@@ -156,9 +156,9 @@ export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = 
     key: 'auth.phoneOtp',
     area: 'auth',
     label: 'Telefon + WhatsApp kodu ile giriş',
-    description: 'Sakinlerin telefon numarası ve WhatsApp kodu ile girişi (Adım 5).',
+    description:
+      'Sakinler, bina görevlileri ve güvenlik görevlileri cep telefonu numarası ve WhatsApp’a gelen tek kullanımlık kodla giriş yapar; telefonla davet ve kişinin kendi numarasını değiştirmesi açılır. Yönetici, yönetim firması ve denetçi e-posta + şifre + iki adımlı doğrulamayla girmeye devam eder. Kapalıyken herkes e-posta ile girer.',
     defaults: { legacy: false, simple: false },
-    upcoming: true,
   },
   'payments.online': {
     key: 'payments.online',

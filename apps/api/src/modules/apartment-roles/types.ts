@@ -33,6 +33,8 @@ export type ApartmentRole = TableKeys &
     /** Faz 1 (Ekip): e-postayla davet edilen kisinin adi ve e-postasi (davet yenileme bunu kullanir). */
     fullName?: string;
     email?: string;
+    /** Adim 5b: telefonla davet edilen gorevlinin giris numarasi (E.164). */
+    phone?: string;
     /** Rol bitirme gerekcesi (denetim kaydinda da tutulur). */
     endReason?: string;
     status: EntityStatus;
@@ -49,6 +51,12 @@ export const GRANTABLE_BY: Readonly<Partial<Record<string, readonly StaffRole[]>
   management_company: STAFF_ROLES,
   apartment_manager: ['apartment_manager', 'observer', 'building_staff', 'security_guard'],
 };
+
+/**
+ * Adim 5b: telefonla (e-postasiz) davet edilebilen roller. TOTP gerektirmeyen saha rolleri telefon +
+ * WhatsApp koduyla girer; yonetici, yonetim firmasi ve denetci icin e-posta zorunludur.
+ */
+export const PHONE_INVITE_ROLES: readonly StaffRole[] = ['building_staff', 'security_guard'];
 
 /** Apartmani yoneten roller: en az biri guncel kalmali (son yonetici korumasi). */
 export const MANAGING_ROLES: readonly StaffRole[] = ['apartment_manager', 'management_company'];

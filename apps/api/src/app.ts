@@ -65,6 +65,7 @@ import { platformDemoRequestRoutes, publicDemoRequestRoutes } from './modules/de
 import { type PhoneStartDeps, publicPhoneAuthRoutes } from './modules/auth-otp/routes.js';
 import { type DemoRequestService, createDemoRequestService } from './modules/demo-requests/service.js';
 import { meRoutes } from './modules/me/routes.js';
+import { type PhoneChangeService, createLazyPhoneChangeService } from './modules/me/phoneChange.js';
 import { type MeService, createMeService } from './modules/me/service.js';
 import { type PreferencesService, createPreferencesService } from './modules/notifications/preferences.js';
 import { type DeviceService, createDeviceService } from './modules/notifications/devices.js';
@@ -261,6 +262,8 @@ export type AppConfig = {
   demoRequestService?: DemoRequestService;
   /** Adim 5a: telefonla giris baslatma ucu bagimliliklari (testler); verilmezse ortamdan. */
   phoneAuth?: PhoneStartDeps;
+  /** Adim 5b: kullanicinin kendi giris numarasi degisikligi (testlerde sahte bagimliliklarla). */
+  phoneChangeService?: PhoneChangeService;
 };
 
 /** Testlerin sahte servislerle kurdugu uygulama mi? (production `createApp`'e servis vermez.) */
@@ -347,6 +350,9 @@ export function createApp(config: AppConfig) {
       devices: config.deviceService ?? createDeviceService(),
       mfa: mfaService,
       features: siteFeatures,
+      // Adim 5b: kendi giris numarasi degisikligi. Testlerde (sahte servislerle) verilmezse uclar yok.
+      // Uretimde tembel kurulur: OTP_MAC_KEY_ID vb. eksikse acilis bozulmaz, yalnizca bu uclar 503.
+      ...(config.phoneChangeService ? { phone: config.phoneChangeService } : hasInjectedServices(config) ? {} : { phone: createLazyPhoneChangeService() }),
     }),
   );
   app.route('/api/mfa', mfaAdminRoutes({ authenticate, service: mfaService }));
@@ -470,7 +476,9 @@ export function createApp(config: AppConfig) {
   );
   app.route('/api/meter-readings', meterReadingRoutes({ authenticate, service: config.meterReadingService ?? createMeterReadingService() }));
   // Davet, uyelik kurallarini memberships servisinden alir (tek kaynak).
-  const residentsService = config.residentsService ?? createResidentsService({ memberships: membershipService });
+  // Adim 5b: e-posta + telefonla davette hesap turu sitenin `auth.phoneOtp` ozelligine baglidir.
+  const phoneLoginEnabled = async (apartmentId: string) => (await siteFeatures.resolve(apartmentId))['auth.phoneOtp'] === true;
+  const residentsService = config.residentsService ?? createResidentsService({ memberships: membershipService, phoneLoginEnabled });
   app.route('/api/residents', residentRoutes({ authenticate, service: residentsService }));
 
   // Toplu aktarim: yazimlar mevcut servislerle (ayni is kurallari).
@@ -489,7 +497,9 @@ export function createApp(config: AppConfig) {
     '/api/apartment-roles',
     apartmentRoleRoutes({
       authenticate,
-      service: config.apartmentRoleService ?? createApartmentRoleService({ assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) }),
+      service:
+        config.apartmentRoleService ??
+        createApartmentRoleService({ phoneLoginEnabled, assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) }),
     }),
   );
 

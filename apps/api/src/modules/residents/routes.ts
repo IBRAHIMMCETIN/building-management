@@ -12,9 +12,14 @@ export type ResidentsRoutesDeps = { authenticate: Authenticator; service: Reside
  * `/api/residents` - apartmanin kisileri (ad/e-posta) ve sakin daveti.
  * Apartman YALNIZCA JWT `apartmentId` claim'inden gelir.
  *
- *   GET  /         -> { items: [{ userId, fullName, email }] }  (observer: e-posta maskeli)
- *   POST /invite   { unitId, email, fullName, relation, startDate?, residesInUnit?, ownershipShare?, endDate? }
- *                  -> 201 { person, membership, invitation: 'sent' | 'existing_user' }
+ *   GET  /         -> { items: [{ userId, fullName, email?, phone? }] }  (observer: e-posta / telefon maskeli)
+ *   POST /invite   { unitId, email?, phone?, fullName, relation, startDate?, residesInUnit?, ownershipShare?, endDate? }
+ *                  (Adim 5b: email veya phone, en az biri; telefonla davette mesaj gonderilmez)
+ *                  -> 201 { person, membership, invitation: 'sent' | 'pending' | 'phone' | 'existing_user' }
+ *                  409 phone_in_use: numara baska bir kullaniciya kayitli
+ *                  409 phone_mismatch: e-postayla bulunan kisinin farkli bir giris numarasi var
+ *   PATCH /:userId/phone { phone, reason } -> { person }   (Adim 5b: yonetici numara duzeltmesi;
+ *                  gerekce 5-300 karakter, denetim: person.phone_change; kisinin oturumlari dusurulur)
  */
 export function residentRoutes({ authenticate, service }: ResidentsRoutesDeps) {
   const r = new Hono<Env>();
@@ -41,6 +46,11 @@ export function residentRoutes({ authenticate, service }: ResidentsRoutesDeps) {
   r.post('/invite', requireRole(WRITE_ROLES), async (c) =>
     c.json(await service.invite(ctx(c), await readJson(c)), 201),
   );
+
+  r.patch('/:userId/phone', requireRole(WRITE_ROLES), async (c) => {
+    c.header('cache-control', 'no-store');
+    return c.json({ person: await service.correctPhone(ctx(c), c.req.param('userId'), await readJson(c)) });
+  });
 
   return r;
 }

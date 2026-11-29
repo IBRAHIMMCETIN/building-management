@@ -7,6 +7,8 @@ import type { MfaService } from '../mfa/service.js';
 import { DeviceRateLimitError, type DeviceService } from '../notifications/devices.js';
 import { type PreferencesService, whatsappView } from '../notifications/preferences.js';
 import type { MeService } from './service.js';
+import { PhoneChangeError, type PhoneChangeService } from './phoneChange.js';
+import { PhoneInUseError } from '../identity/phoneIdentity.js';
 import { type SiteFeatureReader, featureAllowed, featureDisabledBody } from '../features/guard.js';
 import type { FeatureKey } from '../features/catalog.js';
 
@@ -26,6 +28,8 @@ export type MeRoutesDeps = {
    * kapaliysa ilgili uclar 403 feature_disabled. Yonetim rolleri (zorunlu MFA dahil) etkilenmez.
    */
   features?: SiteFeatureReader;
+  /** Adim 5b: kullanicinin kendi giris numarasi degisikligi (WhatsApp koduyla); verilmezse uclar yok. */
+  phone?: PhoneChangeService;
 };
 
 /**
@@ -56,13 +60,26 @@ export type MeRoutesDeps = {
  *   POST /mfa/totp/setup     -> { secretCode, otpauthUri, issuer, account }   (AssociateSoftwareToken)
  *   POST /mfa/totp/verify      { code, deviceName? } -> { enabled: true }
  *                               (VerifySoftwareToken + SetUserMFAPreference; denetim: mfa.totp.enable)
+ * Adim 5b - kullanicinin kendi giris numarasi (aktif sitede `auth.phoneOtp` acik olmali; degilse 403):
+ *   GET  /phone          -> { phone? (maskeli), pending? }
+ *   POST /phone/start      { phone } -> { phone (maskeli), codeLength, expiresInSeconds, attemptsLeft }
+ *                          (yeni numaraya WhatsApp giris kodu; 409 phone_in_use / phone_unchanged, 429 rate_limited)
+ *   POST /phone/verify     { code } -> { phone (maskeli) }  (400 otp_invalid + attemptsLeft, 400 otp_expired, 429 otp_locked)
  * Kurulum uclari kullanicinin Cognito access token'ini `X-Cognito-Access-Token` basliginda
  * ister (yoksa Authorization'daki token denenir). Basarili kurulumdan sonra istemci token'i
  * yenilemelidir (`mfa_enabled` claim'i).
  */
-export function meRoutes({ identify, service, preferences, devices, mfa, features }: MeRoutesDeps) {
+export function meRoutes({ identify, service, preferences, devices, mfa, features, phone }: MeRoutesDeps) {
   const r = new Hono<MeEnv>();
-  r.onError(handleError);
+  r.onError((err, c) => {
+    if (err instanceof PhoneChangeError) {
+      c.header('cache-control', 'no-store');
+      if (err.code === 'rate_limited') c.header('retry-after', '900');
+      return c.json({ error: err.code, message: err.message, ...(err.attemptsLeft !== undefined ? { attemptsLeft: err.attemptsLeft } : {}) }, err.httpStatus);
+    }
+    if (err instanceof PhoneInUseError) return c.json({ error: err.code, message: err.message }, 409);
+    return handleError(err, c);
+  });
   r.use('*', async (c, next) => {
     const identity = await identify(c);
     if (!identity) return c.json({ error: 'unauthorized' }, 401);
@@ -142,6 +159,34 @@ export function meRoutes({ identify, service, preferences, devices, mfa, feature
       }
     });
     r.delete('/devices/:deviceId', async (c) => c.json(await devices.remove(c.get('identity').userId, c.req.param('deviceId'))));
+  }
+
+  if (phone) {
+    // Giris numarasi yalnizca telefonla girisin acik oldugu sitede anlamlidir (baglam yoksa 403).
+    const phoneFeature: MiddlewareHandler<MeEnv> = async (c, next) => {
+      const claims = c.get('identity').claims;
+      if (!claims?.apartmentId || !(await featureAllowed(features, claims, 'auth.phoneOtp'))) {
+        c.header('cache-control', 'no-store');
+        return c.json(featureDisabledBody('auth.phoneOtp'), 403);
+      }
+      await next();
+    };
+    r.use('/phone', phoneFeature);
+    r.use('/phone/*', phoneFeature);
+    r.get('/phone', async (c) => {
+      c.header('cache-control', 'no-store');
+      return c.json(await phone.status(c.get('identity')));
+    });
+    r.post('/phone/start', async (c) => {
+      const body = await c.req.json().catch(() => undefined);
+      c.header('cache-control', 'no-store');
+      return c.json(await phone.start(c.get('identity'), body));
+    });
+    r.post('/phone/verify', async (c) => {
+      const body = await c.req.json().catch(() => undefined);
+      c.header('cache-control', 'no-store');
+      return c.json(await phone.verify(c.get('identity'), body));
+    });
   }
 
   if (mfa) {
