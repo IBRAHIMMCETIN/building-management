@@ -33,6 +33,7 @@ import { type BulkJobService, createBulkJobService } from '../modules/bulkjobs/s
 import { createDynamoDeviceRepository } from '../modules/notifications/devices.js';
 import { expoClientFromEnv, pushChannelMode } from '../modules/notifications/push.js';
 import { type ReceiptCheckResult, checkPushReceipts, createDynamoReceiptStore } from '../modules/notifications/push-receipts.js';
+import { type WhatsAppChannel, createWhatsAppChannelFromEnv } from '../modules/whatsapp/channel.js';
 import { type SubscriptionService, createSubscriptionService } from '../modules/subscriptions/service.js';
 
 /**
@@ -123,6 +124,8 @@ export const JOBS = [
   'ticket_maintenance',
   'push_receipts',
   'subscriptions',
+  // Adim 5a: gunluk WhatsApp kotasini asip ertesi gune kayan mesajlar (whatsapp/quota.ts).
+  'whatsapp_deferred',
 ] as const;
 export type Job = (typeof JOBS)[number];
 
@@ -229,6 +232,8 @@ export type SchedulerDeps = {
   payments: Pick<PaymentsService, 'reconcile' | 'reconcileRefunds'> | null;
   /** Mobil bildirim makbuz kontrolu (null: PUSH_CHANNEL=off). Verilmezse ortamdan kurulur. */
   pushReceipts: { run(): Promise<ReceiptCheckResult> } | null;
+  /** Adim 5a: ertelenen WhatsApp mesajlari (null: WHATSAPP_PROVIDER=disabled). Verilmezse ortamdan kurulur. */
+  whatsapp: Pick<WhatsAppChannel, 'releaseDeferred'> | null;
   /** P4: platform transferi izleme (null: online odeme kapali). */
   payouts: Pick<PayoutService, 'detectReturned' | 'processResends'> | null;
   /** P4: platform komisyon faturasi taslaklari (null: online odeme kapali). */
@@ -282,6 +287,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     invoices?: SchedulerDeps['invoices'];
     bulkJobs?: SchedulerDeps['bulkJobs'];
     pushReceipts?: SchedulerDeps['pushReceipts'];
+    whatsapp?: SchedulerDeps['whatsapp'];
   } = {};
   const lazyOps: { outbox?: SchedulerDeps['outbox']; auditor?: SchedulerDeps['auditor']; auditChain?: SchedulerDeps['auditChain']; metrics?: MetricsEmitter; fanout?: JobFanout | null } = {};
   const now = overrides.now ?? (() => new Date());
@@ -384,6 +390,24 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     const deps = { store: createDynamoReceiptStore(now), client: expoClientFromEnv(), devices: createDynamoDeviceRepository(), now, log };
     return (lazy.pushReceipts = { run: () => checkPushReceipts(deps) });
   };
+
+  const whatsapp = (): SchedulerDeps['whatsapp'] => {
+    if (lazy.whatsapp !== undefined) return lazy.whatsapp;
+    if (overrides.whatsapp !== undefined) return (lazy.whatsapp = overrides.whatsapp);
+    return (lazy.whatsapp = createWhatsAppChannelFromEnv(process.env, { now }));
+  };
+
+  /** Adim 5a: kotayi asip bugune ertelenen WhatsApp mesajlari (tum apartmanlar icin tek tur). */
+  async function runWhatsAppDeferred(day: string): Promise<SiteOutcome> {
+    const channel = whatsapp();
+    if (!channel) return { apartmentId: '_whatsapp', status: 'skipped', reason: 'whatsapp_disabled' };
+    try {
+      const r = await channel.releaseDeferred(day);
+      return { apartmentId: '_whatsapp', status: 'done', detail: { date: day, ...r } };
+    } catch (err) {
+      return { apartmentId: '_whatsapp', status: 'failed', error: errorText(err) };
+    }
+  }
 
   /** Mobil bildirim makbuzlari: tum apartmanlar icin tek tur (saat kovalari apartmandan bagimsiz). */
   async function runPushReceipts(): Promise<SiteOutcome> {
@@ -672,6 +696,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
       case 'outbox_sweep':
       case 'payout_returns':
       case 'push_receipts':
+      case 'whatsapp_deferred':
         return { apartmentId, status: 'skipped', reason: 'not_site_job' };
     }
   }
@@ -680,6 +705,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     if (message.job === 'outbox_sweep') return [await runSweep()];
     if (message.job === 'payout_returns') return [await runPayoutReturns()];
     if (message.job === 'push_receipts') return [await runPushReceipts()];
+    if (message.job === 'whatsapp_deferred') return [await runWhatsAppDeferred(istanbulDate(message.scheduledTime))];
     const day = istanbulDate(message.scheduledTime);
     // Abonelik ayari tur basinda BIR kez (kapaliyken / okunamazken abonelik okunmaz, is erken biter).
     const billing = message.job === 'subscriptions' || READ_ONLY_SKIP_JOBS.includes(message.job) ? await billingFlags() : BILLING_OFF;

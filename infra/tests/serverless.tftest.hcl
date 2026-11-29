@@ -1025,7 +1025,7 @@ run "bank_iban_hmac" {
         actions   = toset(st.actions)
         resources = toset(st.resources)
         ctx       = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"]
-      } if st.sid != "DemoIpMac" && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
+      } if !contains(["DemoIpMac", "OtpMac"], st.sid) && anytrue([for a in st.actions : startswith(a, "kms:")])] ==
       [{
         sid       = "BankIbanMac"
         actions   = toset(["kms:GenerateMac"])
@@ -2023,4 +2023,185 @@ run "rejects_invalid_whatsapp_phone_number_id" {
   }
 
   expect_failures = [var.whatsapp_phone_number_id]
+}
+
+# ---------------------------------------------------------------------------
+# Adim 5a - telefon + WhatsApp kodu ile giris (auth_otp.tf) ve WhatsApp gunluk kotasi
+# ---------------------------------------------------------------------------
+
+run "phone_otp_cognito_and_triggers" {
+  command = plan
+
+  variables {
+    environment                  = "dev"
+    dynamodb_deletion_protection = false
+  }
+
+  override_resource {
+    target          = aws_kms_key.otp_hmac
+    override_during = plan
+    values = {
+      arn    = "arn:aws:kms:eu-central-1:123456789012:key/7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+      key_id = "7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+    }
+  }
+
+  assert {
+    condition = (
+      toset(aws_cognito_user_pool.main.alias_attributes) == toset(["email", "phone_number"]) &&
+      try(length(aws_cognito_user_pool.main.username_attributes), 0) == 0
+    )
+    error_message = "Havuz e-posta ve telefonu takma ad olarak kullanmali (kullanici adi UUID)"
+  }
+  assert {
+    condition = (
+      contains(aws_cognito_user_pool_client.web.explicit_auth_flows, "ALLOW_CUSTOM_AUTH") &&
+      contains(aws_cognito_user_pool_client.web.explicit_auth_flows, "ALLOW_USER_SRP_AUTH") &&
+      !contains(aws_cognito_user_pool_client.web.explicit_auth_flows, "ALLOW_USER_PASSWORD_AUTH") &&
+      aws_cognito_user_pool_client.web.auth_session_validity == 5 &&
+      contains(aws_cognito_user_pool_client.web.read_attributes, "phone_number_verified") &&
+      !contains(aws_cognito_user_pool_client.web.write_attributes, "phone_number")
+    )
+    error_message = "Web istemcisi SRP + CUSTOM_AUTH (sifre duz metin akisi yok), 5 dk oturum; telefon istemciden yazilamaz"
+  }
+  assert {
+    condition = (
+      toset(keys(aws_lambda_function.auth_challenge)) == toset(["define", "create", "verify"]) &&
+      alltrue([for k, f in aws_lambda_function.auth_challenge : f.handler == "auth-challenge.${k}" && f.timeout == 5])
+    )
+    error_message = "Uc tetikleyici Lambda'si auth-challenge.<define|create|verify> ve 5 sn zaman asimiyla"
+  }
+  assert {
+    condition = (
+      aws_lambda_function.auth_challenge["create"].environment[0].variables.OTP_MAC_KEY_ID == "arn:aws:kms:eu-central-1:123456789012:key/7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6" &&
+      aws_lambda_function.auth_challenge["create"].environment[0].variables.OTP_CODE_LENGTH == "6" &&
+      aws_lambda_function.auth_challenge["create"].environment[0].variables.OTP_MAX_ATTEMPTS == "3" &&
+      aws_lambda_function.auth_challenge["create"].environment[0].variables.OTP_PHONE_DAILY_LIMIT == "10" &&
+      aws_lambda_function.auth_challenge["create"].environment[0].variables.WHATSAPP_OTP_RESERVE == "50" &&
+      !contains(keys(aws_lambda_function.auth_challenge["create"].environment[0].variables), "OTP_DEV_FIXED_CODE") &&
+      aws_lambda_function.api.environment[0].variables.OTP_MAC_KEY_ID == "arn:aws:kms:eu-central-1:123456789012:key/7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6" &&
+      aws_lambda_function.api.environment[0].variables.OTP_IP_HOURLY_LIMIT == "20"
+    )
+    error_message = "OTP parametreleri tetikleyicilere ve baslatma ucuna Terraform degiskenlerinden gelmeli; sabit kod yok"
+  }
+  assert {
+    condition = (
+      aws_kms_key.otp_hmac.key_usage == "GENERATE_VERIFY_MAC" &&
+      aws_kms_key.otp_hmac.customer_master_key_spec == "HMAC_256" &&
+      alltrue([
+        for doc in [data.aws_iam_policy_document.api, data.aws_iam_policy_document.auth_challenge] :
+        [for st in doc.statement : {
+          actions   = toset(st.actions)
+          resources = toset(st.resources)
+          ctx       = [for c in st.condition : "${c.test}|${c.variable}|${join(",", c.values)}"]
+          } if st.sid == "OtpMac"] == [{
+          actions   = toset(["kms:GenerateMac"])
+          resources = toset(["arn:aws:kms:eu-central-1:123456789012:key/7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"])
+          ctx       = ["StringEquals|kms:MacAlgorithm|HMAC_SHA_256"]
+        }]
+      ])
+    )
+    error_message = "OTP HMAC anahtari: API ve tetikleyiciler yalnizca HMAC_SHA_256 ile GenerateMac"
+  }
+  assert {
+    condition = (
+      [for st in data.aws_iam_policy_document.auth_challenge.statement : {
+        actions = toset(st.actions)
+        keys    = toset(flatten([for c in st.condition : c.values if c.variable == "dynamodb:LeadingKeys"]))
+      } if st.sid == "OtpCounters"] == [{ actions = toset(["dynamodb:PutItem", "dynamodb:UpdateItem"]), keys = toset(["OTPTHR#*", "OTPTKT#*", "WAQUOTA#*"]) }] &&
+      length([
+        for st in data.aws_iam_policy_document.auth_challenge.statement : st
+        if coalesce(st.effect, "Allow") == "Allow" && length(setintersection(toset(st.actions), toset(["dynamodb:DeleteItem", "dynamodb:Scan", "dynamodb:BatchWriteItem"]))) > 0
+      ]) == 0 &&
+      [for st in data.aws_iam_policy_document.auth_challenge_groups.statement : toset(st.actions)] == [toset(["cognito-idp:AdminListGroupsForUser"])]
+    )
+    error_message = "Tetikleyiciler yalnizca OTP sayaci / bilet / kota bolumlerine yazabilmeli; Cognito'da yalnizca grup okuma"
+  }
+  assert {
+    condition = (
+      toset(keys(aws_apigatewayv2_route.public_phone_auth)) == toset(["POST /api/public/auth/phone/start"]) &&
+      alltrue([for r in aws_apigatewayv2_route.public_phone_auth : r.authorization_type == "NONE"]) &&
+      anytrue([for rs in aws_apigatewayv2_stage.default.route_settings : rs.route_key == "POST /api/public/auth/phone/start" && rs.throttling_rate_limit == 5 && rs.throttling_burst_limit == 10])
+    )
+    error_message = "Telefonla giris baslatma ucu kimliksiz ve rota bazli throttling (5/10) ile"
+  }
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.otp_send_failed.metric_name == "OtpSendFailed" &&
+      aws_cloudwatch_metric_alarm.otp_rate_limited.metric_name == "OtpRateLimited" &&
+      aws_cloudwatch_metric_alarm.otp_locked.metric_name == "OtpLocked" &&
+      length(aws_cloudwatch_metric_alarm.whatsapp_quota_near_limit) == 0
+    )
+    error_message = "OTP alarmlari tanimli; WhatsApp kapaliyken kota alarmi yok"
+  }
+  assert {
+    condition     = !contains(keys(aws_scheduler_schedule.jobs), "whatsapp_deferred")
+    error_message = "WhatsApp kapaliyken ertelenen mesaj isi zamanlanmamali"
+  }
+}
+
+run "phone_otp_whatsapp_quota" {
+  command = plan
+
+  variables {
+    environment                  = "dev"
+    dynamodb_deletion_protection = false
+    whatsapp_provider            = "mock"
+    otp_dev_fixed_code           = "111111"
+  }
+
+  assert {
+    condition = (
+      aws_scheduler_schedule.jobs["whatsapp_deferred"].schedule_expression == "cron(0 9 * * ? *)" &&
+      jsondecode(aws_scheduler_schedule.jobs["whatsapp_deferred"].target[0].input).job == "whatsapp_deferred"
+    )
+    error_message = "WhatsApp acikken ertelenen mesajlar her gun 09:00'da gonderilmeli"
+  }
+  assert {
+    condition = (
+      aws_lambda_function.notification_worker.environment[0].variables.WHATSAPP_DAILY_RECIPIENT_LIMIT == "250" &&
+      aws_lambda_function.scheduler_worker.environment[0].variables.WHATSAPP_DAILY_RECIPIENT_LIMIT == "250" &&
+      aws_lambda_function.scheduler_worker.environment[0].variables.WHATSAPP_PROVIDER == "mock" &&
+      aws_lambda_function.auth_challenge["create"].environment[0].variables.OTP_DEV_FIXED_CODE == "111111"
+    )
+    error_message = "Kota degiskenleri worker / scheduler'a; sabit gelistirme kodu yalnizca mock + dev"
+  }
+  assert {
+    condition = (
+      [for st in data.aws_iam_policy_document.notification_worker.statement : {
+        actions = toset(st.actions)
+        keys    = toset(flatten([for c in st.condition : c.values if c.variable == "dynamodb:LeadingKeys"]))
+      } if st.sid == "WhatsAppQuotaUpdate"] == [{ actions = toset(["dynamodb:UpdateItem"]), keys = toset(["WAQUOTA#*"]) }] &&
+      toset(one([for st in data.aws_iam_policy_document.notification_worker.statement : st.actions if st.sid == "DynamoDb"])) == toset(["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem"])
+    )
+    error_message = "Notification worker yalnizca kota sayacini guncelleyebilmeli"
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.whatsapp_quota_near_limit) == 1 && aws_cloudwatch_metric_alarm.whatsapp_quota_near_limit[0].metric_name == "WhatsAppQuotaNearLimit"
+    error_message = "WhatsApp acikken kota esigi alarmi olmali"
+  }
+}
+
+run "phone_otp_rejects_fixed_code_in_prod" {
+  command = plan
+
+  variables {
+    whatsapp_provider  = "mock"
+    otp_dev_fixed_code = "111111"
+  }
+
+  expect_failures = [aws_kms_key.otp_hmac]
+}
+
+run "phone_otp_rejects_reserve_over_limit" {
+  command = plan
+
+  variables {
+    environment                    = "dev"
+    dynamodb_deletion_protection   = false
+    whatsapp_daily_recipient_limit = 50
+    whatsapp_otp_reserve           = 50
+  }
+
+  expect_failures = [aws_kms_key.otp_hmac]
 }

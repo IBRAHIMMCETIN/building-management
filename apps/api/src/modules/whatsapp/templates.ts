@@ -55,6 +55,36 @@ export type WhatsAppTemplateName = keyof typeof WHATSAPP_TEMPLATES;
 
 export type WhatsAppMessage = { name: WhatsAppTemplateName; language: typeof WHATSAPP_LANGUAGE; params: string[] };
 
+/**
+ * Adim 5a - giris kodu sablonu (Meta "Authentication" kategorisi; bildirim sablonlarindan ayri).
+ *
+ * Meta kimlik dogrulama sablonlarinda govde metni sabittir (Meta uretir): "{{1}} doğrulama kodunuzdur.
+ * Güvenliğiniz için bu kodu kimseyle paylaşmayın." + "Bu kod 5 dakika içinde geçerliliğini yitirir."
+ * Sablon Meta'da "Kodu kopyala" (copy code) dugmesiyle olusturulur; dugme parametresi de koddur.
+ * Kod loga, teslim kaydina veya baska bir kayda YAZILMAZ.
+ */
+export const WHATSAPP_AUTH_TEMPLATE = {
+  name: 'yonesist_giris_kodu',
+  label: 'Giriş kodu',
+  category: 'AUTHENTICATION',
+  body: '{{1}} doğrulama kodunuzdur. Güvenliğiniz için bu kodu kimseyle paylaşmayın.',
+  footerExpiryMinutes: 5,
+} as const;
+
+export type WhatsAppAuthMessage = {
+  name: typeof WHATSAPP_AUTH_TEMPLATE.name;
+  language: typeof WHATSAPP_LANGUAGE;
+  /** Govdedeki tek parametre ve "Kodu kopyala" dugmesinin degeri: giris kodu. */
+  code: string;
+};
+
+export function authCodeMessage(code: string): WhatsAppAuthMessage {
+  if (!/^\d{4,8}$/.test(code)) throw new Error('Gecersiz giris kodu bicimi');
+  return { name: WHATSAPP_AUTH_TEMPLATE.name, language: WHATSAPP_LANGUAGE, code };
+}
+
+export const isAuthMessage = (m: WhatsAppMessage | WhatsAppAuthMessage): m is WhatsAppAuthMessage => m.name === WHATSAPP_AUTH_TEMPLATE.name;
+
 export type TemplateSkipReason = 'no_template' | 'not_requested' | 'blocked_content';
 
 export type TemplateContext = {

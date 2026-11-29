@@ -62,6 +62,7 @@ import { type SupplierAdvanceService, createSupplierAdvanceService } from './mod
 import { type FinanceService, createFinanceService } from './modules/finance/service.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { platformDemoRequestRoutes, publicDemoRequestRoutes } from './modules/demo-requests/routes.js';
+import { type PhoneStartDeps, publicPhoneAuthRoutes } from './modules/auth-otp/routes.js';
 import { type DemoRequestService, createDemoRequestService } from './modules/demo-requests/service.js';
 import { meRoutes } from './modules/me/routes.js';
 import { type MeService, createMeService } from './modules/me/service.js';
@@ -258,6 +259,8 @@ export type AppConfig = {
   subscriptionService?: SubscriptionService;
   /** Tanitim sayfasi demo talepleri (herkese acik POST + platform listesi; testlerde sahte depoyla). */
   demoRequestService?: DemoRequestService;
+  /** Adim 5a: telefonla giris baslatma ucu bagimliliklari (testler); verilmezse ortamdan. */
+  phoneAuth?: PhoneStartDeps;
 };
 
 /** Testlerin sahte servislerle kurdugu uygulama mi? (production `createApp`'e servis vermez.) */
@@ -312,6 +315,9 @@ export function createApp(config: AppConfig) {
   const demoRequestService = config.demoRequestService ?? createDemoRequestService({ metrics });
   app.route('/api/public/demo-requests', publicDemoRequestRoutes({ service: demoRequestService }));
   app.route('/api/platform/demo-requests', platformDemoRequestRoutes({ authenticate, service: demoRequestService }));
+
+  // Adim 5a: telefon + WhatsApp kodu ile giris baslatma (kimliksiz; API Gateway'de JWT'siz ayri rota).
+  app.route('/api/public/auth/phone', publicPhoneAuthRoutes({ metrics, ...config.phoneAuth }));
 
   // Adim 1 uclari (tum korumali modul rotalarindan once). Yonetici gorunumu plan iznini de yansitir.
   const featureService =

@@ -71,6 +71,15 @@ locals {
     }
   } : {}
 
+  # Adim 5a: gunluk WhatsApp kotasina takilip ertesi gune kalan bildirimleri gonder (kota sifirlandiktan
+  # sonra, mesai basinda). Yalnizca WhatsApp kanali aciksa.
+  whatsapp_jobs = local.whatsapp_enabled ? {
+    whatsapp_deferred = {
+      cron        = "cron(0 9 * * ? *)"
+      description = "Her gun 09:00 - dunku WhatsApp kotasina takilip ertelenen bildirimleri gonder"
+    }
+  } : {}
+
   # Suprucu bu yastan genc outbox kayitlarina dokunmaz (relay'e birakir).
   outbox_sweep_min_age_seconds = 120
 }
@@ -245,6 +254,16 @@ data "aws_iam_policy_document" "scheduler_worker" {
     }
   }
 
+  # whatsapp_deferred: Meta erisim anahtari (whatsapp.tf).
+  dynamic "statement" {
+    for_each = local.whatsapp_meta ? [1] : []
+    content {
+      sid       = "ReadWhatsAppSecret"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [local.whatsapp_secret_arn]
+    }
+  }
+
   # payment_reconcile: saglayicidan sonuc sorgulamak icin anahtar okuma.
   dynamic "statement" {
     for_each = local.payments_enabled ? [values(local.payments_secret_arns)] : []
@@ -302,7 +321,7 @@ resource "aws_lambda_function" "scheduler_worker" {
       BULK_JOBS_QUEUE_URL = aws_sqs_queue.bulk_jobs.url
       # Adim 2-2: ledger_audit site basina mesajlarla (fan-out) ayni kuyruga.
       SCHEDULED_JOBS_QUEUE_URL = aws_sqs_queue.jobs.url
-    }, local.payments_env, local.push_env)
+    }, local.payments_env, local.push_env, local.whatsapp_env, local.whatsapp_quota_env)
   }
 
   depends_on = [
@@ -381,7 +400,7 @@ resource "aws_scheduler_schedule_group" "main" {
 # zamanlayici rolunun mevcut tablo/index ve sns:Publish yetkisi yeterlidir (ek IAM yok). Saat dilimi yalnizca cron
 # ifadelerinde anlamlidir; rate() icin verilmez.
 resource "aws_scheduler_schedule" "jobs" {
-  for_each = merge(local.scheduled_jobs, local.payment_jobs, local.push_jobs)
+  for_each = merge(local.scheduled_jobs, local.payment_jobs, local.push_jobs, local.whatsapp_jobs)
 
   name                         = replace(each.key, "_", "-")
   group_name                   = aws_scheduler_schedule_group.main.name

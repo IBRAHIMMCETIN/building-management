@@ -80,6 +80,23 @@ data "aws_iam_policy_document" "notification_worker" {
     }
   }
 
+  # Adim 5a: WhatsApp gunluk farkli alici kotasi (WAQUOTA#<gun> sayaci, kosullu ADD). Kota disi
+  # mesajlar WADEFER# kaydiyla ertesi gune kalir (PutItem yukarida). Yalnizca bu bolum.
+  dynamic "statement" {
+    for_each = local.whatsapp_enabled ? [1] : []
+    content {
+      sid       = "WhatsAppQuotaUpdate"
+      actions   = ["dynamodb:UpdateItem"]
+      resources = [aws_dynamodb_table.main.arn]
+
+      condition {
+        test     = "ForAllValues:StringLike"
+        variable = "dynamodb:LeadingKeys"
+        values   = ["WAQUOTA#*"]
+      }
+    }
+  }
+
   # Expo erisim anahtari (push.tf): yalnizca bu secret.
   dynamic "statement" {
     for_each = local.push_enabled ? [1] : []
@@ -160,7 +177,7 @@ resource "aws_lambda_function" "notification_worker" {
       DYNAMODB_TABLE_NAME = aws_dynamodb_table.main.name
       # EMF metriklerinin `Stack` boyutu (push.tf alarmlari ayni degeri bekler).
       METRICS_STACK = local.name
-    }, local.notification_env, local.push_worker_env, local.whatsapp_env)
+    }, local.notification_env, local.push_worker_env, local.whatsapp_env, local.whatsapp_quota_env)
   }
 
   depends_on = [

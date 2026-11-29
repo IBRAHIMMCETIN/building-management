@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "esbuild src/server.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/server.mjs --banner:js=\"import { createRequire as __bmCreateRequire } from 'node:module'; const require = __bmCreateRequire(import.meta.url);\"",
-    "build:lambda": "esbuild api=src/lambda.ts pre-token=src/lambda-pre-token.ts notification-worker=src/workers/notification-worker.ts scheduler-worker=src/workers/scheduler-worker.ts bulk-worker=src/workers/bulk-worker.ts outbox-relay=src/workers/outbox-relay.ts --bundle --platform=node --target=node24 --format=esm --minify --outdir=dist/lambda --out-extension:.js=.mjs --banner:js=\"import { createRequire as __bmCreateRequire } from 'node:module'; const require = __bmCreateRequire(import.meta.url);\" && node scripts/copy-lambda-assets.mjs",
+    "build:lambda": "esbuild api=src/lambda.ts pre-token=src/lambda-pre-token.ts notification-worker=src/workers/notification-worker.ts scheduler-worker=src/workers/scheduler-worker.ts bulk-worker=src/workers/bulk-worker.ts outbox-relay=src/workers/outbox-relay.ts auth-challenge=src/lambda-auth-challenge.ts --bundle --platform=node --target=node24 --format=esm --minify --outdir=dist/lambda --out-extension:.js=.mjs --banner:js=\"import { createRequire as __bmCreateRequire } from 'node:module'; const require = __bmCreateRequire(import.meta.url);\" && node scripts/copy-lambda-assets.mjs",
     "seed:admin": "tsx scripts/seed-admin.ts",
     "db:init": "tsx scripts/local-db.ts",
     "backfill:sites": "tsx scripts/backfill-site-directory.ts",
@@ -17,7 +17,8 @@
     "backfill:unit-payments": "tsx scripts/backfill-unit-payments.ts",
     "seed:scale-test": "tsx scripts/seed-scale-test.ts",
     "load:test": "tsx scripts/load-test.ts",
-    "fix:receivable-names": "tsx scripts/fix-receivable-names.ts"
+    "fix:receivable-names": "tsx scripts/fix-receivable-names.ts",
+    "dev:phone-login": "node scripts/dev-phone-login.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1163.0",

@@ -39,6 +39,10 @@ function setup(existingSites: Partial<Site>[] = []) {
     },
     now: () => NOW,
     log: (l) => logs.push(l),
+    newUsername: (() => {
+      let n = 0;
+      return () => `uname-${++n}`;
+    })(),
   };
   return { deps, roles, sites, logs };
 }
@@ -51,9 +55,9 @@ describe('seedAdmin', () => {
   it('yeni platform_admin + yeni site + yonetici: Cognito ve DynamoDB kayitlari', async () => {
     cognito.on(AdminGetUserCommand).rejects(notFound());
     cognito
-      .on(AdminCreateUserCommand, { Username: 'ops@x.com' })
+      .on(AdminCreateUserCommand, { Username: 'uname-1' })
       .resolves({ User: { Attributes: [{ Name: 'sub', Value: 'sub-admin' }] } })
-      .on(AdminCreateUserCommand, { Username: 'mgr@x.com' })
+      .on(AdminCreateUserCommand, { Username: 'uname-2' })
       .resolves({ User: { Attributes: [{ Name: 'sub', Value: 'sub-mgr' }] } });
     cognito.on(AdminAddUserToGroupCommand).resolves({});
     cognito.on(AdminUpdateUserAttributesCommand).resolves({});
@@ -72,13 +76,19 @@ describe('seedAdmin', () => {
     expect(sites[0]?.tenantId).toBe('org-1');
     expect(cognito.commandCalls(AdminAddUserToGroupCommand)[0]!.args[0].input).toEqual({
       UserPoolId: POOL,
-      Username: 'ops@x.com',
+      Username: 'uname-1',
       GroupName: 'platform_admin',
     });
+    // Adim 5a: e-posta takma ad; kullanici adi e-posta bicimli degil.
     expect(cognito.commandCalls(AdminCreateUserCommand)[0]!.args[0].input).toMatchObject({
+      Username: 'uname-1',
       DesiredDeliveryMediums: ['EMAIL'],
-      UserAttributes: expect.arrayContaining([{ Name: 'email_verified', Value: 'true' }]),
+      UserAttributes: expect.arrayContaining([
+        { Name: 'email', Value: 'ops@x.com' },
+        { Name: 'email_verified', Value: 'true' },
+      ]),
     });
+    expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)[0]!.args[0].input.Username).toBe('uname-2');
     expect(roles).toHaveLength(1);
     expect(roles[0]).toMatchObject({
       PK: 'APT#site-1',

@@ -57,6 +57,8 @@ export type SeedDeps = {
   createSite: (actor: string, tenantId: string, input: unknown) => Promise<{ siteId: string; name: string }>;
   now: () => Date;
   log: (line: string) => void;
+  /** Adim 5a: Cognito kullanici adi (havuzda e-posta / telefon takma ad; kullanici adi UUID). Test icin. */
+  newUsername?: () => string;
 };
 
 export type SeedResult = {
@@ -72,27 +74,32 @@ function attr(attrs: { Name?: string; Value?: string }[] | undefined, name: stri
   return attrs?.find((a) => a.Name === name)?.Value;
 }
 
-/** Kullaniciyi e-postayla bulur; yoksa olusturur (gecici sifre e-postasi gider). */
+/**
+ * Kullaniciyi e-postayla (takma ad) bulur; yoksa olusturur (gecici sifre e-postasi gider).
+ * Adim 5a: havuz `alias_attributes = ["email", "phone_number"]`; kullanici adi e-posta bicimli
+ * OLAMAZ, UUID verilir. Sonraki Cognito cagrilari gercek kullanici adiyla yapilir.
+ */
 async function ensureUser(
   deps: SeedDeps,
   userPoolId: string,
   email: string,
   dryRun: boolean,
-): Promise<{ userId: string; created: boolean }> {
+): Promise<{ userId: string; created: boolean; username: string }> {
   try {
     const out = await deps.cognito.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: email }));
     const sub = attr(out.UserAttributes, 'sub');
     if (!sub) throw new Error(`Cognito kullanicisinda sub yok: ${email}`);
-    return { userId: sub, created: false };
+    return { userId: sub, created: false, username: out.Username ?? email };
   } catch (err) {
     if (!(err instanceof UserNotFoundException)) throw err;
   }
-  if (dryRun) return { userId: `<yeni:${email}>`, created: true };
+  if (dryRun) return { userId: `<yeni:${email}>`, created: true, username: email };
 
+  const username = (deps.newUsername ?? randomUUID)();
   const out = await deps.cognito.send(
     new AdminCreateUserCommand({
       UserPoolId: userPoolId,
-      Username: email,
+      Username: username,
       UserAttributes: [
         { Name: 'email', Value: email },
         { Name: 'email_verified', Value: 'true' },
@@ -103,7 +110,7 @@ async function ensureUser(
   const sub = attr(out.User?.Attributes, 'sub');
   if (!sub) throw new Error(`Olusturulan kullanicida sub yok: ${email}`);
   deps.log(`Cognito kullanicisi olusturuldu: ${email}`);
-  return { userId: sub, created: true };
+  return { userId: sub, created: true, username };
 }
 
 export async function seedAdmin(options: SeedOptions, deps: SeedDeps): Promise<SeedResult> {
@@ -125,11 +132,9 @@ export async function seedAdmin(options: SeedOptions, deps: SeedDeps): Promise<S
 
   // 1) platform_admin (Cognito group)
   if (options.adminEmail) {
-    const admin = await ensureUser(deps, userPoolId, options.adminEmail, dryRun);
+    const { username, ...admin } = await ensureUser(deps, userPoolId, options.adminEmail, dryRun);
     if (!dryRun) {
-      await deps.cognito.send(
-        new AdminAddUserToGroupCommand({ UserPoolId: userPoolId, Username: options.adminEmail, GroupName: 'platform_admin' }),
-      );
+      await deps.cognito.send(new AdminAddUserToGroupCommand({ UserPoolId: userPoolId, Username: username, GroupName: 'platform_admin' }));
     }
     deps.log(`platform_admin hazir: ${options.adminEmail}`);
     result.admin = { email: options.adminEmail, ...admin };
@@ -160,7 +165,7 @@ export async function seedAdmin(options: SeedOptions, deps: SeedDeps): Promise<S
   result.site = site;
 
   // 3) apartment_manager rol kaydi (GSI1 ile Pre Token Lambda okur)
-  const manager = await ensureUser(deps, userPoolId, options.managerEmail, dryRun);
+  const { username: managerUsername, ...manager } = await ensureUser(deps, userPoolId, options.managerEmail, dryRun);
   let roleCreated = false;
   if (!dryRun) {
     const ts = deps.now().toISOString();
@@ -192,7 +197,7 @@ export async function seedAdmin(options: SeedOptions, deps: SeedDeps): Promise<S
     await deps.cognito.send(
       new AdminUpdateUserAttributesCommand({
         UserPoolId: userPoolId,
-        Username: options.managerEmail,
+        Username: managerUsername,
         UserAttributes: [
           { Name: 'custom:active_apartment', Value: site.siteId },
           { Name: 'custom:active_role', Value: 'apartment_manager' },

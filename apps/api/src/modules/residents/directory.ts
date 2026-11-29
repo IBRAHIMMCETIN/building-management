@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import {
   AdminCreateUserCommand,
   AdminGetUserCommand,
+  AliasExistsException,
   type AttributeType,
   CognitoIdentityProviderClient,
   UnsupportedUserStateException,
@@ -44,33 +46,40 @@ export class DirectoryUnavailableError extends Error {
 const attr = (attrs: AttributeType[] | undefined, name: string) => attrs?.find((a) => a.Name === name)?.Value;
 
 /**
- * Cognito uygulamasi. Havuz `username_attributes = ["email"]` oldugu icin kullanici adi
- * e-postadir. Gereken IAM: cognito-idp:AdminGetUser, cognito-idp:AdminCreateUser
+ * Cognito uygulamasi. Adim 5a: havuz `alias_attributes = ["email", "phone_number"]`; kullanici adi
+ * UUID'dir (e-posta bicimli kullanici adi bu havuzda REDDEDILIR), e-posta dogrulanmis takma addir.
+ * Arama e-posta takma adiyla (AdminGetUser takma adi kabul eder), yeniden gonderim gercek kullanici
+ * adiyla yapilir. Gereken IAM: cognito-idp:AdminGetUser, cognito-idp:AdminCreateUser
  * (davet yeniden gonderme de AdminCreateUser + MessageAction=RESEND ile yapilir).
  */
 export function createCognitoDirectory(
   userPoolId: string,
   client: Pick<CognitoIdentityProviderClient, 'send'> = new CognitoIdentityProviderClient({}),
+  newUsername: () => string = randomUUID,
 ): UserDirectory {
   const kind = 'cognito' as const;
-  async function find(email: string): Promise<string | undefined> {
+  async function lookup(email: string): Promise<{ sub: string | undefined; username: string } | undefined> {
     try {
       const out = await client.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: email }));
-      return attr(out.UserAttributes, 'sub');
+      return { sub: attr(out.UserAttributes, 'sub'), username: out.Username ?? email };
     } catch (err) {
       if (err instanceof UserNotFoundException) return undefined;
       throw err;
     }
   }
+  const find = async (email: string) => (await lookup(email))?.sub;
 
   return {
     kind,
     async resendInvitation(email) {
+      // Kullanici yoksa RESEND de UserNotFoundException verirdi: ayni hata korunur.
+      const user = await lookup(email);
+      if (!user) throw new UserNotFoundException({ message: 'Kullanici bulunamadi', $metadata: {} });
       try {
         await client.send(
           new AdminCreateUserCommand({
             UserPoolId: userPoolId,
-            Username: email,
+            Username: user.username,
             MessageAction: 'RESEND',
             DesiredDeliveryMediums: ['EMAIL'],
           }),
@@ -90,7 +99,7 @@ export function createCognitoDirectory(
         const out = await client.send(
           new AdminCreateUserCommand({
             UserPoolId: userPoolId,
-            Username: email,
+            Username: newUsername(),
             UserAttributes: [
               { Name: 'email', Value: email },
               // Yonetici e-postayi biliyor ve gecici sifre o adrese gidiyor: giris, sahipligi kanitlar.
@@ -106,8 +115,9 @@ export function createCognitoDirectory(
         if (!sub) throw new Error('Olusturulan Cognito kullanicisinda sub yok');
         return { userId: sub, created: true };
       } catch (err) {
-        // Es zamanli iki davet: digeri once olusturduysa onu kullan.
-        if (err instanceof UsernameExistsException) {
+        // Es zamanli iki davet: digeri once olusturduysa onu kullan (dogrulanmis e-posta takma adi
+        // cakismasi AliasExistsException olarak doner).
+        if (err instanceof UsernameExistsException || err instanceof AliasExistsException) {
           const sub = await find(email);
           if (sub) return { userId: sub, created: false };
         }

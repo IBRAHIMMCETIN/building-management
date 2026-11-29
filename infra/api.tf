@@ -185,6 +185,18 @@ data "aws_iam_policy_document" "api" {
     }
   }
 
+  # Adim 5a (auth_otp.tf): telefonla giris baslatma ucu - IP sayac anahtari ve bilet imzasi.
+  statement {
+    sid       = "OtpMac"
+    actions   = ["kms:GenerateMac"]
+    resources = [aws_kms_key.otp_hmac.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:MacAlgorithm"
+      values   = ["HMAC_SHA_256"]
+    }
+  }
+
   # P4: aktarim alicisini SIFRELEME (Decrypt yok); yalnizca payment-payee baglamiyla.
   dynamic "statement" {
     for_each = local.payments_enabled ? [local.payee_kms_key_arn] : []
@@ -245,6 +257,10 @@ resource "aws_lambda_function" "api" {
       DEMO_IP_MAC_KEY_ID = aws_kms_key.demo_ip_hmac.arn
       # Buyuk toplu tahakkuk / sayac onayi arka plan isi (bulk_jobs.tf).
       BULK_JOBS_QUEUE_URL = aws_sqs_queue.bulk_jobs.url
+      # Adim 5a: telefonla giris baslatma ucu (auth_otp.tf). Kod parametreleri tetikleyicilerde.
+      OTP_MAC_KEY_ID         = aws_kms_key.otp_hmac.arn
+      OTP_IP_HOURLY_LIMIT    = tostring(var.otp_ip_hourly_limit)
+      OTP_TICKET_TTL_SECONDS = tostring(var.otp_ticket_ttl_seconds)
     }, local.payments_env, local.whatsapp_env)
   }
 
@@ -482,6 +498,16 @@ resource "aws_apigatewayv2_stage" "default" {
     }
   }
 
+  # Telefonla giris baslatma (auth_otp.tf): kimliksiz; IP basina sinir ayrica uygulamada.
+  dynamic "route_settings" {
+    for_each = local.public_phone_auth_routes
+    content {
+      route_key              = route_settings.value
+      throttling_rate_limit  = var.phone_start_route_rate_limit
+      throttling_burst_limit = var.phone_start_route_burst_limit
+    }
+  }
+
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api_access.arn
     format = jsonencode({
@@ -500,7 +526,7 @@ resource "aws_apigatewayv2_stage" "default" {
   }
 
   # route_settings yalnizca var olan rotalar icin tanimlanabilir.
-  depends_on = [aws_apigatewayv2_route.payments_public, aws_apigatewayv2_route.sensitive, aws_apigatewayv2_route.public_form]
+  depends_on = [aws_apigatewayv2_route.payments_public, aws_apigatewayv2_route.sensitive, aws_apigatewayv2_route.public_form, aws_apigatewayv2_route.public_phone_auth]
 }
 
 resource "aws_lambda_permission" "apigw" {

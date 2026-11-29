@@ -565,3 +565,109 @@ variable "aws_region" {
     error_message = "aws_region gecerli bir AWS bolge kodu olmalidir (ornegin eu-north-1)."
   }
 }
+
+# ---------------------------------------------------------------------------
+# Adim 5a - telefon + WhatsApp kodu ile giris (auth_otp.tf). Varsayilanlar 29.11.2026 karari.
+# ---------------------------------------------------------------------------
+
+variable "otp_code_length" {
+  type        = number
+  default     = 6
+  description = "Giris kodu hanesi."
+  validation {
+    condition     = var.otp_code_length >= 4 && var.otp_code_length <= 8 && floor(var.otp_code_length) == var.otp_code_length
+    error_message = "otp_code_length 4-8 arasi tam sayi olmalidir."
+  }
+}
+
+variable "otp_code_ttl_seconds" {
+  type        = number
+  default     = 300
+  description = "Giris kodunun gecerlilik suresi (sn). Cognito istemci oturumu (auth_session_validity) da bu sureye yuvarlanir."
+  validation {
+    condition     = var.otp_code_ttl_seconds >= 180 && var.otp_code_ttl_seconds <= 900
+    error_message = "otp_code_ttl_seconds 180-900 araliginda olmalidir (Cognito oturumu 3-15 dk)."
+  }
+}
+
+variable "otp_max_attempts" {
+  type        = number
+  default     = 3
+  description = "Bir kod icin en fazla yanlis deneme; sonra oturum duser (her yanlis kod auth.otp_failed, sonuncusu auth.otp_locked)."
+  validation {
+    condition     = var.otp_max_attempts >= 1 && var.otp_max_attempts <= 10
+    error_message = "otp_max_attempts 1-10 araliginda olmalidir."
+  }
+}
+
+variable "otp_phone_window_seconds" {
+  type        = number
+  default     = 900
+  description = "Numara basina kisa sinir penceresi (sn)."
+}
+
+variable "otp_phone_window_limit" {
+  type        = number
+  default     = 3
+  description = "Numara basina kisa pencerede en fazla kod."
+}
+
+variable "otp_phone_daily_limit" {
+  type        = number
+  default     = 10
+  description = "Numara basina gunluk en fazla kod (Istanbul gunu)."
+}
+
+variable "otp_ip_hourly_limit" {
+  type        = number
+  default     = 20
+  description = "IP basina (IPv4 adresi / IPv6 /64) saatlik en fazla giris baslatma (POST /api/public/auth/phone/start)."
+}
+
+variable "otp_ticket_ttl_seconds" {
+  type        = number
+  default     = 300
+  description = "Giris baslatma biletinin gecerlilik suresi (sn)."
+}
+
+variable "otp_dev_fixed_code" {
+  type        = string
+  default     = ""
+  description = "YALNIZCA dev + whatsapp_provider=mock: kod uretilmez, bu sabit kod kullanilir (UI'siz uctan uca deneme). prod'da ve mock disinda reddedilir. Gizli degildir: mock saglayici gercek mesaj gondermez."
+  validation {
+    condition     = can(regex("^([0-9]{4,8})?$", var.otp_dev_fixed_code))
+    error_message = "otp_dev_fixed_code bos ya da 4-8 haneli rakam olmalidir."
+  }
+}
+
+variable "phone_start_route_rate_limit" {
+  type        = number
+  default     = 5
+  description = "POST /api/public/auth/phone/start rota kovasi (platform geneli, saniyede ortalama). Istemci basina sinir uygulamadadir (otp_ip_hourly_limit)."
+}
+
+variable "phone_start_route_burst_limit" {
+  type        = number
+  default     = 10
+  description = "Telefonla giris baslatma rotasinin anlik (burst) siniri."
+}
+
+variable "whatsapp_daily_recipient_limit" {
+  type        = number
+  default     = 250
+  description = "WhatsApp gunluk farkli alici kotasi (Meta dogrulanmamis isletme hesabi: 24 saatte 250). 0: kota kapali (dogrulanmis hesap)."
+  validation {
+    condition     = var.whatsapp_daily_recipient_limit >= 0
+    error_message = "whatsapp_daily_recipient_limit negatif olamaz."
+  }
+}
+
+variable "whatsapp_otp_reserve" {
+  type        = number
+  default     = 50
+  description = "Gunluk kotadan giris kodlarina ayrilan pay. Bildirimler (kota - pay) sinirinda ertesi gune kayar; giris kodu kotaya hic takilmaz."
+  validation {
+    condition     = var.whatsapp_otp_reserve >= 0
+    error_message = "whatsapp_otp_reserve negatif olamaz."
+  }
+}

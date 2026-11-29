@@ -213,31 +213,39 @@ describe('createCognitoDirectory', () => {
     const cognito = mockClient(CognitoIdentityProviderClient);
     cognito.on(AdminGetUserCommand).rejects(new UserNotFoundException({ message: 'yok', $metadata: {} }));
     cognito.on(AdminCreateUserCommand).resolves({ User: { Attributes: [{ Name: 'sub', Value: 'sub-new' }] } });
-    const dir = createCognitoDirectory(POOL, new CognitoIdentityProviderClient({}));
+    const dir = createCognitoDirectory(POOL, new CognitoIdentityProviderClient({}), () => 'uuid-1');
     await expect(dir.findOrCreate({ email: 'a@b.co', fullName: 'A B' })).resolves.toEqual({ userId: 'sub-new', created: true });
     const input = cognito.commandCalls(AdminCreateUserCommand)[0]?.args[0].input;
-    expect(input).toMatchObject({ UserPoolId: POOL, Username: 'a@b.co', DesiredDeliveryMediums: ['EMAIL'] });
+    // Adim 5a: kullanici adi UUID, e-posta dogrulanmis takma ad.
+    expect(input).toMatchObject({ UserPoolId: POOL, Username: 'uuid-1', DesiredDeliveryMediums: ['EMAIL'] });
+    expect(input?.UserAttributes).toContainEqual({ Name: 'email', Value: 'a@b.co' });
+    expect(input?.UserAttributes).toContainEqual({ Name: 'email_verified', Value: 'true' });
     expect(input?.UserAttributes).toContainEqual({ Name: 'name', Value: 'A B' });
     cognito.restore();
   });
 
   it('sessiz olusturma e-posta gondermez (SUPPRESS); davet sonradan RESEND ile gider', async () => {
     const cognito = mockClient(CognitoIdentityProviderClient);
-    cognito.on(AdminGetUserCommand).rejects(new UserNotFoundException({ message: 'yok', $metadata: {} }));
+    cognito
+      .on(AdminGetUserCommand)
+      .rejectsOnce(new UserNotFoundException({ message: 'yok', $metadata: {} }))
+      .resolves({ Username: 'uuid-1', UserAttributes: [{ Name: 'sub', Value: 'sub-new' }] });
     cognito.on(AdminCreateUserCommand).resolves({ User: { Attributes: [{ Name: 'sub', Value: 'sub-new' }] } });
-    const dir = createCognitoDirectory(POOL, new CognitoIdentityProviderClient({}));
+    const dir = createCognitoDirectory(POOL, new CognitoIdentityProviderClient({}), () => 'uuid-1');
     await dir.findOrCreate({ email: 'a@b.co', fullName: 'A B', sendInvitation: false });
     const create = cognito.commandCalls(AdminCreateUserCommand)[0]?.args[0].input;
     expect(create).toMatchObject({ MessageAction: 'SUPPRESS' });
     expect(create).not.toHaveProperty('DesiredDeliveryMediums');
 
     await expect(dir.resendInvitation('a@b.co')).resolves.toBe('sent');
-    expect(cognito.commandCalls(AdminCreateUserCommand)[1]?.args[0].input).toMatchObject({ Username: 'a@b.co', MessageAction: 'RESEND', DesiredDeliveryMediums: ['EMAIL'] });
+    // Yeniden gonderim e-posta takma adiyla bulunan gercek kullanici adiyla.
+    expect(cognito.commandCalls(AdminCreateUserCommand)[1]?.args[0].input).toMatchObject({ Username: 'uuid-1', MessageAction: 'RESEND', DesiredDeliveryMediums: ['EMAIL'] });
     cognito.restore();
   });
 
   it('hesabini etkinlestirmis kullaniciya davet yeniden gonderilmez', async () => {
     const cognito = mockClient(CognitoIdentityProviderClient);
+    cognito.on(AdminGetUserCommand).resolves({ Username: 'uuid-1', UserAttributes: [{ Name: 'sub', Value: 'sub-1' }] });
     cognito.on(AdminCreateUserCommand).rejects(new UnsupportedUserStateException({ message: 'confirmed', $metadata: {} }));
     const dir = createCognitoDirectory(POOL, new CognitoIdentityProviderClient({}));
     await expect(dir.resendInvitation('a@b.co')).resolves.toBe('not_pending');

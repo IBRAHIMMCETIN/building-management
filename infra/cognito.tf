@@ -14,6 +14,13 @@
 #   3. API Gateway JWT authorizer imzayi ve `aud`/`client_id`'yi dogrular; Lambda claim'leri
 #      okur (AUTH_MODE=apigw). Iki token turu da ayni istemciye ait oldugu icin kabul edilir.
 # Tek istisna: `platform_admin` Cognito group'undan gelir.
+#
+# Adim 5a: kullanici adi UUID (sub benzeri), e-posta VE telefon takma ad (alias) olarak girise
+# izin verir. `username_attributes` -> `alias_attributes` gecisi havuzu YENIDEN OLUSTURUR (Cognito
+# bu alani yerinde degistirmez): bkz. docs/runbooks/adim5-cognito-havuz-gecisi.md. Telefon yalnizca
+# `phone_number_verified=true` iken takma ad olarak calisir; dogrulama yonetici daveti / toplu
+# aktarim / kullanicinin OTP ile numara degisikligi (Adim 5b) uzerinden yapilir.
+# Telefonla giris CUSTOM_AUTH tetikleyicileriyledir (auth_otp.tf), SMS kullanilmaz.
 # ---------------------------------------------------------------------------
 
 locals {
@@ -26,9 +33,10 @@ resource "aws_cognito_user_pool" "main" {
   name           = local.name
   user_pool_tier = var.cognito_user_pool_tier
 
-  # Giris e-posta ile. TODO(Faz 5): telefon/SMS OTP icin yerel SMS saglayicisi +
-  # Custom SMS Sender trigger'i (Cognito'nun SNS SMS'i Turkiye'de kisitli/pahali).
-  username_attributes      = ["email"]
+  # Giris: e-posta (sifre + SRP, yonetici rollerinde TOTP) veya dogrulanmis telefon (WhatsApp kodu,
+  # auth_otp.tf). Telefon otomatik dogrulanmaz: Cognito SMS'i gondermez, API AdminUpdateUserAttributes
+  # ile `phone_number_verified=true` yazar (Adim 5b).
+  alias_attributes         = ["email", "phone_number"]
   auto_verified_attributes = ["email"]
 
   username_configuration {
@@ -106,6 +114,11 @@ resource "aws_cognito_user_pool" "main" {
       lambda_arn     = aws_lambda_function.pre_token.arn
       lambda_version = local.pre_token_lambda_version
     }
+
+    # Telefon + WhatsApp kodu (auth_otp.tf).
+    define_auth_challenge          = aws_lambda_function.auth_challenge["define"].arn
+    create_auth_challenge          = aws_lambda_function.auth_challenge["create"].arn
+    verify_auth_challenge_response = aws_lambda_function.auth_challenge["verify"].arn
   }
 
   lifecycle {
@@ -128,12 +141,17 @@ resource "aws_cognito_user_pool_client" "web" {
   name         = "${local.name}-web"
   user_pool_id = aws_cognito_user_pool.main.id
 
-  # Tarayici (SPA) istemcisi: gizli anahtar yok, SRP ile giris.
+  # Tarayici (SPA) / mobil istemci: gizli anahtar yok. SRP (e-posta + sifre) ve CUSTOM_AUTH
+  # (telefon + WhatsApp kodu; istemci CUSTOM_WITHOUT_SRP kullanir).
   generate_secret = false
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH",
+    "ALLOW_CUSTOM_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH",
   ]
+
+  # Kimlik dogrulama oturumu (challenge'lar arasi) kod suresiyle uyumlu (dakika, 3-15).
+  auth_session_validity = local.auth_session_validity_minutes
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
@@ -153,6 +171,7 @@ resource "aws_cognito_user_pool_client" "web" {
     "email_verified",
     "name",
     "phone_number",
+    "phone_number_verified",
     "custom:active_apartment",
     "custom:active_role",
   ]

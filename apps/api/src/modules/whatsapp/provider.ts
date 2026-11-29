@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { GetSecretValueCommand, ResourceNotFoundException, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import type { WhatsAppMessage } from './templates.js';
+import { type WhatsAppAuthMessage, type WhatsAppMessage, isAuthMessage } from './templates.js';
 
 /**
  * Adim 4 - WhatsApp saglayici katmani.
@@ -29,8 +29,20 @@ export const isWhatsAppProviderName = (v: string): v is WhatsAppProviderName => 
 export type WhatsAppSendRequest = {
   /** E.164 (`+905321234567`). */
   to: string;
-  message: WhatsAppMessage;
+  /** Bildirim sablonu veya (Adim 5a) giris kodu sablonu. */
+  message: WhatsAppMessage | WhatsAppAuthMessage;
 };
+
+/** Meta `template` govdesi: giris kodunda govde parametresi + "Kodu kopyala" (url, index 0) dugmesi. */
+export function templateComponents(message: WhatsAppMessage | WhatsAppAuthMessage): unknown[] {
+  if (isAuthMessage(message)) {
+    return [
+      { type: 'body', parameters: [{ type: 'text', text: message.code }] },
+      { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: message.code }] },
+    ];
+  }
+  return [{ type: 'body', parameters: message.params.map((text) => ({ type: 'text', text })) }];
+}
 
 export type WhatsAppProvider = {
   readonly name: Exclude<WhatsAppProviderName, 'disabled'>;
@@ -145,7 +157,7 @@ export function createMetaWhatsAppProvider(options: {
         template: {
           name: message.name,
           language: { code: message.language },
-          components: [{ type: 'body', parameters: message.params.map((text) => ({ type: 'text', text })) }],
+          components: templateComponents(message),
         },
       };
       let res: Awaited<ReturnType<FetchLike>>;
