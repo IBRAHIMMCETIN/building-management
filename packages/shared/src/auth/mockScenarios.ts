@@ -13,6 +13,11 @@ import type { ActiveContext } from './session';
  *                              urettigi gecici sifre de bu bicimdedir (ornek: Gecici12345)
  *   e-postada "+mfa"         -> TOTP adimi (kod: 123456)
  *   sifirlama kodu           -> 123456
+ * Adim 5c - telefonla giris (kod yine 123456; 3 yanlis kodda oturum kilitlenir):
+ *   0555 000 00 00           -> kod gonderilmez (kayitsiz / uygun olmayan numara mesaji)
+ *   0555 000 00 01           -> cok fazla kod istendi (sinir asimi)
+ *   0555 111 00 01           -> bina gorevlisi;  0555 111 00 02 -> guvenlik gorevlisi
+ *   diger cep numaralari     -> daire sakini (API mock dizinindeki `mock-tel-<rakamlar>` kimligi)
  * Oturum saklama (localStorage / guvenli depo) adapter'lardadir:
  * apps/web/src/lib/auth/mockAdapter.ts, apps/mobile/src/lib/auth/mockAdapter.ts.
  */
@@ -86,3 +91,34 @@ export function maskEmail(email: string): string {
   const [local = '', domain = ''] = email.split('@');
   return `${local.slice(0, 1)}***@${domain}`;
 }
+
+// ---------------------------------------------------------------------------
+// Adim 5c - telefonla giris senaryolari
+// ---------------------------------------------------------------------------
+
+/** Kod gonderilmeyen numara (kayitsiz / yonetici / sitede telefonla giris kapali; ayirt edilmez). */
+export const MOCK_PHONE_UNAVAILABLE = '+905550000000';
+/** Sinir asimi senaryosu. */
+export const MOCK_PHONE_RATE_LIMITED = '+905550000001';
+export const MOCK_PHONE_ROLES: Readonly<Record<string, Exclude<Role, 'platform_admin'>>> = {
+  '+905551110001': 'building_staff',
+  '+905551110002': 'security_guard',
+};
+
+/** API mock dizinindeki telefon kimligiyle ayni (apps/api/src/modules/residents/directory.ts `mockPhoneUserId`). */
+export function mockPhoneUserId(phone: string): string {
+  return `mock-tel-${phone.replace(/\D/g, '')}`;
+}
+
+/** Telefonla giris mock token'i (e-posta claim'i yok; `phone_number` var). */
+export function issueMockPhoneToken(phone: string): string {
+  const role = MOCK_PHONE_ROLES[phone] ?? 'resident';
+  return encodeMockToken({
+    sub: mockPhoneUserId(phone),
+    phone_number: phone,
+    role,
+    apartmentId: DEV_APT.apartmentId,
+    exp: Math.floor(Date.now() / 1000) + TTL_SECONDS,
+  });
+}
+

@@ -3,7 +3,7 @@ import { type ReactNode, createContext, useEffect, useMemo, useRef, useSyncExter
 import { FullPageSpinner } from '@/components/ui';
 import { authAdapter } from '@/lib/auth';
 import { needsMfaSetup } from '@/lib/auth/mfa';
-import type { ActiveContext, AuthSession, SessionClaims, SignInStep } from '@/lib/auth/session';
+import type { ActiveContext, AuthSession, PhoneCodeResult, PhoneSignInStart, SessionClaims, SignInStep } from '@/lib/auth/session';
 import { type SupportMode, sessionManager } from '@/lib/auth/sessionManager';
 
 export type AuthContextValue = {
@@ -29,6 +29,10 @@ export type AuthContextValue = {
   signIn: (input: { email: string; password: string }) => Promise<SignInStep>;
   confirmNewPassword: (newPassword: string) => Promise<SignInStep>;
   confirmTotp: (code: string) => Promise<SignInStep>;
+  /** Adim 5c: telefon + WhatsApp kodu ile giris (adapter desteklemiyorsa false). */
+  phoneSignInSupported: boolean;
+  startPhoneSignIn: (phone: string) => Promise<PhoneSignInStart>;
+  confirmPhoneCode: (code: string) => Promise<PhoneCodeResult>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<{ destination?: string }>;
   confirmPasswordReset: (input: { email: string; code: string; newPassword: string }) => Promise<void>;
@@ -81,6 +85,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: (input) => sessionManager.signIn(input).then(resetCache),
       confirmNewPassword: (pw) => sessionManager.confirmNewPassword(pw).then(resetCache),
       confirmTotp: (code) => sessionManager.confirmTotp(code).then(resetCache),
+      phoneSignInSupported: sessionManager.phoneSignInSupported,
+      startPhoneSignIn: (phone) => sessionManager.startPhoneSignIn(phone),
+      confirmPhoneCode: (code) =>
+        sessionManager.confirmPhoneCode(code).then((r) => {
+          if (r.type === 'signedIn') queryClient.clear();
+          return r;
+        }),
       signOut: () => sessionManager.signOut().then(() => queryClient.clear()),
       requestPasswordReset: (email) => authAdapter.requestPasswordReset(email),
       confirmPasswordReset: (input) => authAdapter.confirmPasswordReset(input),

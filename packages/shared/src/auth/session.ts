@@ -11,6 +11,8 @@ export type TokenUse = 'id' | 'access';
 export type SessionClaims = {
   sub: string;
   email?: string;
+  /** Adim 5c: telefonla giris hesabinda dogrulanmis giris numarasi (E.164; `phone_number`). */
+  phone?: string;
   role?: Role;
   apartmentId?: string;
   organizationId?: string;
@@ -50,6 +52,25 @@ export type SignInStep =
   /** Yonetici sifreyi sifirlamis: kodla yeni sifre belirlenmeli. */
   | { type: 'resetPasswordRequired' };
 
+/** Adim 5c: WhatsApp ile gonderilen giris kodu adimi. */
+export type PhoneChallenge = {
+  /** Maskeli numara (`+90 5** *** 45 67`). */
+  phone: string;
+  codeLength: number;
+  expiresInSeconds: number;
+  attemptsLeft: number;
+};
+
+/**
+ * Telefonla giris baslatma sonucu. `unavailable`: kod gonderilmedi (kayitsiz numara, yonetici rolu
+ * veya sitede `auth.phoneOtp` kapali; sebep bilerek ayirt edilmez). Sinir asimi / gonderim hatasi
+ * `AuthFlowError` olarak firlatilir.
+ */
+export type PhoneSignInStart = { type: 'codeSent'; challenge: PhoneChallenge } | { type: 'unavailable' };
+
+/** Kod dogrulama sonucu: yanlis kodda kalan hak; dogru kodda normal giris adimi. */
+export type PhoneCodeResult = { type: 'retry'; attemptsLeft: number } | { type: 'signedIn'; step: SignInStep };
+
 /**
  * Kimlik saglayici soyutlamasi. Cognito (Amplify, SRP) ve yerel mock ayni arayuzu
  * uygular; AuthContext, sessionManager ve apiClient hangisinin bagli oldugunu bilmez.
@@ -71,6 +92,13 @@ export interface AuthAdapter {
    * Pre Token Lambda tercihi yetkilere karsi DOGRULAR; donen oturumun claim'leri esas alinir.
    */
   setActiveContext(current: AuthSession, context: ActiveContext): Promise<AuthSession>;
+  /**
+   * Adim 5c: telefon + WhatsApp koduyla giris (Cognito CUSTOM_WITHOUT_SRP: baslatma bileti, sonra kod).
+   * Istege bagli: uygulamayan adapter'da arayuz telefon sekmesini gostermez.
+   */
+  startPhoneSignIn?(phone: string): Promise<PhoneSignInStart>;
+  /** Ayni giris oturumunda kodu dogrular. */
+  confirmPhoneCode?(code: string): Promise<PhoneCodeResult>;
 }
 
 /**
@@ -122,6 +150,7 @@ export function decodeClaims(token: string): SessionClaims | null {
     return {
       sub: raw.sub,
       email: nonEmpty(raw.email),
+      ...(nonEmpty(raw.phone_number) ? { phone: nonEmpty(raw.phone_number) } : {}),
       role,
       apartmentId: role ? nonEmpty(raw.apartmentId) : undefined,
       organizationId: role ? nonEmpty(raw.organizationId) : undefined,

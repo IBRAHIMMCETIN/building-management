@@ -1,4 +1,4 @@
-import type { ActiveContext, AuthSession, SessionClaims, SignInStep } from '@bm/shared/auth/session';
+import type { ActiveContext, AuthSession, PhoneCodeResult, PhoneSignInStart, SessionClaims, SignInStep } from '@bm/shared/auth/session';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, createContext, use, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useServices } from '@/services';
@@ -12,6 +12,10 @@ export type AuthContextValue = {
   signIn: (input: { email: string; password: string }) => Promise<SignInStep>;
   confirmNewPassword: (newPassword: string) => Promise<SignInStep>;
   confirmTotp: (code: string) => Promise<SignInStep>;
+  /** Adim 5c: telefon + WhatsApp koduyla giris (Cognito adapter'i apiUrl ile kuruluysa veya mock). */
+  phoneSignInSupported: boolean;
+  startPhoneSignIn: (phone: string) => Promise<PhoneSignInStart>;
+  confirmPhoneCode: (code: string) => Promise<PhoneCodeResult>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<{ destination?: string }>;
   confirmPasswordReset: (input: { email: string; code: string; newPassword: string }) => Promise<void>;
@@ -57,6 +61,9 @@ export function AuthProvider({ children, fallback = null }: { children: ReactNod
       signIn: (input) => manager.signIn(input),
       confirmNewPassword: (pw) => manager.confirmNewPassword(pw),
       confirmTotp: (code) => manager.confirmTotp(code),
+      phoneSignInSupported: manager.phoneSignInSupported,
+      startPhoneSignIn: (phone) => manager.startPhoneSignIn(phone),
+      confirmPhoneCode: (code) => manager.confirmPhoneCode(code),
       signOut: () => manager.signOut(),
       requestPasswordReset: (email) => manager.requestPasswordReset(email),
       confirmPasswordReset: (input) => manager.confirmPasswordReset(input),

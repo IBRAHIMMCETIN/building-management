@@ -1,7 +1,8 @@
 import { env } from '@/config/env';
 import { AuthRequiredError } from '@/lib/api/errors';
+import { AuthFlowError } from './errors';
 import { authAdapter } from './index';
-import { type ActiveContext, type AuthSession, type SignInStep, apiTokenFor, isExpiring } from './session';
+import { type ActiveContext, type AuthSession, type PhoneCodeResult, type PhoneSignInStart, type SignInStep, apiTokenFor, isExpiring } from './session';
 
 /**
  * Platform yoneticisinin destek modu: istekler `X-Support-Session` ile o apartmana SALT OKUNUR
@@ -156,6 +157,24 @@ class SessionManager {
 
   async confirmTotp(code: string): Promise<SignInStep> {
     return this.applyStep(await authAdapter.confirmTotp(code));
+  }
+
+  /** Adim 5c: telefon + WhatsApp koduyla giris uygulanabilir mi (adapter destekliyor mu)? */
+  get phoneSignInSupported(): boolean {
+    return typeof authAdapter.startPhoneSignIn === 'function' && typeof authAdapter.confirmPhoneCode === 'function';
+  }
+
+  async startPhoneSignIn(phone: string): Promise<PhoneSignInStart> {
+    if (!authAdapter.startPhoneSignIn) throw new AuthFlowError('PhoneLoginUnavailable', 'Telefonla giriş bu ortamda kullanılamıyor.');
+    this.expiredNotice = null;
+    return authAdapter.startPhoneSignIn(phone);
+  }
+
+  async confirmPhoneCode(code: string): Promise<PhoneCodeResult> {
+    if (!authAdapter.confirmPhoneCode) throw new AuthFlowError('PhoneLoginUnavailable', 'Telefonla giriş bu ortamda kullanılamıyor.');
+    const result = await authAdapter.confirmPhoneCode(code);
+    if (result.type === 'signedIn') this.applyStep(result.step);
+    return result;
   }
 
   async signOut(): Promise<void> {

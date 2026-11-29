@@ -38,7 +38,8 @@ export const inviteResultSchema = z.object({
 });
 export type RoleInviteResult = z.infer<typeof inviteResultSchema>;
 
-export type RoleInviteInput = { email: string; fullName: string; role: StaffRole; startDate?: string; endDate?: string };
+/** Adim 5b/5c: yonetim rollerinde e-posta zorunlu; bina gorevlisi / guvenlik telefonla (E.164) davet edilebilir. */
+export type RoleInviteInput = { email?: string; phone?: string; fullName: string; role: StaffRole; startDate?: string; endDate?: string };
 export type RoleEndInput = { version: number; reason: string; endDate?: string };
 
 const list = z.object({ items: z.array(apartmentRoleSchema) });

@@ -1,18 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, MailCheck, UserCheck } from 'lucide-react';
+import { CheckCircle2, MailCheck, Smartphone, UserCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { formatTrPhone } from '@bm/shared/auth/phone';
 import { Alert, Button, Dialog, FormField, Input } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import { useInviteResident } from '@/hooks/useUnits';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { applyApiFieldError } from '@/lib/api/formErrors';
 import { cn } from '@/lib/cn';
-import { type InviteForm, type InviteValues, inviteSchema } from './schemas';
+import { type InviteForm, type InviteValues, inviteContact, inviteSchema } from './schemas';
 import type { UnitRow } from './unitRows';
 
 type Props = { row: UnitRow | null; onClose: () => void };
 
-const FIELDS = ['fullName', 'email', 'relation', 'startDate', 'residesInUnit', 'shareNumerator', 'shareDenominator'] as const;
+const FIELDS = ['fullName', 'phone', 'email', 'relation', 'startDate', 'residesInUnit', 'shareNumerator', 'shareDenominator'] as const;
 
 const todayIstanbul = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
 
@@ -20,6 +22,8 @@ const todayIstanbul = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe
 function friendlyMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === 'invitations_disabled') return 'Davet servisi bu ortamda henüz etkin değil. Sistem yöneticisine bildirin.';
+    if (err.code === 'phone_in_use') return 'Bu telefon numarası başka bir kullanıcıya kayıtlı.';
+    if (err.code === 'phone_mismatch') return 'Bu e-postayla kayıtlı kişinin farklı bir giriş numarası var. Numarayı kontrol edin.';
     if (err.status === 409 && /zaten atanmis/i.test(err.message)) return 'Bu kişi bu daireye zaten atanmış.';
     if (err.status === 409 && /kiraci|oturan/i.test(err.message)) {
       return 'Bu dönemde dairede oturan başka biri var (oturan malik ile kiracı aynı anda olamaz). Önceki kaydın çıkış tarihini girin.';
@@ -31,12 +35,14 @@ function friendlyMessage(err: unknown): string {
 
 export function InviteResidentDialog({ row, onClose }: Props) {
   const invite = useInviteResident();
+  const phoneLogin = useFeature('auth.phoneOtp');
   const form = useForm<InviteForm, unknown, InviteValues>({
     resolver: zodResolver(inviteSchema),
-    defaultValues: { fullName: '', email: '', relation: 'tenant', startDate: todayIstanbul(), residesInUnit: false, shareNumerator: '', shareDenominator: '' },
+    defaultValues: { fullName: '', phone: '', email: '', relation: 'tenant', startDate: todayIstanbul(), residesInUnit: false, shareNumerator: '', shareDenominator: '' },
   });
   const { errors } = form.formState;
   const relation = form.watch('relation');
+  const phoneField = form.register('phone');
 
   useEffect(() => {
     if (!row) return;
@@ -44,6 +50,7 @@ export function InviteResidentDialog({ row, onClose }: Props) {
     // Kiracisi olan dairede varsayilan "malik", bos dairede "kiraci" daha olasi.
     form.reset({
       fullName: '',
+      phone: '',
       email: '',
       relation: row.tenants.length > 0 ? 'owner' : 'tenant',
       startDate: todayIstanbul(),
@@ -60,7 +67,7 @@ export function InviteResidentDialog({ row, onClose }: Props) {
       await invite.mutateAsync({
         unitId: row.unit.unitId,
         fullName: v.fullName,
-        email: v.email,
+        ...inviteContact(v),
         relation: v.relation,
         startDate: v.startDate,
         ...(v.relation === 'owner'
@@ -86,11 +93,13 @@ export function InviteResidentDialog({ row, onClose }: Props) {
         <div className="flex flex-col items-center gap-3 py-2 text-center">
           {done.invitation === 'sent' ? (
             <MailCheck className="size-10 text-success" aria-hidden="true" />
+          ) : done.invitation === 'phone' ? (
+            <Smartphone className="size-10 text-success" aria-hidden="true" />
           ) : (
             <UserCheck className="size-10 text-success" aria-hidden="true" />
           )}
           <p className="font-semibold">{done.person.fullName} daireye eklendi</p>
-          {done.mock && (
+          {done.mock && done.invitation !== 'phone' && (
             <Alert>
               <span className="block text-left">
                 <strong>Yerel test (mock):</strong> e-posta gönderilmedi.
@@ -109,10 +118,12 @@ export function InviteResidentDialog({ row, onClose }: Props) {
           <p className="text-small text-muted">
             {done.invitation === 'sent'
               ? `${done.person.email} adresine giriş bilgileri gönderildi. İlk girişte kendi şifresini belirleyecek.`
-              : 'Bu kişinin zaten bir hesabı var; yeni bir e-posta gönderilmedi. Giriş yaptığında bu daireyi görecek.'}
+              : done.invitation === 'phone'
+                ? `Hesap telefonla giriş için açıldı (mesaj gönderilmedi). ${done.person.phone ? formatTrPhone(done.person.phone) : 'Kayıtlı numara'} ile giriş ekranında "Telefon ile" sekmesinden WhatsApp koduyla girebilir.`
+                : 'Bu kişinin zaten bir hesabı var; yeni bir e-posta gönderilmedi. Giriş yaptığında bu daireyi görecek.'}
           </p>
           <div className="flex w-full flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-center">
-            <Button variant="secondary" onClick={() => { invite.reset(); form.reset({ ...form.getValues(), fullName: '', email: '' }); }}>
+            <Button variant="secondary" onClick={() => { invite.reset(); form.reset({ ...form.getValues(), fullName: '', phone: '', email: '' }); }}>
               Başka kişi ekle
             </Button>
             <Button onClick={onClose}>
@@ -154,7 +165,28 @@ export function InviteResidentDialog({ row, onClose }: Props) {
           <FormField label="Ad soyad" error={errors.fullName?.message}>
             <Input autoComplete="off" autoFocus {...form.register('fullName')} />
           </FormField>
-          <FormField label="E-posta" error={errors.email?.message} hint="Giriş bilgileri bu adrese gönderilir.">
+          <FormField
+            label="Cep telefonu"
+            error={errors.phone?.message}
+            hint={
+              phoneLogin
+                ? 'Sakin bu numaraya WhatsApp ile gelen kodla giriş yapar. Telefon veya e-postadan en az biri gerekli.'
+                : 'WhatsApp bildirimleri için. Telefonla giriş sitede açıldığında bu numarayla giriş yapabilir.'
+            }
+          >
+            <Input
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              placeholder="+90 5__ ___ __ __"
+              {...phoneField}
+              onChange={(e) => {
+                e.target.value = formatTrPhone(e.target.value);
+                void phoneField.onChange(e);
+              }}
+            />
+          </FormField>
+          <FormField label="E-posta (isteğe bağlı)" error={errors.email?.message} hint="Girilirse giriş bilgileri bu adrese gönderilir.">
             <Input type="email" inputMode="email" autoComplete="off" {...form.register('email')} />
           </FormField>
           <FormField

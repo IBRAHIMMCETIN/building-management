@@ -1,5 +1,6 @@
 import { AuthRequiredError, NetworkError } from '@bm/shared/api/errors';
 import { AuthFlowError, toAuthFlowError } from '@bm/shared/auth/errors';
+import { createCognitoPhoneFlow } from '@bm/shared/auth/phoneFlow';
 import { type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } from '@bm/shared/auth/session';
 import { Amplify } from 'aws-amplify';
 import {
@@ -26,9 +27,13 @@ import { isAuthRejection, isNetworkFailure } from './errors';
  * Native'de @aws-amplify/react-native (SRP icin native modul + crypto/URL polyfill'leri) gerekir:
  * Expo Go'da CALISMAZ, gelistirme derlemesi (expo-dev-client / EAS) ister. Mock modda bu modul hic
  * yuklenmez (adapter.ts tembel import eder).
+ *
+ * Adim 5c: telefon + WhatsApp kodu (`CUSTOM_WITHOUT_SRP`): API'den bilet, sonra iki ozel challenge.
+ * Akis web ile ortak: packages/shared/src/auth/phoneFlow.ts.
  */
 
-export type CognitoConfig = { userPoolId: string; clientId: string };
+/** `apiUrl`: telefonla giris baslatma ucu icin (EXPO_PUBLIC_API_URL). Verilmezse telefonla giris kapali. */
+export type CognitoConfig = { userPoolId: string; clientId: string; apiUrl?: string };
 
 /** Amplify'in token anahtarlari (aws-amplify TokenStore: `CognitoIdentityServiceProvider.<istemci>.<kullanici>.<token>`). */
 const AMPLIFY_PREFIX = 'CognitoIdentityServiceProvider';
@@ -62,7 +67,7 @@ export function createCognitoAuthAdapter(config: CognitoConfig, storage: KeyValu
         Cognito: {
           userPoolId: config.userPoolId,
           userPoolClientId: config.clientId,
-          loginWith: { email: true },
+          loginWith: { email: true, phone: true },
         },
       },
     });
@@ -97,6 +102,17 @@ export function createCognitoAuthAdapter(config: CognitoConfig, storage: KeyValu
         throw new AuthFlowError(out.nextStep.signInStep, 'Bu giriş adımı henüz desteklenmiyor. Lütfen yöneticinizle iletişime geçin.');
     }
   }
+
+  const phoneFlow = config.apiUrl
+    ? createCognitoPhoneFlow({
+        apiUrl: config.apiUrl,
+        fetchImpl: (...args) => fetch(...args),
+        signIn: (input) => signIn(input),
+        confirmSignIn: (input) => confirmSignIn(input),
+        signOut: () => signOut(),
+        toStep,
+      })
+    : null;
 
   async function guard<T>(fn: () => Promise<T>): Promise<T> {
     ensureConfigured();
@@ -137,6 +153,13 @@ export function createCognitoAuthAdapter(config: CognitoConfig, storage: KeyValu
     confirmNewPassword: (newPassword) => guard(async () => toStep(await confirmSignIn({ challengeResponse: newPassword }))),
 
     confirmTotp: (code) => guard(async () => toStep(await confirmSignIn({ challengeResponse: code }))),
+
+    ...(phoneFlow
+      ? {
+          startPhoneSignIn: (phone: string) => guard(() => phoneFlow.start(phone)),
+          confirmPhoneCode: (code: string) => guard(() => phoneFlow.confirm(code)),
+        }
+      : {}),
 
     async refresh() {
       let session: AuthSession | null;

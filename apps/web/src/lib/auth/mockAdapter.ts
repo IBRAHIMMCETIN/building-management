@@ -1,5 +1,6 @@
 import { AuthRequiredError } from '@/lib/api/errors';
-import { MOCK_CODE, issueMockToken } from '@bm/shared/auth/mockScenarios';
+import { createMockPhoneFlow } from '@bm/shared/auth/mockPhoneFlow';
+import { MOCK_CODE, issueMockPhoneToken, issueMockToken } from '@bm/shared/auth/mockScenarios';
 import { AuthFlowError } from './errors';
 import { type ActiveContext, type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } from './session';
 
@@ -39,7 +40,16 @@ function issue(email: string, preferred?: ActiveContext): AuthSession {
   return session;
 }
 
-type Persisted = { email: string; preferred?: ActiveContext };
+/** Adim 5c: telefonla giris oturumu (e-posta yok; tek baglam). */
+function issuePhone(phone: string): AuthSession {
+  const token = issueMockPhoneToken(phone);
+  const claims = decodeClaims(token);
+  if (!claims) throw new Error('Mock token üretilemedi');
+  persist({ phone });
+  return { idToken: token, accessToken: token, claims };
+}
+
+type Persisted = { email: string; phone?: undefined; preferred?: ActiveContext } | { phone: string; email?: undefined; preferred?: undefined };
 
 function persist(data: Persisted | null) {
   try {
@@ -60,6 +70,7 @@ function readPersisted(): Persisted | null {
 }
 
 let pending: { email: string; step: 'newPassword' | 'totp' } | null = null;
+const phoneFlow = createMockPhoneFlow({ issue: issuePhone });
 const preferences = new Map<string, ActiveContext>();
 
 // Ag gecikmesi hissi (yukleniyor durumlari gorunsun); testlerde beklenmez.
@@ -69,6 +80,8 @@ export const mockAuthAdapter: AuthAdapter = {
   async restore() {
     const data = readPersisted();
     if (!data) return null;
+    if (data.phone) return issuePhone(data.phone);
+    if (!data.email) return null;
     if (data.preferred) preferences.set(data.email, data.preferred);
     return issue(data.email, data.preferred);
   },
@@ -110,7 +123,18 @@ export const mockAuthAdapter: AuthAdapter = {
     return { type: 'done', session: issue(email) };
   },
 
+  async startPhoneSignIn(phone) {
+    await delay();
+    return phoneFlow.start(phone);
+  },
+
+  async confirmPhoneCode(code) {
+    await delay();
+    return phoneFlow.confirm(code);
+  },
+
   async refresh(current) {
+    if (!current.claims.email && current.claims.phone) return issuePhone(current.claims.phone);
     if (!current.claims.email) throw new AuthRequiredError();
     return issue(current.claims.email, preferences.get(current.claims.email));
   },

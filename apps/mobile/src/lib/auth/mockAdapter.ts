@@ -1,6 +1,7 @@
 import { AuthRequiredError } from '@bm/shared/api/errors';
 import { AuthFlowError } from '@bm/shared/auth/errors';
-import { MOCK_CODE, MOCK_TEMP_PASSWORD_PATTERN, issueMockToken, maskEmail } from '@bm/shared/auth/mockScenarios';
+import { createMockPhoneFlow } from '@bm/shared/auth/mockPhoneFlow';
+import { MOCK_CODE, MOCK_TEMP_PASSWORD_PATTERN, issueMockPhoneToken, issueMockToken, maskEmail } from '@bm/shared/auth/mockScenarios';
 import { type ActiveContext, type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } from '@bm/shared/auth/session';
 import type { KeyValueStorage } from '../storage/types';
 
@@ -9,13 +10,15 @@ import type { KeyValueStorage } from '../storage/types';
  * mock adapter'i ile ortaktir (packages/shared/src/auth/mockScenarios.ts):
  *   resident@dev.local, security_guard@dev.local, building_staff@dev.local, apartment_manager@dev.local,
  *   multi@dev.local (baglam secimi), sifre "Gecici" + 5 rakam (yeni sifre), e-postada "+mfa" (TOTP),
- *   kodlar 123456. Web surumunden (apps/web/src/lib/auth/mockAdapter.ts) farki: saklama asenkron depoda.
+ *   kodlar 123456. Adim 5c: telefonla giris (her numara; kod 123456, 3 yanlis kodda kilit; +90 555 000 00 00
+ *   uygun olmayan numara, +90 555 000 00 01 sinir asimi). Web surumunden (apps/web/src/lib/auth/mockAdapter.ts) farki: saklama asenkron depoda.
  */
 
 const STORAGE_KEY = 'bm.mock-session';
 const PASSWORD_SET_KEY = 'bm.mock-password-set';
 
-type Persisted = { email: string; preferred?: ActiveContext };
+/** Adim 5c: telefonla giris oturumunda e-posta yoktur (tek baglam). */
+type Persisted = { email: string; phone?: undefined; preferred?: ActiveContext } | { phone: string; email?: undefined; preferred?: undefined };
 
 export type MockAdapterOptions = {
   storage: KeyValueStorage;
@@ -61,12 +64,24 @@ export function createMockAuthAdapter({ storage, delayMs = 300 }: MockAdapterOpt
     return { idToken: token, accessToken: token, claims };
   }
 
+  async function issuePhone(phone: string): Promise<AuthSession> {
+    const token = issueMockPhoneToken(phone);
+    const claims = decodeClaims(token);
+    if (!claims) throw new Error('Mock token üretilemedi');
+    await persist({ phone });
+    return { idToken: token, accessToken: token, claims };
+  }
+
+  const phoneFlow = createMockPhoneFlow({ issue: issuePhone });
+
   return {
     async restore() {
       try {
         const raw = await storage.getItem(STORAGE_KEY);
         if (!raw) return null;
         const data = JSON.parse(raw) as Persisted;
+        if (data.phone) return await issuePhone(data.phone);
+        if (!data.email) return null;
         if (data.preferred) preferences.set(data.email, data.preferred);
         return await issue(data.email, data.preferred);
       } catch {
@@ -110,7 +125,18 @@ export function createMockAuthAdapter({ storage, delayMs = 300 }: MockAdapterOpt
       return { type: 'done', session: await issue(email) };
     },
 
+    async startPhoneSignIn(phone) {
+      await delay();
+      return phoneFlow.start(phone);
+    },
+
+    async confirmPhoneCode(code) {
+      await delay();
+      return phoneFlow.confirm(code);
+    },
+
     async refresh(current) {
+      if (!current.claims.email && current.claims.phone) return issuePhone(current.claims.phone);
       if (!current.claims.email) throw new AuthRequiredError();
       return issue(current.claims.email, preferences.get(current.claims.email));
     },

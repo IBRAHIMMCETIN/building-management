@@ -100,7 +100,10 @@ export type CreateUnitInput = {
 export type InviteResidentInput = {
   unitId: string;
   fullName: string;
-  email: string;
+  /** Adim 5b/5c: e-posta veya telefondan en az biri. */
+  email?: string;
+  /** E.164 (+905xxxxxxxxx). Yalnizca telefonla davette mesaj gonderilmez; kisi telefonla giris yapar. */
+  phone?: string;
   relation: 'owner' | 'tenant';
   startDate: string;
   residesInUnit?: boolean;

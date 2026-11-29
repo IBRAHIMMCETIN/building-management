@@ -1,4 +1,5 @@
 import type { ApartmentRoleView, StaffRole } from '@/lib/api/apartmentRoles';
+import { normalizeTrMobile } from '@bm/shared/auth/phone';
 import type { Role } from '@/types/roles';
 
 /**
@@ -60,16 +61,37 @@ export function isLastManager(records: readonly ApartmentRoleView[], target: Pic
 export const personName = (r: ApartmentRoleView) => r.fullName ?? r.displayName ?? 'İsimsiz kullanıcı';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-export type InviteDraft = { fullName: string; email: string; role: StaffRole | ''; startDate: string; endDate: string };
+
+/** Adim 5b/5c: telefonla davet edilebilen ekip rolleri (yonetim rolleri e-posta + sifre + TOTP ile girer). */
+export const PHONE_INVITE_ROLES: readonly StaffRole[] = ['building_staff', 'security_guard'];
+export const phoneInviteAllowed = (role: StaffRole | '') => role !== '' && PHONE_INVITE_ROLES.includes(role);
+
+export type InviteDraft = { fullName: string; email: string; phone?: string; role: StaffRole | ''; startDate: string; endDate: string };
 
 export function inviteErrors(d: InviteDraft): Partial<Record<keyof InviteDraft, string>> {
   const e: Partial<Record<keyof InviteDraft, string>> = {};
+  const email = d.email.trim();
+  const phone = (d.phone ?? '').trim();
   if (d.fullName.trim().length < 2) e.fullName = 'Ad soyad en az 2 karakter olmalı';
-  if (!EMAIL_RE.test(d.email.trim())) e.email = 'Geçerli bir e-posta adresi girin';
+  if (phoneInviteAllowed(d.role)) {
+    // Bina gorevlisi / guvenlik: telefon veya e-postadan en az biri.
+    if (phone && !normalizeTrMobile(phone)) e.phone = 'Geçerli bir cep telefonu girin (örnek 0532 123 45 67)';
+    if (email && !EMAIL_RE.test(email)) e.email = 'Geçerli bir e-posta adresi girin';
+    if (!phone && !email) e.phone = 'Telefon veya e-postadan en az birini girin';
+  } else if (!EMAIL_RE.test(email)) {
+    e.email = 'Geçerli bir e-posta adresi girin';
+  }
   if (!d.role) e.role = 'Rol seçin';
   if (!d.startDate) e.startDate = 'Başlangıç tarihi seçin';
   if (d.endDate && d.startDate && d.endDate < d.startDate) e.endDate = 'Bitiş, başlangıçtan önce olamaz';
   return e;
+}
+
+/** Davet taslagini API govdesine cevirir: telefon yalnizca izinli rollerde ve E.164; bos alan gonderilmez. */
+export function inviteContact(d: Pick<InviteDraft, 'email' | 'phone' | 'role'>): { email?: string; phone?: string } {
+  const email = d.email.trim().toLowerCase();
+  const phone = phoneInviteAllowed(d.role) && d.phone ? normalizeTrMobile(d.phone) : null;
+  return { ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
 }
 
 export function endReasonError(reason: string): string | undefined {

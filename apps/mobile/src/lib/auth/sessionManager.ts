@@ -1,5 +1,16 @@
 import { AuthRequiredError } from '@bm/shared/api/errors';
-import { type ActiveContext, type AuthAdapter, type AuthSession, type SignInStep, type TokenUse, apiTokenFor, isExpiring } from '@bm/shared/auth/session';
+import { AuthFlowError } from '@bm/shared/auth/errors';
+import {
+  type ActiveContext,
+  type AuthAdapter,
+  type AuthSession,
+  type PhoneCodeResult,
+  type PhoneSignInStart,
+  type SignInStep,
+  type TokenUse,
+  apiTokenFor,
+  isExpiring,
+} from '@bm/shared/auth/session';
 import { isAuthRejection } from './errors';
 
 /*
@@ -112,6 +123,24 @@ export class SessionManager {
 
   async confirmTotp(code: string): Promise<SignInStep> {
     return this.applyStep(await this.adapter.confirmTotp(code));
+  }
+
+  /** Adim 5c: kimlik saglayici telefon + WhatsApp koduyla girisi destekliyor mu. */
+  get phoneSignInSupported(): boolean {
+    return typeof this.adapter.startPhoneSignIn === 'function' && typeof this.adapter.confirmPhoneCode === 'function';
+  }
+
+  async startPhoneSignIn(phone: string): Promise<PhoneSignInStart> {
+    if (!this.adapter.startPhoneSignIn) throw new AuthFlowError('PhoneLoginUnavailable', 'Telefonla giriş bu ortamda kullanılamıyor. E-posta ile giriş yapın.');
+    this.expiredNotice = null;
+    return this.adapter.startPhoneSignIn(phone);
+  }
+
+  async confirmPhoneCode(code: string): Promise<PhoneCodeResult> {
+    if (!this.adapter.confirmPhoneCode) throw new AuthFlowError('PhoneLoginUnavailable', 'Telefonla giriş bu ortamda kullanılamıyor. E-posta ile giriş yapın.');
+    const result = await this.adapter.confirmPhoneCode(code);
+    if (result.type === 'signedIn') this.applyStep(result.step);
+    return result;
   }
 
   requestPasswordReset(email: string): Promise<{ destination?: string }> {

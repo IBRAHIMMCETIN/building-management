@@ -93,6 +93,10 @@ function FileStep({ onPreview }: { onPreview: (file: ReadFilesResult, preview: I
           <p className="text-small text-muted">
             Daireleri, malik/kiracıları ve devir bakiyelerini tek dosyadan yükleyin. Hiçbir kayıt önizlemeyi onaylamadan yazılmaz.
           </p>
+          <p className="text-small text-muted">
+            Kişiler sayfasında <strong>Telefon zorunlu</strong>, <strong>E-posta isteğe bağlıdır</strong>. Sakinler bu numaraya WhatsApp ile
+            gelen kodla giriş yapar (sitede telefonla giriş açıkken).
+          </p>
         </div>
         <Button
           variant="secondary"
@@ -281,7 +285,8 @@ function PreviewStep({
       <Card className="flex flex-col gap-3">
         <p className="text-small text-muted">
           {writeCount} kayıt yazılacak. Kullanıcı hesapları <strong>davet e-postası gönderilmeden</strong> açılır; kontrol ettikten sonra
-          aşağıdaki geçmişten davetleri gönderebilirsiniz. Aktarım tek işlemle geri alınabilir (bakiyeler ters kayıtla iptal edilir).
+          aşağıdaki geçmişten davetleri gönderebilirsiniz. Yalnızca telefonu olan kişilere e-posta gitmez; telefon numaralarıyla giriş
+          yaparlar. Aktarım tek işlemle geri alınabilir (bakiyeler ters kayıtla iptal edilir).
         </p>
         <div>
           <Button
@@ -440,7 +445,7 @@ function RunStep({ plan, initial, onDone }: { plan: ImportPlan; initial: ImportR
         <div className="flex flex-col items-start gap-3">
           <Alert tone="success">
             Kayıtlar oluşturuldu. Davet e-postaları henüz gönderilmedi; aşağıdaki geçmişten kontrol edip gönderebilir veya aktarımı geri
-            alabilirsiniz.
+            alabilirsiniz. E-postası olmayan kişiler telefon numaralarıyla (WhatsApp kodu) giriş yapar.
           </Alert>
           <Button variant="secondary" onClick={onDone}>
             Yeni aktarım

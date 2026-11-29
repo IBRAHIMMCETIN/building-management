@@ -1,5 +1,6 @@
 import { MailPlus, Send, UserMinus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { formatTrPhone } from '@bm/shared/auth/phone';
 import { Alert, Badge, Button, Card, Dialog, FilterChips, FormField, Input, Select, Skeleton, Textarea } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useEndRole, useInviteMember, useResendInvite, useTeam, useTeamPermissions } from '@/hooks/useTeam';
@@ -13,9 +14,11 @@ import {
   TEAM_STATUS_META,
   canManageRecord,
   endReasonError,
+  inviteContact,
   inviteErrors,
   isLastManager,
   personName,
+  phoneInviteAllowed,
   teamStatus,
 } from '@/lib/team/model';
 import { ROLE_LABELS, isRole } from '@/types/roles';
@@ -135,6 +138,7 @@ export function TeamPage() {
                     <p className="text-small text-muted">
                       {roleText(r.role)}
                       {r.email ? ` · ${r.email}` : ''}
+                      {r.phone ? ` · ${r.phone.startsWith('+90') && !r.phone.includes('*') ? formatTrPhone(r.phone) : r.phone}` : ''}
                     </p>
                     <p className="text-small text-muted">
                       {r.startDate ? `Başlangıç ${formatDate(r.startDate)}` : ''}
@@ -181,6 +185,8 @@ export function TeamPage() {
 function inviteMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === 'invitations_disabled') return 'Davet servisi bu ortamda henüz etkin değil. Sistem yöneticisine bildirin.';
+    if (err.code === 'phone_in_use') return 'Bu telefon numarası başka bir kullanıcıya kayıtlı.';
+    if (err.code === 'phone_mismatch') return 'Bu e-postayla kayıtlı kişinin farklı bir giriş numarası var. Numarayı kontrol edin.';
     if (err.status === 409) return 'Bu kişi bu rolle zaten ekipte.';
   }
   return errorMessage(err);
@@ -194,11 +200,13 @@ export function InviteDialog({ open, onClose, onlyRoles, title = 'Ekibe davet et
   const { role } = useTeamPermissions();
   const invite = useInviteMember();
   const grantable = ((role ? GRANTABLE_BY[role] : undefined) ?? []).filter((r) => !onlyRoles || onlyRoles.includes(r));
-  const empty = (): InviteDraft => ({ fullName: '', email: '', role: '', startDate: todayIstanbul(), endDate: '' });
+  const empty = (): InviteDraft => ({ fullName: '', email: '', phone: '', role: '', startDate: todayIstanbul(), endDate: '' });
   const [draft, setDraft] = useState<InviteDraft>(empty);
   const [touched, setTouched] = useState(false);
   const errors = inviteErrors(draft);
   const show = (k: keyof InviteDraft) => (touched ? errors[k] : undefined);
+  // Adim 5c: bina gorevlisi / guvenlik telefonla davet edilebilir; yonetim rollerinde e-posta zorunlu.
+  const phoneAllowed = phoneInviteAllowed(draft.role);
 
   useEffect(() => {
     if (!open) return;
@@ -214,7 +222,7 @@ export function InviteDialog({ open, onClose, onlyRoles, title = 'Ekibe davet et
     try {
       await invite.mutateAsync({
         fullName: draft.fullName.trim(),
-        email: draft.email.trim(),
+        ...inviteContact(draft),
         role: draft.role,
         startDate: draft.startDate,
         ...(draft.endDate ? { endDate: draft.endDate } : {}),
@@ -232,10 +240,12 @@ export function InviteDialog({ open, onClose, onlyRoles, title = 'Ekibe davet et
           <Alert tone="success">
             {done.invitation === 'sent'
               ? `${done.role.email ?? 'Kişiye'} geçici şifre içeren davet e-postası gönderildi.`
-              : 'Kişinin hesabı zaten vardı; yeni rol bir sonraki girişinde görünür (e-posta gönderilmedi).'}
+              : done.invitation === 'phone'
+                ? 'Hesap telefonla giriş için açıldı (mesaj gönderilmedi). Kişi giriş ekranında "Telefon ile" sekmesinden WhatsApp koduyla girer.'
+                : 'Kişinin hesabı zaten vardı; yeni rol bir sonraki girişinde görünür (e-posta gönderilmedi).'}
             {done.reactivated ? ' Daha önce sona eren rolü yeniden etkinleştirildi.' : ''}
           </Alert>
-          {done.mock?.temporaryPassword && <p className="text-small text-muted">Yerel test şifresi: {done.mock.temporaryPassword}</p>}
+          {done.invitation !== 'phone' && done.mock?.temporaryPassword && <p className="text-small text-muted">Yerel test şifresi: {done.mock.temporaryPassword}</p>}
           <div className="flex justify-end">
             <Button onClick={onClose}>Tamam</Button>
           </div>
@@ -244,9 +254,6 @@ export function InviteDialog({ open, onClose, onlyRoles, title = 'Ekibe davet et
         <div className="flex flex-col gap-3">
           <FormField label="Ad soyad" error={show('fullName')}>
             <Input value={draft.fullName} maxLength={100} onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} aria-label="Ad soyad" />
-          </FormField>
-          <FormField label="E-posta" error={show('email')} hint="Geçici şifre bu adrese gider; kişi ilk girişte kendi şifresini belirler.">
-            <Input type="email" value={draft.email} maxLength={254} onChange={(e) => setDraft({ ...draft, email: e.target.value })} aria-label="E-posta" />
           </FormField>
           <FormField label="Rol" error={show('role')} hint={draft.role ? TEAM_ROLE_HINTS[draft.role] : undefined}>
             <Select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as StaffRole | '' })} aria-label="Rol">
@@ -257,6 +264,26 @@ export function InviteDialog({ open, onClose, onlyRoles, title = 'Ekibe davet et
                 </option>
               ))}
             </Select>
+          </FormField>
+          {phoneAllowed && (
+            <FormField label="Cep telefonu" error={show('phone')} hint="Kişi bu numaraya WhatsApp ile gelen kodla giriş yapar. Telefon veya e-postadan en az biri gerekli.">
+              <Input
+                type="tel"
+                inputMode="tel"
+                placeholder="+90 5__ ___ __ __"
+                value={draft.phone ?? ''}
+                onChange={(e) => setDraft({ ...draft, phone: formatTrPhone(e.target.value) })}
+                aria-label="Cep telefonu"
+                className="h-12 text-lg"
+              />
+            </FormField>
+          )}
+          <FormField
+            label={phoneAllowed ? 'E-posta (isteğe bağlı)' : 'E-posta'}
+            error={show('email')}
+            hint={phoneAllowed ? 'Girilirse geçici şifre bu adrese de gönderilir.' : 'Geçici şifre bu adrese gider; kişi ilk girişte kendi şifresini belirler. Yönetim rollerinde e-posta zorunludur.'}
+          >
+            <Input type="email" value={draft.email} maxLength={254} onChange={(e) => setDraft({ ...draft, email: e.target.value })} aria-label="E-posta" />
           </FormField>
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField label="Başlangıç" error={show('startDate')}>

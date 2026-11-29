@@ -11,6 +11,7 @@ import {
 } from 'aws-amplify/auth';
 import { env } from '@/config/env';
 import { AuthRequiredError } from '@/lib/api/errors';
+import { createCognitoPhoneFlow } from '@bm/shared/auth/phoneFlow';
 import { AuthFlowError, toAuthFlowError } from './errors';
 import { type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } from './session';
 
@@ -20,6 +21,10 @@ import { type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } fro
  * cikista refresh token iptali (enable_token_revocation) Amplify Auth tarafindan yapilir.
  * Token'lar Amplify'in varsayilan deposunda (localStorage) tutulur; bu katman yalnizca
  * okur ve AuthSession'a cevirir.
+ *
+ * Adim 5c: telefon + WhatsApp kodu (ALLOW_CUSTOM_AUTH, `CUSTOM_WITHOUT_SRP`): once API'den baslatma
+ * bileti, sonra iki ozel challenge (bilet, kod). Akis web ve mobilde ortaktir:
+ * packages/shared/src/auth/phoneFlow.ts.
  */
 let configured = false;
 
@@ -31,7 +36,7 @@ function ensureConfigured() {
       Cognito: {
         userPoolId: env.cognito.userPoolId,
         userPoolClientId: env.cognito.clientId,
-        loginWith: { email: true },
+        loginWith: { email: true, phone: true },
       },
     },
   });
@@ -81,6 +86,24 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const phoneFlow = createCognitoPhoneFlow({
+  apiUrl: env.apiUrl,
+  fetchImpl: (...args) => fetch(...args),
+  signIn: (input) => {
+    ensureConfigured();
+    return signIn(input);
+  },
+  confirmSignIn: (input) => {
+    ensureConfigured();
+    return confirmSignIn(input);
+  },
+  signOut: async () => {
+    ensureConfigured();
+    await signOut().catch(() => undefined);
+  },
+  toStep,
+});
+
 export const cognitoAuthAdapter: AuthAdapter = {
   async restore() {
     try {
@@ -108,6 +131,10 @@ export const cognitoAuthAdapter: AuthAdapter = {
   confirmNewPassword: (newPassword) => guard(async () => toStep(await confirmSignIn({ challengeResponse: newPassword }))),
 
   confirmTotp: (code) => guard(async () => toStep(await confirmSignIn({ challengeResponse: code }))),
+
+  startPhoneSignIn: (phone) => guard(() => phoneFlow.start(phone)),
+
+  confirmPhoneCode: (code) => guard(() => phoneFlow.confirm(code)),
 
   async refresh() {
     let session: AuthSession | null = null;

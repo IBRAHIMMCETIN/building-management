@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, UserRound } from 'lucide-react';
+import { formatTrPhone } from '@bm/shared/auth/phone';
 import { useNavigate } from 'react-router';
 import { Alert, Badge, Button, Card, CardTitle, Skeleton } from '@/components/ui';
 import { useActiveApartmentName } from '@/hooks/useActiveContextLabel';
@@ -11,6 +12,7 @@ import { MFA_SETUP_PATH } from '@/lib/auth/mfa';
 import { formatDateTime } from '@/lib/dates';
 import { ROLE_LABELS } from '@/types/roles';
 import { NotificationPreferencesCard } from './NotificationPreferencesCard';
+import { PhoneNumberCard } from './PhoneNumberCard';
 import { WhatsAppConsentCard } from './WhatsAppConsentCard';
 
 const MFA_STATUS_META: Record<MfaStatus['status'], { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
@@ -53,6 +55,12 @@ export function AccountPage() {
         <dl className="grid gap-2 text-small sm:grid-cols-[10rem_1fr]">
           <dt className="text-muted">E-posta</dt>
           <dd>{user.email ?? '—'}</dd>
+          {user.phone && (
+            <>
+              <dt className="text-muted">Telefon</dt>
+              <dd>{formatTrPhone(user.phone)}</dd>
+            </>
+          )}
           <dt className="text-muted">Aktif rol</dt>
           <dd>{user.role ? ROLE_LABELS[user.role] : 'Bağlam seçilmedi'}</dd>
           <dt className="text-muted">Apartman</dt>
@@ -60,6 +68,9 @@ export function AccountPage() {
         </dl>
         <p className="text-small text-muted">Ad ve e-posta değişikliği için apartman yönetiminize başvurun. Başka bir apartman/rol için üst menüdeki bağlam seçiciyi kullanın.</p>
       </Card>
+
+      {/* Adim 5c: giris telefonu (sitede `auth.phoneOtp` kapaliysa veya yonetim rolunde kart kendini gizler). */}
+      <PhoneNumberCard />
 
       {showPrefs && <NotificationPreferencesCard />}
 

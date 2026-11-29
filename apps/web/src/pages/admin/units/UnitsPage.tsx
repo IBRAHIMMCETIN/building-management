@@ -1,12 +1,14 @@
-import { Building, Plus, Search, SearchX, TriangleAlert, X } from 'lucide-react';
+import { Building, Plus, Search, SearchX, Smartphone, TriangleAlert, X } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Button, Card, Input } from '@/components/ui';
+import { useFeature } from '@/context/SiteFeaturesContext';
 import { useFinancePermissions } from '@/hooks/useFinance';
 import { useBlocks, useCurrentMemberships, usePeople, useUnitPermissions, useUnits } from '@/hooks/useUnits';
 import { errorMessage } from '@/lib/api/errors';
 import { CreateUnitDialog } from './CreateUnitDialog';
 import { ExemptionsDialog } from './ExemptionsDialog';
 import { InviteResidentDialog } from './InviteResidentDialog';
+import { PeoplePhonesDialog } from './PeoplePhonesDialog';
 import { UnitCariDialog } from './UnitCariDialog';
 import { UnitOwnershipDialog } from './UnitOwnershipDialog';
 import { UnitsTable, UnitsTableSkeleton } from './UnitsTable';
@@ -24,6 +26,9 @@ export function UnitsPage() {
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [createOpen, setCreateOpen] = useState(false);
+  // Adim 5c: giris telefonlari listesi + yonetici numara duzeltmesi (sitede auth.phoneOtp acikken).
+  const phoneLogin = useFeature('auth.phoneOtp');
+  const [phonesOpen, setPhonesOpen] = useState(false);
   const [inviteRow, setInviteRow] = useState<UnitRow | null>(null);
   const [exemptionsRow, setExemptionsRow] = useState<UnitRow | null>(null);
   const [cari, setCari] = useState<{ row: UnitRow; wizard: boolean } | null>(null);
@@ -69,10 +74,18 @@ export function UnitsPage() {
           <p className="text-small text-muted">Bağımsız bölümler, malikler ve kiracılar.</p>
         </div>
         {canManage && !isEmpty && (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            Daire ekle
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {phoneLogin && canReadResidents && (
+              <Button variant="secondary" onClick={() => setPhonesOpen(true)}>
+                <Smartphone className="size-4" aria-hidden="true" />
+                Giriş telefonları
+              </Button>
+            )}
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Daire ekle
+            </Button>
+          </div>
         )}
       </div>
 
@@ -209,6 +222,7 @@ export function UnitsPage() {
           <CreateUnitDialog open={createOpen} onClose={() => setCreateOpen(false)} />
           <InviteResidentDialog row={inviteRow} onClose={() => setInviteRow(null)} />
           <ExemptionsDialog row={exemptionsRow} onClose={() => setExemptionsRow(null)} />
+          {phoneLogin && canReadResidents && <PeoplePhonesDialog open={phonesOpen} onClose={() => setPhonesOpen(false)} />}
         </>
       )}
     </div>

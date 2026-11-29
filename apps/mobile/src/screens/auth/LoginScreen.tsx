@@ -8,7 +8,7 @@ import { useRouter } from 'expo-router';
 import { LogIn } from '@/components/icons';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Alert, AppText, Button, TextField } from '@/components/ui';
+import { Alert, AppText, Button, ChipGroup, TextField } from '@/components/ui';
 import { useAuth } from '@/context/AuthProvider';
 import { useAuthFlow } from '@/context/AuthFlowProvider';
 import { routeForStep } from '@/lib/auth/flow';
@@ -16,6 +16,7 @@ import { fieldErrors } from '@/lib/forms';
 import { useServices } from '@/services';
 import { space } from '@/theme/tokens';
 import { AuthLayout } from './AuthLayout';
+import { PhoneLoginPanel } from './PhoneLoginPanel';
 
 const MOCK_ACCOUNTS = [
   { email: 'resident@dev.local', label: ROLE_LABELS.resident },
@@ -25,26 +26,48 @@ const MOCK_ACCOUNTS = [
   { email: 'multi@dev.local', label: 'Çoklu apartman' },
 ];
 
-/** Giris (web: pages/auth/LoginPage.tsx). Sonraki adimlar ayri ekranlar: yeni sifre, MFA. */
+export type LoginMethod = 'phone' | 'email';
+
+const METHOD_OPTIONS = [
+  { value: 'phone', label: 'Telefon ile' },
+  { value: 'email', label: 'E-posta ile' },
+] as const;
+
+/**
+ * Adim 5c: ilk sekme. Telefonla giris destekleniyorsa varsayilan telefon (sakin, gorevli, guvenlik);
+ * e-posta akisindan donuluyorsa (sifre sifirlama, yeni sifre) e-posta sekmesi.
+ */
+export function initialLoginMethod({ phoneSupported, email }: { phoneSupported: boolean; email?: string }): LoginMethod {
+  if (!phoneSupported || email) return 'email';
+  return 'phone';
+}
+
+/**
+ * Giris (web: pages/auth/LoginPage.tsx). Adim 5c: "Telefon ile" (WhatsApp kodu) ve "E-posta ile" sekmeleri;
+ * telefon varsayilan. Sonraki adimlar ayri ekranlar: yeni sifre, MFA.
+ */
 export function LoginScreen() {
   const auth = useAuth();
   const { env } = useServices();
   const router = useRouter();
   const flow = useAuthFlow();
   const [email, setEmail] = useState(flow.state.email);
+  const [method, setMethod] = useState<LoginMethod>(() => initialLoginMethod({ phoneSupported: auth.phoneSignInSupported, email: flow.state.email }));
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   // Oturum sunucu tarafindan (401) dusurulduyse sebebi bir kez goster.
   const [expired] = useState(() => auth.consumeExpiredNotice());
   const notice = flow.state.notice;
 
+  const handleStep = (step: SignInStep) => {
+    flow.dispatch({ type: 'step', step });
+    const route = routeForStep(step);
+    if (route) router.push(route);
+  };
+
   const login = useMutation({
     mutationFn: auth.signIn,
-    onSuccess: (step: SignInStep) => {
-      flow.dispatch({ type: 'step', step });
-      const route = routeForStep(step);
-      if (route) router.push(route);
-    },
+    onSuccess: handleStep,
   });
 
   const submit = (values: { email: string; password: string }) => {
@@ -61,46 +84,64 @@ export function LoginScreen() {
       {notice && !login.isError && <Alert tone="success">{notice}</Alert>}
       {login.isError && <Alert tone="danger">{errorMessage(login.error)}</Alert>}
 
-      <View style={styles.form}>
-        <TextField
-          label="E-posta"
-          value={email}
-          onChangeText={setEmail}
-          error={errors.email}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-          textContentType="username"
-          returnKeyType="next"
+      {auth.phoneSignInSupported && (
+        <ChipGroup<LoginMethod>
+          label="Giriş yöntemi"
+          value={method}
+          options={METHOD_OPTIONS}
+          onChange={(m) => {
+            login.reset();
+            setMethod(m);
+          }}
+          size="large"
+          columns={2}
         />
-        <TextField
-          label="Şifre"
-          value={password}
-          onChangeText={setPassword}
-          error={errors.password}
-          password
-          autoComplete="current-password"
-          textContentType="password"
-          returnKeyType="go"
-          onSubmitEditing={() => submit({ email, password })}
-        />
-        <View style={styles.forgot}>
-          <Button
-            variant="ghost"
-            label="Şifremi unuttum"
-            onPress={() => {
-              flow.dispatch({ type: 'submitted', email });
-              router.push('/forgot-password');
-            }}
+      )}
+
+      {method === 'phone' ? (
+        <PhoneLoginPanel onStep={handleStep} onUseEmail={() => setMethod('email')} />
+      ) : (
+        <View style={styles.form}>
+          <TextField
+            label="E-posta"
+            value={email}
+            onChangeText={setEmail}
+            error={errors.email}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="username"
+            returnKeyType="next"
           />
+          <TextField
+            label="Şifre"
+            value={password}
+            onChangeText={setPassword}
+            error={errors.password}
+            password
+            autoComplete="current-password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={() => submit({ email, password })}
+          />
+          <View style={styles.forgot}>
+            <Button
+              variant="ghost"
+              label="Şifremi unuttum"
+              onPress={() => {
+                flow.dispatch({ type: 'submitted', email });
+                router.push('/forgot-password');
+              }}
+            />
+          </View>
+          <Button label="Giriş yap" icon={LogIn} block loading={login.isPending} onPress={() => submit({ email, password })} />
         </View>
-        <Button label="Giriş yap" icon={LogIn} block loading={login.isPending} onPress={() => submit({ email, password })} />
-      </View>
+      )}
 
       {env.authMode === 'mock' && (
         <View style={styles.mock}>
           <AppText variant="small" tone="muted">
-            {`Yerel geliştirme (mock). İlk giriş için şifre ${MOCK_TEMP_PASSWORD}, MFA için e-postaya +mfa ekleyin (kod 123456).`}
+            {`Yerel geliştirme (mock). Telefonla girişte her numara geçerli, kod 123456 (+90 555 000 00 00 uygun olmayan numara). İlk giriş için şifre ${MOCK_TEMP_PASSWORD}, MFA için e-postaya +mfa ekleyin (kod 123456).`}
           </AppText>
           <View style={styles.mockButtons}>
             {MOCK_ACCOUNTS.map((a) => (
@@ -110,6 +151,7 @@ export function LoginScreen() {
                 label={a.label}
                 disabled={login.isPending}
                 onPress={() => {
+                  setMethod('email');
                   setEmail(a.email);
                   submit({ email: a.email, password: 'Mock123456' });
                 }}

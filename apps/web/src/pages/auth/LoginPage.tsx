@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, LogIn } from 'lucide-react';
+import { ArrowLeft, LogIn, Mail, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { sessionManager } from '@/lib/auth/sessionManager';
 import { useForm } from 'react-hook-form';
@@ -11,7 +11,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { errorMessage } from '@/lib/api/errors';
 import type { AuthSession, SignInStep } from '@/lib/auth/session';
 import { ROLE_LABELS, homePathForRole } from '@/types/roles';
+import { cn } from '@/lib/cn';
 import { NewPasswordForm } from './NewPasswordForm';
+import { type LoginMethod, initialLoginMethod, readStoredLoginMethod, storeLoginMethod } from './loginMethod';
+import { PhoneLoginForm } from './PhoneLoginForm';
 import { type LoginInput, loginSchema } from './schemas';
 import { TotpForm } from './TotpForm';
 
@@ -36,6 +39,13 @@ export function LoginPage() {
   // Oturum sunucu tarafindan (401) dusurulduyse sebebi bir kez goster; sessiz yonlendirme yok.
   const [expired] = useState(() => sessionManager.consumeExpiredNotice());
   const [email, setEmail] = useState(state?.email ?? '');
+  const [method, setMethodState] = useState<LoginMethod>(() =>
+    initialLoginMethod({ phoneSupported: auth.phoneSignInSupported, email: state?.email, stored: readStoredLoginMethod() }),
+  );
+  const setMethod = (next: LoginMethod) => {
+    setMethodState(next);
+    storeLoginMethod(next);
+  };
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -88,8 +98,36 @@ export function LoginPage() {
         <>
           <div className="flex flex-col gap-1">
             <CardTitle>Giriş yap</CardTitle>
-            <p className="text-small text-muted">Yönetici ve sakinler için tek giriş noktası.</p>
+            <p className="text-small text-muted">
+              {method === 'phone' ? 'Sakinler ve görevliler cep telefonu ve WhatsApp koduyla girer.' : 'Yöneticiler ve e-postası olan herkes için.'}
+            </p>
           </div>
+
+          {auth.phoneSignInSupported && (
+            <div role="tablist" aria-label="Giriş yöntemi" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted/60 p-1">
+              {(
+                [
+                  { key: 'phone', label: 'Telefon ile', icon: Smartphone },
+                  { key: 'email', label: 'E-posta ile', icon: Mail },
+                ] as const
+              ).map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={method === key}
+                  onClick={() => setMethod(key)}
+                  className={cn(
+                    'flex h-12 items-center justify-center gap-2 rounded-lg text-base font-medium transition-colors',
+                    method === key ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text',
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {expired && !login.isError && (
             <Alert tone="danger">
@@ -102,8 +140,12 @@ export function LoginPage() {
             </Alert>
           )}
           {state?.notice && !login.isError && <Alert tone="success">{state.notice}</Alert>}
-          {login.isError && <Alert tone="danger">{errorMessage(login.error)}</Alert>}
 
+          {method === 'phone' && auth.phoneSignInSupported && <PhoneLoginForm onStep={handleStep} onUseEmail={() => setMethod('email')} />}
+
+          {(method === 'email' || !auth.phoneSignInSupported) && login.isError && <Alert tone="danger">{errorMessage(login.error)}</Alert>}
+
+          {(method === 'email' || !auth.phoneSignInSupported) && (
           <form className="flex flex-col gap-4" noValidate onSubmit={form.handleSubmit(submitCredentials)}>
             <FormField label="E-posta" error={form.formState.errors.email?.message}>
               <Input type="email" autoComplete="username" inputMode="email" {...form.register('email')} />
@@ -129,12 +171,14 @@ export function LoginPage() {
               Giriş yap
             </Button>
           </form>
+          )}
 
           {env.authMode === 'mock' && (
             <div className="flex flex-col gap-2 border-t border-border pt-4">
               <p className="text-small text-muted">
                 Yerel geliştirme (mock). İlk giriş için şifre <code>Gecici12345</code>, MFA için e-postaya{' '}
-                <code>+mfa</code> ekleyin (kod <code>123456</code>).
+                <code>+mfa</code> ekleyin (kod <code>123456</code>). Telefonla girişte kod <code>123456</code>;{' '}
+                <code>0555 000 00 00</code> uygun olmayan numara, <code>0555 111 00 01</code> bina görevlisi.
               </p>
               <div className="flex flex-wrap gap-2">
                 {MOCK_ACCOUNTS.map((a) => (
@@ -143,7 +187,10 @@ export function LoginPage() {
                     size="sm"
                     variant="secondary"
                     disabled={login.isPending}
-                    onClick={() => submitCredentials({ email: a.email, password: 'Mock123456' })}
+                    onClick={() => {
+                      setMethod('email');
+                      submitCredentials({ email: a.email, password: 'Mock123456' });
+                    }}
                   >
                     {a.label}
                   </Button>
