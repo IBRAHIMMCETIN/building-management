@@ -1,5 +1,5 @@
 import { CoreError } from '../core/service.js';
-import type { Site } from '../core/types.js';
+import { type Site, isSiteInSetup } from '../core/types.js';
 import { ValidationError, asObject, assertId, optString, reqInt, reqString } from '../core/validation.js';
 import {
   FEATURE_CATALOG,
@@ -15,6 +15,8 @@ import {
   isFeatureKey,
   normalizeFeatureSettings,
   resolveFeatures,
+  SETUP_FORCED_FEATURES,
+  withSetupFeatures,
 } from './catalog.js';
 import type { SiteFeatureReader } from './guard.js';
 import { type FeatureRepository, type FeatureRequest, FEATURE_REQUEST_INDEX_PK, featureRepository, featureRequestKeys } from './repository.js';
@@ -33,6 +35,8 @@ export type SiteFeatureView = {
    * gorunumunde; `features` bunlari kapali gosterir).
    */
   planRestricted?: FeatureKey[];
+  /** Adim 6-2: kurulum asamasinda mod / override'dan bagimsiz acik sayilan anahtarlar. */
+  setupForced?: FeatureKey[];
 };
 
 /** Abonelik plani izni (modules/subscriptions): `legacy` ise kisit yok. */
@@ -86,7 +90,9 @@ export function createFeatureService(overrides: Partial<FeatureServiceDeps> = {}
       profile: state.profile,
       inherited: !stored,
       overrides: state.overrides,
-      features: resolveFeatures(state),
+      // Adim 6-2: kurulum asamasinda toplu aktarim acik sayilir (SETUP_FORCED_FEATURES).
+      features: withSetupFeatures(resolveFeatures(state), isSiteInSetup(site)),
+      ...(isSiteInSetup(site) ? { setupForced: [...SETUP_FORCED_FEATURES] } : {}),
     };
   }
 

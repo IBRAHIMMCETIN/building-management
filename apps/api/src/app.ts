@@ -35,7 +35,9 @@ import { ticketPortalRoutes } from './modules/tickets/portalRoutes.js';
 import { ticketRoutes } from './modules/tickets/routes.js';
 import { type TicketService, createTicketService } from './modules/tickets/service.js';
 import { coreAdminRoutes, coreRoutes } from './modules/core/routes.js';
-import { platformSiteSetupRoutes } from './modules/site-setup/routes.js';
+import { type SetupGrantCheck, withSetupGrantCheck } from './modules/site-setup/guard.js';
+import { type SetupProgressService, createSetupProgressService } from './modules/site-setup/progress.js';
+import { platformSiteSetupRoutes, siteSetupProgressRoutes } from './modules/site-setup/routes.js';
 import { type SiteSetupService, createSiteSetupService } from './modules/site-setup/service.js';
 import { coreRepository } from './modules/core/repository.js';
 import { financeRepository } from './modules/finance/repository.js';
@@ -220,6 +222,9 @@ export type AppConfig = {
   apartmentRoleService?: ApartmentRoleService;
   /** Adim 6-1: testlerde site kurulum servisi. */
   siteSetupService?: SiteSetupService;
+  /** Adim 6-2/6-3: testlerde kurulum kontrol listesi servisi ve kurulum yetkisi kontrolu. */
+  setupProgressService?: SetupProgressService;
+  setupGrantCheck?: SetupGrantCheck;
   /** Yonetim firmasi portfoyu (testlerde sahte kaynaklarla). */
   portfolioService?: PortfolioService;
   /** Guvenlik kapisi: plaka, misafir QR gecisi, kurye, kapi gunlugu. */
@@ -302,7 +307,8 @@ export function createApp(config: AppConfig) {
   const siteFeatures = createLicensedFeatureReader(baseSiteFeatures, entitlements);
   // Destek erisiminden SONRA (dis katman): kapali modul ve salt okunur karari aktif apartmana gore.
   const authenticate = withEntitlements(
-    withSupportAccess(withMfaPolicy(config.authenticate ?? denyAll, mfaPolicy, () => new Date(), metrics), supportService),
+    // Adim 6-3: kurulum baglami token'i her istekte yetkiye karsi dogrulanir (tamamlaninca reddedilir).
+    withSupportAccess(withSetupGrantCheck(withMfaPolicy(config.authenticate ?? denyAll, mfaPolicy, () => new Date(), metrics), config.setupGrantCheck), supportService),
     { entitlements, features: siteFeatures },
   );
   // Modul rotalari kendi onError'unu baglar; kalan hatalar da (ornek MFA_REQUIRED) ayni bicimde.
@@ -507,6 +513,8 @@ export function createApp(config: AppConfig) {
     '/api/admin/site-setup',
     platformSiteSetupRoutes({ authenticate, service: config.siteSetupService ?? createSiteSetupService({ core: coreService, roles: apartmentRoleService }) }),
   );
+  // Adim 6-2/6-3: yonetici panelinde kurulum kontrol listesi ve "Kurulumu tamamla".
+  app.route('/api/site-setup', siteSetupProgressRoutes({ authenticate, service: config.setupProgressService ?? createSetupProgressService() }));
 
   // Adim 4: WhatsApp teslim kayitlari ve Meta webhook'u (kimliksiz; imza dogrulamali).
   const whatsappStore = config.whatsappStore ?? createDynamoWhatsAppStore();

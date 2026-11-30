@@ -134,7 +134,7 @@ describe('Pre Token: MFA claim\'leri', () => {
       mfa_enabled: 'false',
       mfa_grace_until: '2026-11-28T10:00:00.000Z',
     });
-    expect(claims.claimsToSuppress).toEqual(['organizationId', 'mfa_required']);
+    expect(claims.claimsToSuppress).toEqual(['organizationId', 'mfa_required', 'setup_grant']);
   });
 
   it('warn: sure dolmussa mfa_required', async () => {
@@ -153,7 +153,7 @@ describe('Pre Token: MFA claim\'leri', () => {
     const p = preToken({ policy: ENFORCE, enabled: true });
     const claims = await p.run();
     expect(claims.claimsToAddOrOverride).toMatchObject({ mfa_enabled: 'true' });
-    expect(claims.claimsToSuppress).toEqual(['organizationId', 'mfa_required', 'mfa_grace_until']);
+    expect(claims.claimsToSuppress).toEqual(['organizationId', 'mfa_required', 'mfa_grace_until', 'setup_grant']);
   });
 
   it('platform_admin group\'u da kapsamda', async () => {

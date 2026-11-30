@@ -1,8 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AuthClaims } from '../../auth/claims.js';
 import type { Env } from '../../http/helpers.js';
-import type { Site } from '../core/types.js';
-import { FEATURE_CATALOG, type FeatureKey, type ResolvedFeatures, resolveFeatures } from './catalog.js';
+import { type Site, isSiteInSetup } from '../core/types.js';
+import { FEATURE_CATALOG, type FeatureKey, type ResolvedFeatures, resolveFeatures, withSetupFeatures } from './catalog.js';
 
 export const FEATURE_DISABLED_CODE = 'feature_disabled';
 
@@ -33,7 +33,7 @@ export type SiteFeatureReader = {
 };
 
 export type SiteFeatureReaderDeps = {
-  getSite: (apartmentId: string) => Promise<Pick<Site, 'settings'> | undefined>;
+  getSite: (apartmentId: string) => Promise<Pick<Site, 'settings' | 'setup'> | undefined>;
   ttlMs?: number;
   now?: () => number;
 };
@@ -46,7 +46,8 @@ export function createSiteFeatureReader({ getSite, ttlMs = 30_000, now = Date.no
       if (hit && ttlMs > 0 && now() - hit.at < ttlMs) return hit.value;
       const site = await getSite(apartmentId);
       // Site yoksa: legacy (asil uc zaten 404/403 doner).
-      const value = resolveFeatures(site?.settings.features);
+      // Adim 6-2: kurulum asamasinda toplu aktarim acik sayilir (SETUP_FORCED_FEATURES).
+      const value = withSetupFeatures(resolveFeatures(site?.settings.features), site ? isSiteInSetup(site) : false);
       if (ttlMs > 0) cache.set(apartmentId, { at: now(), value });
       return value;
     },

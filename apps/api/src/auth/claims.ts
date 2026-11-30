@@ -35,6 +35,12 @@ export type AuthClaims = {
   mfaEnabled?: boolean;
   mfaRequired?: boolean;
   mfaGraceUntil?: string;
+  /**
+   * Adim 6: platform yoneticisinin kurulum baglami (Pre Token `setup_grant` claim'i). API her istekte
+   * kurulum yetkisinin hala gecerli oldugunu dogrular (`withSetupGrantCheck`): kurulum tamamlaninca
+   * eski token yenilenmeden de reddedilir.
+   */
+  setupGrant?: boolean;
 };
 
 /** Istekten dogrulanmis claim'leri cikarir; kimlik yoksa null doner. */
@@ -68,6 +74,7 @@ export function claimsFromRecord(raw: unknown): AuthClaims | null {
   const mfaEnabled = flag(r.mfa_enabled);
   const mfaRequired = flag(r.mfa_required);
   const mfaGraceUntil = nonEmpty(r.mfa_grace_until);
+  const setupGrant = flag(r.setup_grant);
   return {
     userId,
     role: r.role,
@@ -76,6 +83,7 @@ export function claimsFromRecord(raw: unknown): AuthClaims | null {
     ...(mfaEnabled !== undefined ? { mfaEnabled } : {}),
     ...(mfaRequired ? { mfaRequired } : {}),
     ...(mfaGraceUntil ? { mfaGraceUntil } : {}),
+    ...(setupGrant ? { setupGrant } : {}),
   };
 }
 

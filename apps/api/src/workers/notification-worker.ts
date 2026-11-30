@@ -3,7 +3,7 @@ import { type DomainEvent, EVENT_TYPES, type EventType } from '../events/publish
 import { type CoreRepository, coreRepository } from '../modules/core/repository.js';
 import type { FeatureKey } from '../modules/features/catalog.js';
 import { type SiteFeatureReader, createSiteFeatureReader, legacySiteFeatureReader } from '../modules/features/guard.js';
-import type { IsoDate, LiableParty } from '../modules/core/types.js';
+import { type IsoDate, type LiableParty, type Site, isSiteInSetup } from '../modules/core/types.js';
 import { type MembershipRepository, membershipRepository } from '../modules/memberships/repository.js';
 import { categoryOfEvent } from '../modules/notifications/categories.js';
 import { createNotifierFromEnv } from '../modules/notifications/email.js';
@@ -461,6 +461,12 @@ export type WorkerDeps = {
   whatsapp: WhatsAppChannel | null;
   /** Etkin `channels.push`: site ayari VE abonelik plani (aboneligi olmayan / legacy: site ayari). */
   pushAllowed: (apartmentId: string) => Promise<boolean>;
+  /**
+   * Adim 6-2: site kurulum asamasinda mi (platform sihirbazi; "Kurulumu tamamla" oncesi)? Oyleyse
+   * hicbir kanaldan bildirim gonderilmez (yarim veriyle sakinlere mesaj gitmesin); olay islenmis
+   * sayilir ve kurulum bitince yeniden gonderilmez.
+   */
+  siteInSetup: (apartmentId: string) => Promise<boolean>;
   /** Olay daha once islendi mi? */
   isProcessed: (apartmentId: string, eventId: string) => Promise<boolean>;
   markProcessed: (apartmentId: string, eventId: string, info: { type: EventType; recipients: number }) => Promise<void>;
@@ -505,9 +511,23 @@ export function createPushGate(source: {
   };
 }
 
+/** Kurulum durumu okuyucu (konteyner icinde 30 sn onbellek; okunamazsa kurulumda DEGIL sayilir). */
+export function createSiteSetupReader(getSite: (apartmentId: string) => Promise<Pick<Site, 'setup'> | undefined>, ttlMs = 30_000) {
+  const cache = new Map<string, { at: number; value: boolean }>();
+  return async (apartmentId: string): Promise<boolean> => {
+    const hit = cache.get(apartmentId);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+    const site = await getSite(apartmentId);
+    const value = site ? isSiteInSetup(site) : false;
+    cache.set(apartmentId, { at: Date.now(), value });
+    return value;
+  };
+}
+
 export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
   const now = overrides.now ?? (() => new Date());
   let pushGate: ((apartmentId: string) => Promise<boolean>) | undefined;
+  let setupReader: ((apartmentId: string) => Promise<boolean>) | undefined;
   const deps: WorkerDeps = {
     memberships: membershipRepository,
     core: coreRepository,
@@ -519,6 +539,16 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
     planRequests: planRequestRepository,
     // Sahte depolarla kurulan testler (core verilmis, ozellik okuyucu yok): eski davranis, tum ozellikler acik.
     features: overrides.features ?? (overrides.core ? legacySiteFeatureReader : createSiteFeatureReader({ getSite: (id) => coreRepository.getSite(id) })),
+    // Sahte depolarla kurulan testler (core verilmis) veya veri deposu yoksa: kurulum kapisi yok (eski davranis).
+    siteInSetup:
+      overrides.siteInSetup ??
+      (overrides.core
+        ? async () => false
+        : async (apartmentId) => {
+            if (!process.env.DYNAMODB_TABLE_NAME) return false;
+            setupReader ??= createSiteSetupReader((id) => coreRepository.getSite(id));
+            return setupReader(apartmentId);
+          }),
     notifier: overrides.notifier ?? createNotifierFromEnv(),
     push: overrides.push !== undefined ? overrides.push : createPushChannelFromEnv(process.env, { now }),
     whatsapp: overrides.whatsapp !== undefined ? overrides.whatsapp : createWhatsAppChannelFromEnv(process.env, { now }),
@@ -557,7 +587,7 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
 
   type Outcome = {
     skipped: boolean;
-    reason?: 'feature_disabled';
+    reason?: 'feature_disabled' | 'site_in_setup';
     recipients: number;
     sent?: number;
     skippedRecipients?: Record<string, number>;
@@ -653,6 +683,10 @@ export function createNotificationWorker(overrides: Partial<WorkerDeps> = {}) {
   async function processEvent(event: DomainEvent): Promise<Outcome> {
     if (await deps.isProcessed(event.apartmentId, event.eventId)) {
       return { skipped: true, recipients: 0 };
+    }
+    if (await deps.siteInSetup(event.apartmentId)) {
+      await deps.markProcessed(event.apartmentId, event.eventId, { type: event.type, recipients: 0 });
+      return { skipped: true, reason: 'site_in_setup', recipients: 0 };
     }
     const feature = featureOfEvent(event.type);
     if (feature && !(await deps.features.resolve(event.apartmentId))[feature]) {

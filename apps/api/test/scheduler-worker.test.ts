@@ -341,3 +341,18 @@ describe('bildirimler - zamanlanmis gorev olaylari', () => {
   });
 });
 
+
+describe('Adim 6-2: kurulum asamasindaki site', () => {
+  it('kurulumdaki sitede otomatik aidat, gecikme bedeli ve hatirlatma uretilmez; canli site etkilenmez', async () => {
+    const inSetup = site('apt-1', { setup: { status: 'in_progress', startedAt: '2026-11-30T09:00:00Z', startedBy: 'admin-1' } });
+    const live = site('apt-2', { setup: { status: 'completed', startedAt: '2026-11-01T09:00:00Z', startedBy: 'admin-1', completedAt: '2026-11-20T09:00:00Z' } });
+    const { run, finance } = setup([inSetup, live]);
+    await run({ job: 'monthly_dues', scheduledTime: at });
+    await run({ job: 'late_fees', scheduledTime: at });
+    await run({ job: 'dues_reminders', scheduledTime: at });
+    expect(finance.autoChargeDues).toHaveBeenCalledTimes(1);
+    expect(finance.autoChargeDues).toHaveBeenCalledWith('apt-2', expect.anything());
+    expect(finance.postLateFees).not.toHaveBeenCalledWith('apt-1', expect.anything());
+    expect(finance.dueReminders).not.toHaveBeenCalledWith('apt-1', expect.anything());
+  });
+});

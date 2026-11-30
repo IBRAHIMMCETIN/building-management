@@ -342,6 +342,21 @@ export function simpleModeFeatures(): SiteFeatureSettings {
   return { profile: 'simple', overrides: {} };
 }
 
+/**
+ * Adim 6-2: kurulum asamasindaki sitede (platform sihirbazi, "Kurulumu tamamla" oncesi) mod ve
+ * override'dan bagimsiz ACIK sayilan anahtarlar. Daire / kisi / acilis bakiyesi toplu aktarimla
+ * girilir; sade modda kapali olsa da kurulum suresince kullanilabilir. Kurulum bitince sitenin
+ * kendi ayari gecerli olur (veri silinmez).
+ */
+export const SETUP_FORCED_FEATURES: readonly FeatureKey[] = ['modules.bulkImport'];
+
+export function withSetupFeatures(features: ResolvedFeatures, inSetup: boolean): ResolvedFeatures {
+  if (!inSetup) return features;
+  const out = { ...features };
+  for (const key of SETUP_FORCED_FEATURES) out[key] = true;
+  return out;
+}
+
 /** Kayit yoksa `legacy`: Adim 1 oncesi sitelerin davranisi degismez. */
 export function profileOf(state: SiteFeatureSettings | undefined): FeatureProfile {
   return state && (FEATURE_PROFILES as readonly string[]).includes(state.profile) ? state.profile : 'legacy';

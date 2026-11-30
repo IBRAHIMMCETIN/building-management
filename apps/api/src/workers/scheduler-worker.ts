@@ -8,7 +8,7 @@ import { type MetricsEmitter, createEmfEmitterFromEnv } from '../observability/m
 import { type CoreRepository, coreRepository } from '../modules/core/repository.js';
 import { type FeatureKey, resolveFeatures } from '../modules/features/catalog.js';
 import { type JobFanout, loadJobFanoutFromEnv } from './jobFanout.js';
-import { type IsoDate, toKurus } from '../modules/core/types.js';
+import { type IsoDate, isSiteInSetup, toKurus } from '../modules/core/types.js';
 import { previousPeriod } from '../modules/finance/lateFee.js';
 import { type PlanService, createPlanService } from '../modules/finance/plans.js';
 import { type FinanceService, DEFAULT_LATE_FEE_BASIS_POINTS, SYSTEM_ACTOR, createFinanceService } from '../modules/finance/service.js';
@@ -265,6 +265,14 @@ export const FANOUT_JOBS: readonly Job[] = ['ledger_audit', 'subscriptions'];
  * gereken bosluk birakirdi.
  */
 export const READ_ONLY_SKIP_JOBS: readonly Job[] = ['late_fees', 'dues_reminders'];
+
+/**
+ * Adim 6-2: kurulum asamasindaki sitede (platform sihirbazi; "Kurulumu tamamla" oncesi) yalnizca bu
+ * site isleri calisir. Otomatik aidat, gecikme bedeli, hatirlatma, taksit, bakim / ariza ve abonelik
+ * isleri kurulum bitene kadar uretilmez (yarim veriyle borc / bildirim olusmasin). Defter denetimi
+ * zaten her durumda calisir.
+ */
+export const SETUP_ALLOWED_JOBS: readonly Job[] = ['payment_reconcile'];
 
 type BillingFlags = { enabled: boolean; automation: boolean };
 const BILLING_OFF: BillingFlags = { enabled: false, automation: false };
@@ -554,6 +562,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     // Denetim pasif sitelerde de calisir (defter kapanmis olsa da tutarli kalmali).
     if (job === 'ledger_audit') return site ? runAuditTimed(apartmentId) : { apartmentId, status: 'skipped', reason: 'site_missing' };
     if (!site || site.status !== 'active') return { apartmentId, status: 'skipped', reason: 'site_inactive' };
+    if (isSiteInSetup(site) && !SETUP_ALLOWED_JOBS.includes(job)) return { apartmentId, status: 'skipped', reason: 'site_in_setup' };
     const settings = site.settings;
     const requiredFeature = JOB_FEATURES[job];
     if (requiredFeature && !resolveFeatures(settings.features)[requiredFeature]) {

@@ -35,6 +35,7 @@ const AuditPage = lazyPage(() => import('@/pages/admin/audit/AuditPage'), 'Audit
 const TeamPage = lazyPage(() => import('@/pages/admin/team/TeamPage'), 'TeamPage');
 const SecurityPage = lazyPage(() => import('@/pages/admin/security/SecurityPage'), 'SecurityPage');
 const SettingsPage = lazyPage(() => import('@/pages/admin/settings/SettingsPage'), 'SettingsPage');
+const SetupPage = lazyPage(() => import('@/pages/admin/setup/SetupPage'), 'SetupPage');
 const PlatformUsersPage = lazyPage(() => import('@/pages/platform/users/PlatformUsersPage'), 'PlatformUsersPage');
 const PlatformEmailSuppressionsPage = lazyPage(() => import('@/pages/platform/emails/PlatformEmailSuppressionsPage'), 'PlatformEmailSuppressionsPage');
 const UnitsPage = lazyPage(() => import('@/pages/admin/units/UnitsPage'), 'UnitsPage');
@@ -168,6 +169,11 @@ export const router = createBrowserRouter([
                   { element: <RequireFeature feature="modules.bulkImport" title="Toplu Aktarım" />, children: [{ path: 'import', element: <ImportPage /> }] },
                   { path: 'settings', element: <SettingsPage /> },
                 ],
+              },
+              {
+                // Adim 6-2: kurulum kontrol listesi (yonetici / yonetim firmasi; platformun kurulum baglami dahil).
+                element: <RequireRole roles={['apartment_manager', 'management_company']} redirectHome />,
+                children: [{ path: 'kurulum', element: <SetupPage /> }],
               },
               {
                 // Sayac dagitimi (Finans 2.3): yonetici + denetci; hizli okuma: yonetici + bina gorevlisi.

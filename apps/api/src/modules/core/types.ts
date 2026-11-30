@@ -221,6 +221,11 @@ export type SiteSetupState = {
   startedBy: string;
   completedAt?: IsoDateTime;
   completedBy?: string;
+  /**
+   * Adim 6-2: bos birakilabilen kurulum adimlarinin gerekceli onaylari (adim anahtari ->
+   * onaylayan / zaman / not). Anahtarlar modules/site-setup/progress.ts `SETUP_STEP_KEYS`.
+   */
+  confirmations?: Partial<Record<string, { at: IsoDateTime; by: string; note?: string }>>;
 };
 
 /** Kurulum asamasindaki site (Adim 6). */

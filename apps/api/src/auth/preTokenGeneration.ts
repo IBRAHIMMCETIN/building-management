@@ -108,7 +108,10 @@ export const ROLE_PRECEDENCE: readonly Grant['role'][] = [
   'resident',
 ];
 
-const CONTEXT_CLAIMS = ['role', 'apartmentId', 'organizationId', MFA_CLAIMS.enabled, MFA_CLAIMS.required, MFA_CLAIMS.graceUntil] as const;
+/** Adim 6: kurulum baglami isareti (API her istekte yetkiyi yeniden dogrular). */
+export const SETUP_GRANT_CLAIM = 'setup_grant';
+
+const CONTEXT_CLAIMS = ['role', 'apartmentId', 'organizationId', MFA_CLAIMS.enabled, MFA_CLAIMS.required, MFA_CLAIMS.graceUntil, SETUP_GRANT_CLAIM] as const;
 
 export function isCurrent(item: GrantItem, today: string): boolean {
   return (
@@ -293,7 +296,7 @@ export function createPreTokenHandler(overrides: Partial<PreTokenDeps> = {}) {
       if (userId && preferred) {
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(deps.now());
         const setup = toGrants(await deps.loadGrantItems(userId), today, { setup: true }).find((g) => g.apartmentId === preferred);
-        if (setup) claims = { role: setup.role, apartmentId: setup.apartmentId };
+        if (setup) claims = { role: setup.role, apartmentId: setup.apartmentId, [SETUP_GRANT_CLAIM]: 'true' };
         deps.log.info(JSON.stringify({ msg: 'pre_token_context', trigger: event.triggerSource, platformAdmin: true, setup: Boolean(setup), role: claims.role, apartmentId: claims.apartmentId ?? null }));
       }
     } else if (userId) {
