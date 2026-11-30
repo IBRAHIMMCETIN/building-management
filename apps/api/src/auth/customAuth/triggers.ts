@@ -31,13 +31,16 @@ import { redeemTicket } from './ticket.js';
  *
  * Istemciye donen `publicChallengeParameters`:
  *   { step: 'ticket' }
- *   { step: 'otp', delivery: 'whatsapp', codeLength, expiresInSeconds, attemptsLeft }
+ *   { step: 'otp', delivery: 'whatsapp', codeLength, expiresInSeconds, attemptsLeft, debugOtp? }
+ *     `debugOtp` YALNIZCA OTP_MODE=test (Meta test hesabi, hello_world; prod'da Terraform engeller).
  *   { step: 'otp', delivery: 'unavailable' | 'rate_limited' | 'error' }  -> kod GONDERILMEDI; istemci
  *     cevap vermez, tek tip mesaj gosterir ("telefonla giris yapilamiyor, e-posta ile giris yapin" /
  *     "cok fazla deneme" / "kod gonderilemedi"). Kullanici bulunamadi ile uygun degil AYRILMAZ.
  *
  * Kullanici bulunamazsa (istemci `PreventUserExistenceErrors` acik) akis ayni bicimde ilerler ve
- * `unavailable` ile biter. Kod, numara ve IP loglara yazilmaz (yalnizca maskeli numara denetimde).
+ * `unavailable` ile biter. Kod, numara ve IP loglara yazilmaz (yalnizca maskeli numara denetimde);
+ * tek istisna OTP_MODE=test: kod `msg=otp_debug_code` ile (maskeli numarayla) loglanir.
+ * Ayni numaraya iki kod arasinda en az `resendCooldownSeconds` (60 sn) beklenir.
  */
 
 // ---------------------------------------------------------------------------
@@ -248,6 +251,13 @@ export function createCreateAuthChallengeHandler(deps: CustomAuthDeps) {
     const now = deps.now();
     const t = nowSec(now);
     const phoneKey = otpKeys.phone(await deps.macer.mac('phone', phone));
+    if (config.resendCooldownSeconds > 0) {
+      const free = await deps.store.cooldown(phoneKey, otpKeys.cooldown(), { now: t, seconds: config.resendCooldownSeconds, ttl: t + config.resendCooldownSeconds + 3600 });
+      if (!free) {
+        deps.metrics.emit({ OtpRateLimited: 1 }, { msg: 'otp_rate_limited', scope: 'phone_cooldown' });
+        return none(event, 'rate_limited');
+      }
+    }
     const windowStart = Math.floor(t / config.phoneWindowSeconds) * config.phoneWindowSeconds;
     const daily = await deps.store.hit(phoneKey, otpKeys.day(istanbulDay(now)), { limit: config.phoneDailyLimit, ttl: t + 2 * 86_400 });
     const short = daily.ok
@@ -276,6 +286,8 @@ export function createCreateAuthChallengeHandler(deps: CustomAuthDeps) {
     }
     deps.metrics.emit({ OtpSent: 1 }, { msg: 'otp_sent' });
     await otpAudit(deps, 'auth.otp_sent', sub, phone, { channel: 'whatsapp', expiresInSeconds: config.codeTtlSeconds });
+    const debug = config.mode === 'test';
+    if (debug) deps.log.info(JSON.stringify({ level: 'warn', msg: 'otp_debug_code', mode: 'test', phone: maskPhone(phone), code }));
 
     event.response = {
       publicChallengeParameters: {
@@ -284,6 +296,7 @@ export function createCreateAuthChallengeHandler(deps: CustomAuthDeps) {
         codeLength: String(config.codeLength),
         expiresInSeconds: String(config.codeTtlSeconds),
         attemptsLeft: String(config.maxAttempts),
+        ...(debug ? { debugOtp: code } : {}),
       },
       privateChallengeParameters: { step: 'otp', h, e },
       challengeMetadata: `OTP:${e}:${h}`,

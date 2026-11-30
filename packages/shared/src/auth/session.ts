@@ -59,6 +59,11 @@ export type PhoneChallenge = {
   codeLength: number;
   expiresInSeconds: number;
   attemptsLeft: number;
+  /**
+   * YALNIZCA sunucu OTP_MODE=test iken (Meta test hesabi, mesajda kod olmayan hello_world): kodun
+   * kendisi. Prod'da sunucu bu alani hic gondermez (Terraform engeller).
+   */
+  debugOtp?: string;
 };
 
 /**

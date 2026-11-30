@@ -14,6 +14,8 @@ import type { Notification, NotificationLine } from '../notifications/notifier.j
  *
  * `body` alanlari Meta Business Manager'a girilecek metinlerin birebir kopyasidir (degisken sirasi
  * `params` ile ayni). Meta'da sablon adi + dil (`tr`) bu tablodakiyle ayni olmalidir.
+ * Meta onay kurali: govde bir degiskenle BASLAYAMAZ / BITEMEZ ve iki degisken yan yana olamaz
+ * ("Variables can't be at the start or end of the template"); adim4-whatsapp testi bunu denetler.
  */
 
 export const WHATSAPP_LANGUAGE = 'tr';
@@ -22,32 +24,32 @@ export const WHATSAPP_TEMPLATES = {
   yonesist_aidat_hatirlatma: {
     label: 'Aidat hatırlatma',
     params: ['siteName', 'unitLabel', 'amount', 'dueDate'],
-    body: '{{1}} - {{2}} için {{3}} tutarındaki aidatınızın son ödeme günü {{4}}. Ödemenizi yaptıysanız bu mesajı dikkate almayın.',
+    body: 'Merhaba, {{1}} yönetiminden hatırlatma: {{2}} için {{3}} tutarındaki aidatınızın son ödeme günü {{4}}. Ödemenizi yaptıysanız bu mesajı dikkate almayın.',
   },
   yonesist_aidat_yeni: {
     label: 'Yeni aidat',
     params: ['siteName', 'unitLabel', 'amount', 'dueDate'],
-    body: '{{1}} - {{2}} için {{3}} tutarında yeni aidat eklendi. Son ödeme günü {{4}}.',
+    body: 'Merhaba, {{1}} yönetiminden bilgilendirme: {{2}} için {{3}} tutarında yeni aidat eklendi. Son ödeme günü {{4}} olarak belirlendi.',
   },
   yonesist_odeme_alindi: {
     label: 'Ödeme alındı',
     params: ['siteName', 'unitLabel', 'amount', 'paidAt', 'receiptNumber'],
-    body: '{{1}} - {{2}} için {{3}} tutarındaki ödemeniz {{4}} tarihinde alındı. Makbuz no: {{5}}. Teşekkür ederiz.',
+    body: 'Merhaba, {{1}} yönetiminden bilgilendirme: {{2}} için {{3}} tutarındaki ödemeniz {{4}} tarihinde alındı. Makbuz no: {{5}}. Teşekkür ederiz.',
   },
   yonesist_gecikme_bildirimi: {
     label: 'Gecikme bildirimi',
     params: ['siteName', 'unitLabel', 'amount', 'dueDate'],
-    body: '{{1}} - {{2}} için {{3}} tutarındaki aidatın son ödeme günü {{4}} geçti. Gecikme bedeli eklenebilir; ödemenizi en kısa sürede yapmanızı rica ederiz.',
+    body: 'Merhaba, {{1}} yönetiminden bilgilendirme: {{2}} için {{3}} tutarındaki aidatın son ödeme günü olan {{4}} geçti. Gecikme bedeli eklenebilir; ödemenizi en kısa sürede yapmanızı rica ederiz.',
   },
   yonesist_duyuru: {
     label: 'Duyuru',
     params: ['siteName', 'title'],
-    body: '{{1}} yönetiminden yeni duyuru: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz.',
+    body: 'Merhaba, {{1}} yönetiminden yeni bir duyuru var: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz.',
   },
   yonesist_duyuru_acil: {
     label: 'Acil duyuru',
     params: ['siteName', 'title'],
-    body: '{{1}} yönetiminden ACİL duyuru: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz.',
+    body: 'Merhaba, {{1}} yönetiminden ACİL duyuru: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz.',
   },
 } as const;
 
@@ -71,19 +73,54 @@ export const WHATSAPP_AUTH_TEMPLATE = {
   footerExpiryMinutes: 5,
 } as const;
 
+/** Meta sablon adi (kucuk harf, rakam, alt cizgi) ve dil kodu (`tr`, `en_US`). */
+export type WhatsAppTemplateRef = { name: string; language: string };
+
+const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
+const TEMPLATE_LANGUAGE = /^[a-z]{2,3}(_[A-Z]{2})?$/;
+
+export function assertTemplateRef(ref: WhatsAppTemplateRef): WhatsAppTemplateRef {
+  if (!TEMPLATE_NAME.test(ref.name)) throw new Error(`Gecersiz WhatsApp sablon adi: ${ref.name}`);
+  if (!TEMPLATE_LANGUAGE.test(ref.language)) throw new Error(`Gecersiz WhatsApp sablon dili: ${ref.language}`);
+  return ref;
+}
+
+/** Varsayilan giris kodu sablonu (WHATSAPP_OTP_TEMPLATE_NAME / _LANG ile degistirilebilir). */
+export const DEFAULT_OTP_TEMPLATE: WhatsAppTemplateRef = { name: WHATSAPP_AUTH_TEMPLATE.name, language: WHATSAPP_LANGUAGE };
+
 export type WhatsAppAuthMessage = {
-  name: typeof WHATSAPP_AUTH_TEMPLATE.name;
-  language: typeof WHATSAPP_LANGUAGE;
+  kind: 'auth';
+  name: string;
+  language: string;
   /** Govdedeki tek parametre ve "Kodu kopyala" dugmesinin degeri: giris kodu. */
   code: string;
 };
 
-export function authCodeMessage(code: string): WhatsAppAuthMessage {
+export function authCodeMessage(code: string, template: WhatsAppTemplateRef = DEFAULT_OTP_TEMPLATE): WhatsAppAuthMessage {
   if (!/^\d{4,8}$/.test(code)) throw new Error('Gecersiz giris kodu bicimi');
-  return { name: WHATSAPP_AUTH_TEMPLATE.name, language: WHATSAPP_LANGUAGE, code };
+  const ref = assertTemplateRef(template);
+  return { kind: 'auth', name: ref.name, language: ref.language, code };
 }
 
-export const isAuthMessage = (m: WhatsAppMessage | WhatsAppAuthMessage): m is WhatsAppAuthMessage => m.name === WHATSAPP_AUTH_TEMPLATE.name;
+/**
+ * OTP_MODE=test: Meta test hesabinda ozel sablon onaylanamadigi icin parametresiz `hello_world`
+ * (`en_US`) gonderilir. Mesajda kod YOKTUR; kod yalnizca gelistirme ortaminda istemciye
+ * (`debugOtp`) ve loga doner. Prod'da Terraform engeller (auth_otp.tf).
+ */
+export const WHATSAPP_TEST_TEMPLATE: WhatsAppTemplateRef = { name: 'hello_world', language: 'en_US' };
+
+/** Parametresiz sablon (yalnizca OTP_MODE=test). */
+export type WhatsAppStaticMessage = { kind: 'static'; name: string; language: string };
+
+export function staticTemplateMessage(template: WhatsAppTemplateRef = WHATSAPP_TEST_TEMPLATE): WhatsAppStaticMessage {
+  const ref = assertTemplateRef(template);
+  return { kind: 'static', name: ref.name, language: ref.language };
+}
+
+export type AnyWhatsAppMessage = WhatsAppMessage | WhatsAppAuthMessage | WhatsAppStaticMessage;
+
+export const isAuthMessage = (m: AnyWhatsAppMessage): m is WhatsAppAuthMessage => 'kind' in m && m.kind === 'auth';
+export const isStaticMessage = (m: AnyWhatsAppMessage): m is WhatsAppStaticMessage => 'kind' in m && m.kind === 'static';
 
 export type TemplateSkipReason = 'no_template' | 'not_requested' | 'blocked_content';
 

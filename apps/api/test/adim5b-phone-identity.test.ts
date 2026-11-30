@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import type { AuthIdentity } from '../src/auth/claims.js';
 import { createMockAuthenticator, encodeMockToken } from '../src/auth/authenticators.js';
-import { OTP_DEFAULTS } from '../src/auth/customAuth/config.js';
+import { OTP_DEFAULTS, type OtpConfig } from '../src/auth/customAuth/config.js';
 import { createLocalOtpMacer } from '../src/auth/customAuth/mac.js';
 import { createMemoryOtpStore } from '../src/auth/customAuth/store.js';
 import { DataAccessError, resetDynamoCache } from '../src/config/dynamodb.js';
@@ -707,7 +707,7 @@ describe('Adim 5b: /api/me/phone (WhatsApp koduyla numara degisikligi)', () => {
     claims: apartmentId ? { userId, role: 'resident', apartmentId } : null,
   });
 
-  function phoneWorld(opts: { phoneOtp?: boolean; sendResult?: 'sent' | 'error' } = {}) {
+  function phoneWorld(opts: { phoneOtp?: boolean; sendResult?: 'sent' | 'error'; config?: Partial<OtpConfig> } = {}) {
     const clock = { now: NOW };
     const directory = fakeDirectory();
     directory.cognitoPhones.set(USER, '+905321112233');
@@ -720,7 +720,7 @@ describe('Adim 5b: /api/me/phone (WhatsApp koduyla numara degisikligi)', () => {
     const metrics = { emit: vi.fn() };
     const pending = createMemoryPendingPhoneStore();
     const service = createPhoneChangeService({
-      config: OTP_DEFAULTS,
+      config: { ...OTP_DEFAULTS, ...opts.config },
       macer: createLocalOtpMacer('test-key'),
       counters: createMemoryOtpStore(),
       pending,
@@ -756,6 +756,17 @@ describe('Adim 5b: /api/me/phone (WhatsApp koduyla numara degisikligi)', () => {
     };
     return { call, service, directory, phones, people, sent, audits, metrics, pending, clock, setIdentity: (i: AuthIdentity) => void (current = i) };
   }
+
+  it('OTP_MODE=test: baslatma yaniti debugOtp icerir; production yanitinda yoktur', async () => {
+    const prod = phoneWorld();
+    await prod.phones.claim('+905321112233', USER, 'seed');
+    expect((await prod.call('POST', '/phone/start', { phone: '0533 999 88 77' })).body).not.toHaveProperty('debugOtp');
+    const dev = phoneWorld({ config: { mode: 'test' } });
+    await dev.phones.claim('+905321112233', USER, 'seed');
+    const start = await dev.call('POST', '/phone/start', { phone: '0533 999 88 77' });
+    expect(start).toMatchObject({ status: 200, body: { debugOtp: '482913' } });
+    expect((await dev.call('POST', '/phone/verify', { code: start.body.debugOtp })).status).toBe(200);
+  });
 
   it('baslat -> yeni numaraya kod -> dogrula: PHONE# tasinir, Cognito ve kisi kayitlari guncellenir', async () => {
     const w = phoneWorld();

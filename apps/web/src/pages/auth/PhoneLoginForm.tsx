@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, MessageCircle, RotateCw } from 'lucide-react';
+import { ArrowLeft, Copy, FlaskConical, MessageCircle, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { OTP_RESEND_SECONDS, PHONE_UNAVAILABLE_MESSAGE, formatCountdown, formatTrPhone, normalizeTrMobile, secondsUntil } from '@bm/shared/auth/phone';
 import { Alert, Button, FormField, Input } from '@/components/ui';
@@ -26,6 +26,42 @@ export function useCountdown(until: number | null, now: () => number = Date.now)
     return () => clearInterval(t);
   }, [until, now]);
   return left;
+}
+
+/**
+ * Sunucu OTP_MODE=test iken (Meta test hesabi: WhatsApp'a kodsuz `hello_world` gider) kodu gosteren
+ * gelistirme kutusu. Sunucu prod'da `debugOtp` gondermez; kutu yalnizca alan geldiginde gorunur.
+ */
+export function DebugOtpHint({ code, onFill }: { code: string; onFill: (code: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div role="note" aria-label="Test modu giriş kodu" className="rounded-lg border border-dashed border-border-strong bg-surface-muted/40 px-3 py-2.5 text-small text-text-secondary">
+      <p className="flex items-center gap-1.5 font-medium">
+        <FlaskConical className="size-4" aria-hidden="true" />
+        Test modu: WhatsApp'a kodsuz deneme mesajı gönderildi.
+      </p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <span>
+          Giriş kodu: <strong className="font-mono text-base tracking-widest" data-testid="debug-otp">{code}</strong>
+        </span>
+        <Button type="button" variant="secondary" size="sm" onClick={() => onFill(code)}>
+          Kodu doldur
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={copy}>
+          <Copy className="size-4" aria-hidden="true" />
+          {copied ? 'Kopyalandı' : 'Kopyala'}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 type Props = {
@@ -175,6 +211,15 @@ export function PhoneLoginForm({ onStep, onUseEmail, now = Date.now }: Props) {
         <strong>{challenge?.phone}</strong> numarasına WhatsApp ile gelen {challenge?.codeLength ?? 6} haneli kodu girin.
       </p>
       {start.isError && <Alert tone="danger">{errorMessage(start.error)}</Alert>}
+      {challenge?.debugOtp && !locked && (
+        <DebugOtpHint
+          code={challenge.debugOtp}
+          onFill={(value) => {
+            setCode(value);
+            submitCode(value);
+          }}
+        />
+      )}
       {codeError && <Alert tone="danger">{codeError}</Alert>}
       <form
         className="flex flex-col gap-4"

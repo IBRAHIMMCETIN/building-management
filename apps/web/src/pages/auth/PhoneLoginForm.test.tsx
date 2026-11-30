@@ -141,4 +141,24 @@ describe('telefonla giris formu (web)', () => {
     act(() => button('E-posta ile giriş yap').click());
     expect(onUseEmail).toHaveBeenCalled();
   });
+
+  it('test modu kutusu yalnizca sunucu debugOtp gonderdiyse gorunur', async () => {
+    await toCodeStep();
+    expect(container.querySelector('[data-testid="debug-otp"]')).toBeNull();
+    expect(container.textContent).not.toContain('Test modu');
+  });
+
+  it('test modu (debugOtp): kod gosterilir, "Kodu doldur" kodu girer ve dogrular', async () => {
+    startPhoneSignIn.mockResolvedValue({ type: 'codeSent', challenge: { ...codeSent.challenge, debugOtp: '482913' } });
+    confirmPhoneCode.mockResolvedValue({ type: 'signedIn', step: { type: 'done', session: SESSION } });
+    await toCodeStep();
+    expect(container.textContent).toContain('Test modu');
+    expect(container.querySelector('[data-testid="debug-otp"]')?.textContent).toBe('482913');
+    await act(async () => {
+      button('Kodu doldur').click();
+    });
+    await flush();
+    expect(confirmPhoneCode).toHaveBeenCalledWith('482913');
+    expect(onStep).toHaveBeenCalledWith({ type: 'done', session: SESSION });
+  });
 });

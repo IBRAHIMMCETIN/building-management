@@ -188,7 +188,10 @@ export function createPhoneChangeService(deps: PhoneChangeDeps) {
     }
     deps.metrics.emit({ OtpSent: 1 }, { msg: 'otp_sent', purpose: 'phone_change' });
     await safeAudit(userAudit(identity, 'auth.otp_sent', { phone: auditPhone(phone), channel: 'whatsapp', expiresInSeconds: config.codeTtlSeconds, purpose: 'phone_change' }));
-    return { phone: maskPhone(phone) ?? phone, codeLength: config.codeLength, expiresInSeconds: config.codeTtlSeconds, attemptsLeft: config.maxAttempts };
+    // OTP_MODE=test (yalnizca gelistirme; hello_world mesajinda kod yok): kod yanitta ve logda.
+    const debug = config.mode === 'test';
+    if (debug) deps.log.info(JSON.stringify({ level: 'warn', msg: 'otp_debug_code', mode: 'test', purpose: 'phone_change', phone: maskPhone(phone), code }));
+    return { phone: maskPhone(phone) ?? phone, codeLength: config.codeLength, expiresInSeconds: config.codeTtlSeconds, attemptsLeft: config.maxAttempts, ...(debug ? { debugOtp: code } : {}) };
   }
 
   async function verify(identity: AuthIdentity, body: unknown) {

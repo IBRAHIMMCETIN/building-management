@@ -6,7 +6,7 @@ import { useMyPhone, usePhoneCardVisible, useStartPhoneChange, useVerifyPhoneCha
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import type { PhoneChangeStart } from '@/lib/api/phone';
 import { OtpCodeInput } from '@/pages/auth/OtpCodeInput';
-import { useCountdown } from '@/pages/auth/PhoneLoginForm';
+import { DebugOtpHint, useCountdown } from '@/pages/auth/PhoneLoginForm';
 
 /** API hata kodlarini kullanicinin anlayacagi mesaja cevirir. */
 export function phoneChangeMessage(err: unknown): string {
@@ -189,6 +189,15 @@ export function PhoneNumberCard({ now = Date.now }: { now?: () => number }) {
             <strong>{challenge.phone}</strong> numarasına gelen {challenge.codeLength} haneli kodu girin.
           </p>
           {start.isError && <Alert tone="danger">{phoneChangeMessage(start.error)}</Alert>}
+          {challenge.debugOtp && !exhausted && (
+            <DebugOtpHint
+              code={challenge.debugOtp}
+              onFill={(value) => {
+                setCode(value);
+                submitCode(value);
+              }}
+            />
+          )}
           {codeError && <Alert tone="danger">{codeError}</Alert>}
           <OtpCodeInput value={code} length={challenge.codeLength} onChange={setCode} onComplete={submitCode} disabled={verify.isPending || exhausted} invalid={!!codeError} autoFocus />
           {!exhausted && <p className="text-small text-muted">Kalan deneme hakkı: {challenge.attemptsLeft}</p>}

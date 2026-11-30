@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { GetSecretValueCommand, ResourceNotFoundException, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { type WhatsAppAuthMessage, type WhatsAppMessage, isAuthMessage } from './templates.js';
+import { type AnyWhatsAppMessage, isAuthMessage, isStaticMessage } from './templates.js';
 
 /**
  * Adim 4 - WhatsApp saglayici katmani.
@@ -21,6 +21,12 @@ import { type WhatsAppAuthMessage, type WhatsAppMessage, isAuthMessage } from '.
  */
 
 export const WHATSAPP_PROVIDERS = ['disabled', 'mock', 'meta'] as const;
+
+/**
+ * Varsayilan Meta Graph API surumu. v21.0 Meta takviminde 21.01.2027'de kaldirilir; v26.0
+ * (29.07.2026) en az 2028'e kadar gecerlidir. Terraform `whatsapp_graph_version` ile ayni tutulur.
+ */
+export const DEFAULT_WHATSAPP_GRAPH_VERSION = 'v26.0';
 export type WhatsAppProviderName = (typeof WHATSAPP_PROVIDERS)[number];
 
 /** Ortam degiskeni dogrulamasi: metni saglayici adi birlesimine daraltir. */
@@ -29,12 +35,16 @@ export const isWhatsAppProviderName = (v: string): v is WhatsAppProviderName => 
 export type WhatsAppSendRequest = {
   /** E.164 (`+905321234567`). */
   to: string;
-  /** Bildirim sablonu veya (Adim 5a) giris kodu sablonu. */
-  message: WhatsAppMessage | WhatsAppAuthMessage;
+  /** Bildirim sablonu, (Adim 5a) giris kodu sablonu veya (OTP_MODE=test) parametresiz sablon. */
+  message: AnyWhatsAppMessage;
 };
 
-/** Meta `template` govdesi: giris kodunda govde parametresi + "Kodu kopyala" (url, index 0) dugmesi. */
-export function templateComponents(message: WhatsAppMessage | WhatsAppAuthMessage): unknown[] {
+/**
+ * Meta `template` govdesi: giris kodunda govde parametresi + "Kodu kopyala" (url, index 0) dugmesi;
+ * parametresiz sablonda (hello_world) bilesen yok.
+ */
+export function templateComponents(message: AnyWhatsAppMessage): unknown[] {
+  if (isStaticMessage(message)) return [];
   if (isAuthMessage(message)) {
     return [
       { type: 'body', parameters: [{ type: 'text', text: message.code }] },
@@ -137,7 +147,7 @@ export function createMetaWhatsAppProvider(options: {
   timeoutMs?: number;
 }): WhatsAppProvider {
   if (!/^\d{5,32}$/.test(options.phoneNumberId)) throw new Error('Gecersiz WHATSAPP_PHONE_NUMBER_ID');
-  const version = options.graphVersion ?? 'v21.0';
+  const version = options.graphVersion ?? DEFAULT_WHATSAPP_GRAPH_VERSION;
   if (!/^v\d{1,3}\.\d$/.test(version)) throw new Error('Gecersiz WHATSAPP_GRAPH_VERSION');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
   const url = `https://graph.facebook.com/${version}/${options.phoneNumberId}/messages`;
@@ -149,6 +159,7 @@ export function createMetaWhatsAppProvider(options: {
       const token = await options.accessToken();
       // Yapilandirma hatasi: tekrar denemek duzeltmez ama olay DLQ'ya dusup alarm uretmeli.
       if (!token) throw new TransientWhatsAppError('missing_access_token', 'WhatsApp erisim anahtari tanimli degil');
+      const components = templateComponents(message);
       const body = {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
@@ -157,7 +168,7 @@ export function createMetaWhatsAppProvider(options: {
         template: {
           name: message.name,
           language: { code: message.language },
-          components: templateComponents(message),
+          ...(components.length > 0 ? { components } : {}),
         },
       };
       let res: Awaited<ReturnType<FetchLike>>;
@@ -241,5 +252,5 @@ export function loadWhatsAppConfig(env: NodeJS.ProcessEnv = process.env): WhatsA
   const secretArn = env.WHATSAPP_SECRET_ARN?.trim() ?? '';
   if (!phoneNumberId) throw new Error('WHATSAPP_PROVIDER=meta icin WHATSAPP_PHONE_NUMBER_ID zorunlu');
   if (!secretArn) throw new Error('WHATSAPP_PROVIDER=meta icin WHATSAPP_SECRET_ARN zorunlu');
-  return { provider: 'meta', phoneNumberId, graphVersion: env.WHATSAPP_GRAPH_VERSION?.trim() || 'v21.0', secretArn };
+  return { provider: 'meta', phoneNumberId, graphVersion: env.WHATSAPP_GRAPH_VERSION?.trim() || DEFAULT_WHATSAPP_GRAPH_VERSION, secretArn };
 }

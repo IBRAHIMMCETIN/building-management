@@ -22,10 +22,28 @@ payments_provider = "iyzico"
 iyzico_base_url   = "https://sandbox-api.iyzipay.com"
 web_app_url       = "https://building-management-apx.pages.dev"
 
-whatsapp_provider = "mock"
+# WhatsApp (Adim 4/5): Meta WhatsApp Cloud API, gelistirmede Meta TEST numarasi ile.
+# - Gizli anahtarlar burada DEGIL; Secrets Manager'a elle girilir (bkz. whatsapp.tf ve
+#   `terraform output whatsapp_secret_arn`): {"accessToken","appSecret","verifyToken"}.
+# - whatsapp_phone_number_id gizli degildir: Meta App Dashboard > WhatsApp > API Setup >
+#   "Phone number ID" (test numarasinin kimligi; telefon numarasinin kendisi DEGIL). Bos birakilirsa
+#   plan, whatsapp.tf precondition'i ile durur.
+# - Test numarasi yalnizca panelde dogrulanmis en fazla 5 aliciya mesaj atar (digerleri Meta 131030).
+# - Mock'a donmek icin: whatsapp_provider = "mock" + asagidaki otp_dev_fixed_code satirini acin.
+# WABA ID 1031943299950240 (yalnizca sablon yonetimi icin; gonderimde kullanilmaz, degisken degil).
+whatsapp_provider        = "meta"
+whatsapp_phone_number_id = "1502166632976211"
+whatsapp_graph_version   = "v25.0"
 
-# Adim 5: telefonla giris (WhatsApp kodu) icin sabit dev kodu. Yalnizca dev + whatsapp_provider = "mock"
-# iken gecerli (auth_otp.tf precondition; prod.tfvars'a EKLENMEZ). local.otp_env uzerinden API ve
-# Cognito Create/Define/Verify Auth Challenge Lambda'larina OTP_DEV_FIXED_CODE olarak gider.
-# Gizli degildir: mock saglayici gercek mesaj gondermez. Uzunluk otp_code_length (6) ile ayni olmali.
-otp_dev_fixed_code = "111111"
+# Telefonla giris kodu: Meta TEST hesabinda ozel sablon onaylanamadigi icin otp_mode = "test":
+# parametresiz hello_world (en_US) gider, kod istemciye debugOtp olarak doner ve loglanir.
+# Canliya gecis: otp_mode = "production" + onayli Authentication sablonu, or.
+#   whatsapp_otp_template_name = "yonesist_otp"
+#   whatsapp_otp_template_lang = "tr"
+# prod.tfvars'a otp_mode = "test" EKLENMEZ (auth_otp.tf precondition reddeder).
+otp_mode = "test"
+
+# Adim 5: sabit dev giris kodu YALNIZCA whatsapp_provider = "mock" iken gecerlidir (auth_otp.tf
+# precondition'i meta ile birlikte kullanimi reddeder). Meta modunda kod rastgele uretilir ve
+# WhatsApp'a gercekten gonderilir; bu nedenle devre disi.
+# otp_dev_fixed_code = "111111"

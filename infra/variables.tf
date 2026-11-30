@@ -506,8 +506,8 @@ variable "whatsapp_phone_number_id" {
 
 variable "whatsapp_graph_version" {
   type        = string
-  default     = "v21.0"
-  description = "Meta Graph API surumu (or. v21.0)."
+  default     = "v26.0"
+  description = "Meta Graph API surumu (or. v26.0). v21.0 Meta takviminde 21.01.2027'de kaldirilir; kod varsayilani (DEFAULT_WHATSAPP_GRAPH_VERSION) ile ayni tutun."
 
   validation {
     condition     = can(regex("^v[0-9]{1,3}\\.[0-9]$", var.whatsapp_graph_version))
@@ -637,6 +637,46 @@ variable "otp_dev_fixed_code" {
   validation {
     condition     = can(regex("^([0-9]{4,8})?$", var.otp_dev_fixed_code))
     error_message = "otp_dev_fixed_code bos ya da 4-8 haneli rakam olmalidir."
+  }
+}
+
+variable "otp_resend_cooldown_seconds" {
+  type        = number
+  default     = 60
+  description = "Ayni numaraya iki giris kodu arasinda en az bekleme (sn). 0: kapali."
+  validation {
+    condition     = var.otp_resend_cooldown_seconds >= 0 && var.otp_resend_cooldown_seconds <= 900
+    error_message = "otp_resend_cooldown_seconds 0-900 araliginda olmalidir."
+  }
+}
+
+variable "otp_mode" {
+  type        = string
+  default     = "production"
+  description = "production: kod Meta Authentication sablonuyla gider (whatsapp_otp_template_name/lang). test: YALNIZCA prod disi + whatsapp_provider mock/meta; Meta test hesabi icin parametresiz hello_world (en_US) gonderilir, kod istemciye debugOtp olarak doner ve loglanir."
+  validation {
+    condition     = contains(["production", "test"], var.otp_mode)
+    error_message = "otp_mode production veya test olmalidir."
+  }
+}
+
+variable "whatsapp_otp_template_name" {
+  type        = string
+  default     = "yonesist_giris_kodu"
+  description = "otp_mode=production iken giris kodu icin Meta Authentication sablonunun adi (WhatsApp Manager'daki ad ile birebir)."
+  validation {
+    condition     = can(regex("^[a-z0-9_]{1,512}$", var.whatsapp_otp_template_name))
+    error_message = "whatsapp_otp_template_name kucuk harf, rakam ve alt cizgiden olusmalidir."
+  }
+}
+
+variable "whatsapp_otp_template_lang" {
+  type        = string
+  default     = "tr"
+  description = "Giris kodu sablonunun dil kodu (or. tr, en_US)."
+  validation {
+    condition     = can(regex("^[a-z]{2,3}(_[A-Z]{2})?$", var.whatsapp_otp_template_lang))
+    error_message = "whatsapp_otp_template_lang tr veya en_US biciminde olmalidir."
   }
 }
 

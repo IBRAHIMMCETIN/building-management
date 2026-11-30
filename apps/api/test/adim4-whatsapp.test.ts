@@ -82,6 +82,14 @@ describe('WhatsApp sablonlari', () => {
     }
   });
 
+  it('Meta onay kurali: govde degiskenle baslamaz / bitmez, iki degisken yan yana degil', () => {
+    for (const [name, t] of Object.entries(WHATSAPP_TEMPLATES)) {
+      expect(t.body, name).not.toMatch(/^\s*\{\{\d+\}\}/);
+      expect(t.body, name).not.toMatch(/\{\{\d+\}\}[\s.!?:;,]*$/);
+      expect(t.body, name).not.toMatch(/\{\{\d+\}\}[\s\-–,.:;]*\{\{\d+\}\}/);
+    }
+  });
+
   it('aidat hatirlatma: site, sakinin kendi dairesi, kurus -> TL, Turkce tarih', () => {
     expect(selectWhatsAppTemplate(note('dues_reminder_upcoming', { unitId: 'u1', amount: 150050, dueDate: '2026-12-10' }), ctx)).toEqual({
       name: 'yonesist_aidat_hatirlatma',
@@ -159,7 +167,7 @@ describe('Meta Cloud API saglayicisi', () => {
     const p = createMetaWhatsAppProvider({ phoneNumberId: '1234567890', accessToken: async () => 'tok', fetch: f });
     expect(await p.send({ to: '+905321234567', message: msg })).toEqual({ messageId: 'wamid.X1' });
     const call = f.calls[0] as Call;
-    expect(call.url).toBe('https://graph.facebook.com/v21.0/1234567890/messages');
+    expect(call.url).toBe('https://graph.facebook.com/v26.0/1234567890/messages');
     expect(call.init.headers.authorization).toBe('Bearer tok');
     expect(JSON.parse(call.init.body)).toEqual({
       messaging_product: 'whatsapp',
@@ -209,7 +217,7 @@ describe('Meta Cloud API saglayicisi', () => {
     expect(loadWhatsAppConfig({ WHATSAPP_PROVIDER: 'meta', WHATSAPP_SECRET_ARN: 'arn:x', WHATSAPP_PHONE_NUMBER_ID: '123456' })).toEqual({
       provider: 'meta',
       phoneNumberId: '123456',
-      graphVersion: 'v21.0',
+      graphVersion: 'v26.0',
       secretArn: 'arn:x',
     });
   });

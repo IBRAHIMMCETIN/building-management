@@ -29,17 +29,25 @@ locals {
   auth_session_validity_minutes = max(3, min(15, ceil(var.otp_code_ttl_seconds / 60)))
 
   # Kod / sinir parametreleri: tetikleyiciler ve API (baslatma ucu) ayni degiskenleri okur.
-  otp_env = merge({
-    OTP_MAC_KEY_ID           = aws_kms_key.otp_hmac.arn
-    OTP_CODE_LENGTH          = tostring(var.otp_code_length)
-    OTP_CODE_TTL_SECONDS     = tostring(var.otp_code_ttl_seconds)
-    OTP_MAX_ATTEMPTS         = tostring(var.otp_max_attempts)
-    OTP_PHONE_WINDOW_SECONDS = tostring(var.otp_phone_window_seconds)
-    OTP_PHONE_WINDOW_LIMIT   = tostring(var.otp_phone_window_limit)
-    OTP_PHONE_DAILY_LIMIT    = tostring(var.otp_phone_daily_limit)
-    OTP_IP_HOURLY_LIMIT      = tostring(var.otp_ip_hourly_limit)
-    OTP_TICKET_TTL_SECONDS   = tostring(var.otp_ticket_ttl_seconds)
-  }, var.otp_dev_fixed_code != "" ? { OTP_DEV_FIXED_CODE = var.otp_dev_fixed_code } : {})
+  # OTP_MODE yalnizca test modunda eklenir: production'da ortamda hic yoktur (kod varsayilani production).
+  otp_env = merge(
+    {
+      OTP_MAC_KEY_ID              = aws_kms_key.otp_hmac.arn
+      OTP_CODE_LENGTH             = tostring(var.otp_code_length)
+      OTP_CODE_TTL_SECONDS        = tostring(var.otp_code_ttl_seconds)
+      OTP_MAX_ATTEMPTS            = tostring(var.otp_max_attempts)
+      OTP_PHONE_WINDOW_SECONDS    = tostring(var.otp_phone_window_seconds)
+      OTP_PHONE_WINDOW_LIMIT      = tostring(var.otp_phone_window_limit)
+      OTP_PHONE_DAILY_LIMIT       = tostring(var.otp_phone_daily_limit)
+      OTP_IP_HOURLY_LIMIT         = tostring(var.otp_ip_hourly_limit)
+      OTP_TICKET_TTL_SECONDS      = tostring(var.otp_ticket_ttl_seconds)
+      OTP_RESEND_COOLDOWN_SECONDS = tostring(var.otp_resend_cooldown_seconds)
+      WHATSAPP_OTP_TEMPLATE_NAME  = var.whatsapp_otp_template_name
+      WHATSAPP_OTP_TEMPLATE_LANG  = var.whatsapp_otp_template_lang
+    },
+    var.otp_dev_fixed_code != "" ? { OTP_DEV_FIXED_CODE = var.otp_dev_fixed_code } : {},
+    var.otp_mode == "test" ? { OTP_MODE = "test" } : {},
+  )
 
   # WhatsApp gunluk kotasi (notification worker, scheduler ve Create tetikleyicisi ayni degerleri okur).
   whatsapp_quota_env = {
@@ -60,6 +68,10 @@ resource "aws_kms_key" "otp_hmac" {
     precondition {
       condition     = var.otp_dev_fixed_code == "" || (!local.is_prod && var.whatsapp_provider == "mock")
       error_message = "otp_dev_fixed_code yalnizca prod disi ortamda ve whatsapp_provider=mock iken kullanilabilir."
+    }
+    precondition {
+      condition     = var.otp_mode == "production" || (!local.is_prod && var.whatsapp_provider != "disabled")
+      error_message = "otp_mode=test (hello_world + debugOtp: kod istemciye doner) yalnizca prod disi ortamda ve whatsapp_provider mock/meta iken kullanilabilir."
     }
     precondition {
       condition     = var.whatsapp_daily_recipient_limit == 0 || var.whatsapp_otp_reserve < var.whatsapp_daily_recipient_limit

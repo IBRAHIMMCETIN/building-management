@@ -23,6 +23,8 @@ export const phoneChangeStartSchema = z.object({
   codeLength: z.number().int(),
   expiresInSeconds: z.number().int(),
   attemptsLeft: z.number().int(),
+  /** Yalnizca sunucu OTP_MODE=test iken (gelistirme; WhatsApp'a kodsuz hello_world gider). */
+  debugOtp: z.string().regex(/^\d{4,8}$/).optional(),
 });
 export type PhoneChangeStart = z.infer<typeof phoneChangeStartSchema>;
 

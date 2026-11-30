@@ -1,10 +1,10 @@
 import { GenerateMacCommand, KMSClient } from '@aws-sdk/client-kms';
 import { mockClient } from 'aws-sdk-client-mock';
 import { describe, expect, it, vi } from 'vitest';
-import { OTP_DEFAULTS, type OtpConfig, loadOtpConfig } from '../src/auth/customAuth/config.js';
+import { OTP_DEFAULTS, type OtpConfig, loadOtpConfig, loadOtpTemplate } from '../src/auth/customAuth/config.js';
 import { PHONE_LOGIN_ROLES, checkPhoneLoginEligibility, type EligibilityDeps } from '../src/auth/customAuth/eligibility.js';
 import { createKmsOtpMacer, createLocalOtpMacer, loadOtpMacer, macEquals } from '../src/auth/customAuth/mac.js';
-import { createOtpSender } from '../src/auth/customAuth/sender.js';
+import { createOtpSender, otpMessageBuilder } from '../src/auth/customAuth/sender.js';
 import { createMemoryOtpStore, otpKeys } from '../src/auth/customAuth/store.js';
 import { inspectTicket, issueTicket, redeemTicket } from '../src/auth/customAuth/ticket.js';
 import {
@@ -27,7 +27,7 @@ import { staticSiteFeatureReader } from '../src/modules/features/guard.js';
 import { publicPhoneAuthRoutes } from '../src/modules/auth-otp/routes.js';
 import { PermanentWhatsAppError, createMetaWhatsAppProvider, createMockWhatsAppProvider, templateComponents } from '../src/modules/whatsapp/provider.js';
 import { createMemoryWhatsAppQuota } from '../src/modules/whatsapp/quota.js';
-import { authCodeMessage } from '../src/modules/whatsapp/templates.js';
+import { WHATSAPP_TEST_TEMPLATE, authCodeMessage, staticTemplateMessage } from '../src/modules/whatsapp/templates.js';
 
 const NOW = new Date('2026-11-29T09:00:00.000Z');
 const PHONE = '+905321234567';
@@ -74,7 +74,8 @@ function world(
     now: () => clock.now,
   });
   const deps: CustomAuthDeps = {
-    config: { ...OTP_DEFAULTS, ...opts.config },
+    // 60 sn bekleme ayri testlerde; diger senaryolar ayni saniyede birden cok kod ister.
+    config: { ...OTP_DEFAULTS, resendCooldownSeconds: 0, ...opts.config },
     macer: createLocalOtpMacer('test-key'),
     store,
     sender: {
@@ -167,6 +168,23 @@ describe('Adim 5a: yapilandirma', () => {
     expect(() => loadOtpConfig({ OTP_DEV_FIXED_CODE: '111111', WHATSAPP_PROVIDER: 'meta' })).toThrow();
     expect(() => loadOtpConfig({ OTP_DEV_FIXED_CODE: '111111' })).toThrow();
     expect(() => loadOtpConfig({ OTP_DEV_FIXED_CODE: '1111', WHATSAPP_PROVIDER: 'mock' })).toThrow();
+  });
+
+  it('OTP_MODE: varsayilan production; test yalnizca WhatsApp saglayicisi aciksa; bilinmeyen deger hata', () => {
+    expect(loadOtpConfig({})).toMatchObject({ mode: 'production', resendCooldownSeconds: 60 });
+    expect(loadOtpConfig({ OTP_MODE: 'test', WHATSAPP_PROVIDER: 'meta' }).mode).toBe('test');
+    expect(loadOtpConfig({ OTP_MODE: 'test', WHATSAPP_PROVIDER: 'mock' }).mode).toBe('test');
+    expect(() => loadOtpConfig({ OTP_MODE: 'test' })).toThrow(/OTP_MODE=test/);
+    expect(() => loadOtpConfig({ OTP_MODE: 'debug', WHATSAPP_PROVIDER: 'meta' })).toThrow(/Gecersiz OTP_MODE/);
+    expect(loadOtpConfig({ OTP_RESEND_COOLDOWN_SECONDS: '0' }).resendCooldownSeconds).toBe(0);
+    expect(() => loadOtpConfig({ OTP_RESEND_COOLDOWN_SECONDS: '901' })).toThrow();
+  });
+
+  it('giris kodu sablonu: varsayilan yonesist_giris_kodu / tr; ortamdan degisir; gecersiz ad / dil hata', () => {
+    expect(loadOtpTemplate({})).toEqual({ name: 'yonesist_giris_kodu', language: 'tr' });
+    expect(loadOtpTemplate({ WHATSAPP_OTP_TEMPLATE_NAME: 'yonesist_otp', WHATSAPP_OTP_TEMPLATE_LANG: 'en_US' })).toEqual({ name: 'yonesist_otp', language: 'en_US' });
+    expect(() => loadOtpTemplate({ WHATSAPP_OTP_TEMPLATE_NAME: 'Yonesist-OTP' })).toThrow();
+    expect(() => loadOtpTemplate({ WHATSAPP_OTP_TEMPLATE_LANG: 'turkish' })).toThrow();
   });
 
   it('rastgele kod istenen uzunlukta, bastaki sifirlar korunur', () => {
@@ -533,6 +551,52 @@ describe('Adim 5a: giris akisi (Define / Create / Verify)', () => {
     expect(w.sent[0]?.code).toBe('123456');
   });
 
+  it('ayni numaraya 60 sn icinde ikinci kod istemi rate_limited (sayaclar tuketilmez); 60 sn sonra gider', async () => {
+    const w = world({ config: { resendCooldownSeconds: 60 } });
+    const deliveries: string[] = [];
+    for (const offset of [0, 59_000, 60_000]) {
+      w.clock.now = new Date(NOW.getTime() + offset);
+      const ticket = await ticketFor(w);
+      const r = await flow(w, [() => ticket, () => null]);
+      deliveries.push(r.publics[1]!.delivery!);
+    }
+    expect(deliveries).toEqual(['whatsapp', 'rate_limited', 'whatsapp']);
+    expect(w.sent).toHaveLength(2);
+    expect(w.metrics.emit).toHaveBeenCalledWith({ OtpRateLimited: 1 }, expect.objectContaining({ scope: 'phone_cooldown' }));
+    // Bekleme kaydinda da ham numara yok.
+    expect([...w.store.lastAt.keys()].join()).not.toContain('5321234567');
+  });
+
+  it('OTP_MODE=production: debugOtp yok, kod loga yazilmaz', async () => {
+    const w = world();
+    const infos: string[] = [];
+    w.deps.log = { info: (m: string) => infos.push(m), error: () => {} };
+    const ticket = await ticketFor(w);
+    const r = await flow(w, [() => ticket, () => null]);
+    expect(r.publics[1]).not.toHaveProperty('debugOtp');
+    expect(infos.join()).not.toContain('482913');
+  });
+
+  it('OTP_MODE=test: kod istemciye debugOtp olarak doner, maskeli numarayla loglanir ve onunla giris yapilir', async () => {
+    const w = world({ config: { mode: 'test' } });
+    const infos: string[] = [];
+    w.deps.log = { info: (m: string) => infos.push(m), error: () => {} };
+    const ticket = await ticketFor(w);
+    const r = await flow(w, [() => ticket, (pub) => pub.debugOtp ?? 'yok']);
+    expect(r.publics[1]).toMatchObject({ step: 'otp', delivery: 'whatsapp', debugOtp: '482913' });
+    expect(r.define.issueTokens).toBe(true);
+    const line = JSON.parse(infos.find((m) => m.includes('otp_debug_code')) as string);
+    expect(line).toMatchObject({ msg: 'otp_debug_code', mode: 'test', code: '482913' });
+    expect(line.phone).not.toContain('5321234567');
+  });
+
+  it('OTP_MODE=test: gonderim basarisizsa debugOtp donmez', async () => {
+    const w = world({ config: { mode: 'test' }, sendResult: 'error' });
+    const ticket = await ticketFor(w);
+    const r = await flow(w, [() => ticket, () => null]);
+    expect(r.publics[1]).toEqual({ step: 'otp', delivery: 'error' });
+  });
+
   it('kota esige yaklasinca WhatsAppQuotaNearLimit metrigi', async () => {
     const w = world();
     w.deps.quota = createMemoryWhatsAppQuota({ dailyLimit: 10, otpReserve: 2 });
@@ -565,6 +629,31 @@ describe('Adim 5a: WhatsApp giris kodu sablonu', () => {
     const p = createMetaWhatsAppProvider({ phoneNumberId: '1234567890', accessToken: async () => 'tok', fetch: fetch as never });
     await p.send({ to: PHONE, message: authCodeMessage('482913') });
     expect(JSON.parse(calls[0]!.body).template).toMatchObject({ name: 'yonesist_giris_kodu', language: { code: 'tr' } });
+  });
+
+  it('production modu: ortamdaki sablon adi / dili, govde + kodu kopyala dugmesi', () => {
+    const build = otpMessageBuilder('production', { name: 'yonesist_otp', language: 'tr' });
+    const m = build('482913');
+    expect(m).toEqual({ kind: 'auth', name: 'yonesist_otp', language: 'tr', code: '482913' });
+    expect(templateComponents(m)).toHaveLength(2);
+  });
+
+  it('test modu: parametresiz hello_world (en_US); Meta isteginde components yok, kod mesajda yok', async () => {
+    const build = otpMessageBuilder('test');
+    expect(build('482913')).toEqual(staticTemplateMessage(WHATSAPP_TEST_TEMPLATE));
+    expect(() => build('12ab')).toThrow();
+    const calls: { url: string; body: string }[] = [];
+    const fetch = async (url: string, init: { body: string }) => {
+      calls.push({ url, body: init.body });
+      return { ok: true, status: 200, json: async () => ({ messages: [{ id: 'wamid.HELLO' }] }), text: async () => '' };
+    };
+    const p = createMetaWhatsAppProvider({ phoneNumberId: '1502166632976211', graphVersion: 'v25.0', accessToken: async () => 'tok', fetch: fetch as never });
+    expect(await createOtpSender(p, quiet, build).send('+905318832179', '482913')).toBe('sent');
+    expect(calls[0]!.url).toBe('https://graph.facebook.com/v25.0/1502166632976211/messages');
+    const body = JSON.parse(calls[0]!.body);
+    expect(body).toMatchObject({ to: '905318832179', type: 'template', template: { name: 'hello_world', language: { code: 'en_US' } } });
+    expect(body.template).not.toHaveProperty('components');
+    expect(calls[0]!.body).not.toContain('482913');
   });
 
   it('gonderici: basari sent, saglayici hatasi error (kod loglanmaz), saglayici yok unavailable', async () => {

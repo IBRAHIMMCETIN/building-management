@@ -7,6 +7,7 @@ import { getDynamo, toDataAccessError } from '../../config/dynamodb.js';
  *
  *   PK = `OTPTHR#ph#<hmac(numara)>`  SK = `W#<pencere>`   numara: kisa pencere (15 dk'da 3)
  *   PK = `OTPTHR#ph#<hmac(numara)>`  SK = `D#<gun>`       numara: gunluk (10)
+ *   PK = `OTPTHR#ph#<hmac(numara)>`  SK = `C#LAST`        numara: son kod zamani (60 sn bekleme)
  *   PK = `OTPTHR#ip#<hmac(ip)>`      SK = `W#<pencere>`   IP: saatlik giris baslatma (20)
  *   PK = `OTPTKT#<nonce>`            SK = `USED`          baslatma bileti kullanildi (tek kullanim)
  *
@@ -18,6 +19,11 @@ export type OtpStore = {
   hit(pk: string, sk: string, opts: { limit: number; ttl: number }): Promise<{ ok: boolean; count: number }>;
   /** Ilk cagrida `true` (kayit yazilir); ayni anahtar ikinci kez `false`. */
   consumeOnce(pk: string, sk: string, opts: { ttl: number }): Promise<boolean>;
+  /**
+   * Bekleme suresi: son kayit `now - seconds`'tan eskiyse (ya da yoksa) zamani `now` yapar ve
+   * `true`; daha yeniyse `false` (kayit degismez). Kosullu yazim: es zamanli iki istekten biri gecer.
+   */
+  cooldown(pk: string, sk: string, opts: { now: number; seconds: number; ttl: number }): Promise<boolean>;
 };
 
 export const otpKeys = {
@@ -25,6 +31,7 @@ export const otpKeys = {
   ip: (ipMac: string) => `OTPTHR#ip#${ipMac.slice(0, 40)}`,
   window: (windowStart: number) => `W#${windowStart}`,
   day: (day: string) => `D#${day}`,
+  cooldown: () => 'C#LAST',
   ticket: (nonce: string) => ({ PK: `OTPTKT#${nonce}`, SK: 'USED' }),
 };
 
@@ -50,6 +57,25 @@ export function createDynamoOtpStore(): OtpStore {
         throw toDataAccessError(err);
       }
     },
+    async cooldown(pk, sk, opts) {
+      const { client, tableName } = getDynamo();
+      try {
+        await client.send(
+          new UpdateCommand({
+            TableName: tableName,
+            Key: { PK: pk, SK: sk },
+            UpdateExpression: 'SET #at = :now, #et = :et, #ttl = :ttl',
+            ConditionExpression: 'attribute_not_exists(#at) OR #at <= :threshold',
+            ExpressionAttributeNames: { '#at': 'lastAt', '#et': 'entityType', '#ttl': 'ttl' },
+            ExpressionAttributeValues: { ':now': opts.now, ':et': 'OTP_COOLDOWN', ':ttl': opts.ttl, ':threshold': opts.now - opts.seconds },
+          }),
+        );
+        return true;
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return false;
+        throw toDataAccessError(err);
+      }
+    },
     async consumeOnce(pk, sk, opts) {
       const { client, tableName } = getDynamo();
       try {
@@ -70,12 +96,21 @@ export function createDynamoOtpStore(): OtpStore {
 }
 
 /** Bellek ici depo (testler / yerel). */
-export function createMemoryOtpStore(): OtpStore & { counts: Map<string, number>; used: Set<string> } {
+export function createMemoryOtpStore(): OtpStore & { counts: Map<string, number>; used: Set<string>; lastAt: Map<string, number> } {
   const counts = new Map<string, number>();
   const used = new Set<string>();
+  const lastAt = new Map<string, number>();
   return {
     counts,
     used,
+    lastAt,
+    async cooldown(pk, sk, opts) {
+      const key = `${pk}|${sk}`;
+      const last = lastAt.get(key);
+      if (last !== undefined && last > opts.now - opts.seconds) return false;
+      lastAt.set(key, opts.now);
+      return true;
+    },
     async hit(pk, sk, opts) {
       const key = `${pk}|${sk}`;
       const n = counts.get(key) ?? 0;

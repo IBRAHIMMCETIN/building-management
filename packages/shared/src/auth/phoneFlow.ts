@@ -10,7 +10,7 @@ import type { PhoneChallenge, PhoneCodeResult, PhoneSignInStart, SignInStep } fr
  *  2. Amplify `signIn({ username, authFlowType: 'CUSTOM_WITHOUT_SRP' })` -> ilk ozel challenge: bilet.
  *  3. `confirmSignIn(ticket)` -> ikinci challenge: kod. `additionalInfo` (publicChallengeParameters):
  *     `{ step: 'otp', delivery: 'whatsapp' | 'unavailable' | 'rate_limited' | 'error', codeLength,
- *     expiresInSeconds, attemptsLeft }`.
+ *     expiresInSeconds, attemptsLeft, debugOtp? }` (`debugOtp` yalnizca sunucu OTP_MODE=test iken).
  *  4. `confirmSignIn(code)` -> DONE (token) | ayni challenge (yanlis kod, kalan hak) | NotAuthorized
  *     (3 yanlis / sure doldu: Cognito oturumu bitirir, yeni kod gerekir).
  * Amplify fonksiyonlari disaridan verilir (test edilebilir; Amplify'a bagimli degil).
@@ -39,11 +39,14 @@ const num = (v: string | undefined, fallback: number) => {
 };
 
 function challengeOf(info: Record<string, string> | undefined, e164: string): PhoneChallenge {
+  const debugOtp = info?.debugOtp;
   return {
     phone: maskTrPhone(e164) ?? e164,
     codeLength: num(info?.codeLength, 6),
     expiresInSeconds: num(info?.expiresInSeconds, 300),
     attemptsLeft: num(info?.attemptsLeft, 3),
+    // Sunucu OTP_MODE=test iken (yalnizca gelistirme) kod; bicim disi deger yok sayilir.
+    ...(typeof debugOtp === 'string' && /^\d{4,8}$/.test(debugOtp) ? { debugOtp } : {}),
   };
 }
 

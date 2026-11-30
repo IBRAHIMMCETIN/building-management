@@ -39,6 +39,13 @@ describe('Adim 5c - Cognito telefon akisi', () => {
     expect(r).toEqual({ type: 'codeSent', challenge: { phone: '+90 5** *** 45 67', codeLength: 6, expiresInSeconds: 300, attemptsLeft: 3 } });
   });
 
+  it('sunucu test modu: debugOtp challenge icine tasinir; bicim disi deger yok sayilir', async () => {
+    const withDebug = await setup({ confirm: [otp({ delivery: 'whatsapp', codeLength: '6', debugOtp: '482913' })] }).flow.start('05321234567');
+    expect(withDebug).toMatchObject({ type: 'codeSent', challenge: { debugOtp: '482913' } });
+    const bad = await setup({ confirm: [otp({ delivery: 'whatsapp', debugOtp: '<script>' })] }).flow.start('05321234567');
+    expect(bad.type === 'codeSent' && 'debugOtp' in bad.challenge).toBe(false);
+  });
+
   it('gecersiz numarada API cagrilmaz', async () => {
     const t = setup();
     await expect(t.flow.start('0212 123 45 67')).rejects.toMatchObject({ code: 'InvalidPhone' });

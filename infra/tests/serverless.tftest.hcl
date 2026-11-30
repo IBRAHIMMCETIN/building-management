@@ -1945,7 +1945,7 @@ run "whatsapp_meta_enabled" {
       vars.WHATSAPP_PROVIDER == "meta" &&
       vars.WHATSAPP_SECRET_ARN == "arn:aws:secretsmanager:eu-central-1:123456789012:secret:building-management/whatsapp/meta-AbCdEf" &&
       vars.WHATSAPP_PHONE_NUMBER_ID == "123456789012345" &&
-      vars.WHATSAPP_GRAPH_VERSION == "v21.0" &&
+      vars.WHATSAPP_GRAPH_VERSION == "v26.0" &&
       !contains(keys(vars), "WHATSAPP_ACCESS_TOKEN") &&
       !contains(keys(vars), "WHATSAPP_APP_SECRET")
     ])
@@ -2210,6 +2210,74 @@ run "phone_otp_rejects_fixed_code_in_prod" {
   }
 
   expect_failures = [aws_kms_key.otp_hmac]
+}
+
+run "phone_otp_mode_defaults_production" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for vars in [aws_lambda_function.auth_challenge["create"].environment[0].variables, aws_lambda_function.api.environment[0].variables] :
+      !contains(keys(vars), "OTP_MODE") &&
+      vars.OTP_RESEND_COOLDOWN_SECONDS == "60" &&
+      vars.WHATSAPP_OTP_TEMPLATE_NAME == "yonesist_giris_kodu" &&
+      vars.WHATSAPP_OTP_TEMPLATE_LANG == "tr"
+    ])
+    error_message = "Varsayilan: OTP_MODE ortamda yok (production), 60 sn bekleme, yonesist_giris_kodu / tr sablonu"
+  }
+}
+
+run "phone_otp_test_mode_dev" {
+  command = plan
+
+  variables {
+    environment                  = "dev"
+    dynamodb_deletion_protection = false
+    whatsapp_provider            = "mock"
+    otp_mode                     = "test"
+    whatsapp_otp_template_name   = "yonesist_otp"
+  }
+
+  assert {
+    condition = alltrue([
+      for vars in [aws_lambda_function.auth_challenge["create"].environment[0].variables, aws_lambda_function.api.environment[0].variables] :
+      vars.OTP_MODE == "test" && vars.WHATSAPP_OTP_TEMPLATE_NAME == "yonesist_otp"
+    ])
+    error_message = "otp_mode=test dev'de tetikleyici ve API ortamina OTP_MODE=test olarak gitmeli"
+  }
+}
+
+run "phone_otp_rejects_test_mode_in_prod" {
+  command = plan
+
+  variables {
+    whatsapp_provider = "mock"
+    otp_mode          = "test"
+  }
+
+  expect_failures = [aws_kms_key.otp_hmac]
+}
+
+run "phone_otp_rejects_test_mode_without_whatsapp" {
+  command = plan
+
+  variables {
+    environment                  = "dev"
+    dynamodb_deletion_protection = false
+    otp_mode                     = "test"
+  }
+
+  expect_failures = [aws_kms_key.otp_hmac]
+}
+
+run "rejects_invalid_otp_template_name" {
+  command = plan
+
+  variables {
+    whatsapp_otp_template_name = "Yonesist-OTP"
+  }
+
+  expect_failures = [var.whatsapp_otp_template_name]
 }
 
 run "phone_otp_rejects_reserve_over_limit" {
