@@ -9,6 +9,8 @@ Prod yığını yalnızca `v*` etiketi (veya `main`/`v*` üzerinden `workflow_di
 - [ ] **`ALERT_EMAIL`** repo variable'ı (veya `production` environment variable'ı) dolu. Boşsa prod planı şu hatayla durur: *Prod'da alarm e-postası zorunlu*.
 - [ ] **Cloudflare Pages prod projesi** oluşturuldu (dev projesinden ayrı; prod API'nin `frontend_env` çıktısıyla `VITE_*` değişkenleri). Gerçek `*.pages.dev` adresi `prod.tfvars` → `web_app_url` ve `cors_allow_origins` içine yazıldı (şu an yer tutucu: `https://yonetimsistemim.pages.dev`).
 - [ ] Prod `VITE_AUTH_MODE` = `cognito` (mock değil).
+- [ ] **ZORUNLU GÜVENLİK — WhatsApp anahtarları yenilendi.** Geliştirmedeki Meta System User token'ı ve App Secret sohbet geçmişinde paylaşıldı (30.11.2026); sızmış kabul edilir. Prod'da WhatsApp açılmadan önce: App Secret sıfırla → yeni System User token üret, eski token'ları iptal et → yeni `verifyToken` → üçünü prod secret'ına (`building-management/whatsapp/meta`) `file://` ile yaz → 5 dk sonra webhook'u yeniden doğrula → giriş kodu ve teslim durumu ile test et. Adımlar: [`docs/runbooks/whatsapp-meta-test-numarasi.md`](../docs/runbooks/whatsapp-meta-test-numarasi.md) §8.
+- [ ] Prod `otp_mode = "production"` (varsayılan) ve `whatsapp_otp_template_name` / `_lang` Meta'da **onaylı** Authentication şablonuyla aynı.
 
 ## 1. Dağıtım
 

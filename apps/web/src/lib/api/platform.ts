@@ -18,14 +18,46 @@ export const platformSiteSchema = z.object({
   city: z.string(),
   district: z.string(),
   status: z.enum(['active', 'inactive']),
+  /** Adim 6: platform sihirbaziyla acilan sitenin kurulum durumu (eski sitelerde yok). */
+  setupStatus: z.enum(['in_progress', 'completed']).optional(),
   createdAt: z.string(),
 });
 export type PlatformSite = z.infer<typeof platformSiteSchema>;
+
+/*
+ * Adim 6-1: POST /api/admin/site-setup — "Yeni site kur" sihirbazi (site + bloklar + platformun
+ * gecici kurulum yetkisi + istege bagli ilk yonetici daveti). Ayni requestId tekrar gonderilirse
+ * ikinci site acilmaz (replayed).
+ */
+export type SiteSetupInput = {
+  requestId: string;
+  name: string;
+  type: PlatformSite['type'];
+  address: { line1: string; district: string; city: string; postalCode?: string };
+  fiscalYearStartMonth?: number;
+  blocks: string[];
+  manager?: { fullName: string; email: string };
+};
+
+export const siteSetupResultSchema = z.object({
+  site: z.object({ siteId: z.string(), name: z.string() }).passthrough(),
+  blocks: z.array(z.object({ blockId: z.string(), name: z.string() }).passthrough()),
+  setupGrant: z.object({ userId: z.string(), role: z.literal('apartment_manager') }),
+  manager: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('invited'), invitation: z.string(), userId: z.string() }),
+    z.object({ status: z.literal('failed'), error: z.string(), message: z.string() }),
+    z.object({ status: z.literal('skipped') }),
+  ]),
+  replayed: z.boolean(),
+});
+export type SiteSetupResult = z.infer<typeof siteSetupResultSchema>;
 
 const directorySchema = z.object({ items: z.array(platformSiteSchema) });
 
 export const platformApi = {
   apartments: (signal?: AbortSignal) => apiClient.get('/api/admin/apartments', { signal, schema: directorySchema }),
+  /** Adim 6-1: yeni site kurulumu. */
+  createSite: (input: SiteSetupInput) => apiClient.post('/api/admin/site-setup', input, { schema: siteSetupResultSchema }),
   /** Tanitim sayfasindan gelen demo talepleri (en yeni once, sayfali). */
   demoRequests: (cursor: string | undefined, signal?: AbortSignal) =>
     apiClient.get('/api/platform/demo-requests', { signal, query: { limit: 25, cursor }, schema: demoRequestListSchema }),

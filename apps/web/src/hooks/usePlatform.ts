@@ -1,7 +1,8 @@
 import type { DemoEraseStatus } from '@bm/shared/api/demoRequests';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/errors';
-import { platformApi } from '@/lib/api/platform';
+import { type SiteSetupInput, platformApi } from '@/lib/api/platform';
+import { contextsQueryKey } from './useContexts';
 import { useAuth } from './useAuth';
 
 const retry = (count: number, err: unknown) => !(err instanceof ApiError && err.status < 500) && count < 2;
@@ -30,6 +31,22 @@ export function useEraseDemoRequest() {
   return useMutation({
     mutationFn: ({ requestId, ...body }: { requestId: string; status: DemoEraseStatus; reason: string }) => platformApi.eraseDemoRequest(requestId, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: platformKeys.demoRequests() }),
+  });
+}
+
+/**
+ * Adim 6-1: "Yeni site kur". Basarida dizin ve baglam listesi (yeni kurulum sitesi) yenilenir.
+ * Tekrar denemelerde ayni requestId gonderilmelidir (cagiran tutar): ikinci site acilmaz.
+ */
+export function useCreateSiteSetup() {
+  const qc = useQueryClient();
+  const { session } = useAuth();
+  return useMutation({
+    mutationFn: (input: SiteSetupInput) => platformApi.createSite(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: platformKeys.apartments() });
+      void qc.invalidateQueries({ queryKey: contextsQueryKey(session?.claims.sub) });
+    },
   });
 }
 

@@ -27,12 +27,17 @@ export type SelectableContext = {
   organizationId?: string;
   /** Yalnizca `resident`: hangi dairede malik/kiraci oldugu. */
   units?: ContextUnit[];
+  /** Adim 6: platform yoneticisinin kurulumdaki site baglami (gecici yonetici). */
+  setup?: true;
 };
 
 export type MeContexts = {
   userId: string;
   email?: string;
-  /** platform_admin, Cognito group'undan gelir ve apartman secimini gecersiz kilar. */
+  /**
+   * platform_admin, Cognito group'undan gelir ve apartman secimini gecersiz kilar; tek istisna Adim 6
+   * kurulum yetkisi (`contexts` yalnizca `setup: true` baglamlari icerir).
+   */
   isPlatformAdmin: boolean;
   /** Token'daki aktif baglam (yoksa secim gerekli). */
   active: { role: Role; apartmentId?: string; organizationId?: string } | null;
@@ -59,9 +64,9 @@ export type MeService = { contexts(identity: AuthIdentity): Promise<MeContexts> 
 const istanbulDate = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(d);
 
 /** Saf fonksiyon: ham kayitlar + adlar -> secilebilir baglamlar (birim testlenir). */
-export function buildContexts(items: MembershipGrantItem[], today: string, names: NameLookup): SelectableContext[] {
+export function buildContexts(items: MembershipGrantItem[], today: string, names: NameLookup, opts: { setup?: boolean } = {}): SelectableContext[] {
   const byKey = new Map<string, SelectableContext>();
-  for (const grant of toGrants(items, today)) {
+  for (const grant of toGrants(items, today, opts)) {
     const key = `${grant.apartmentId}|${grant.role}`;
     if (byKey.has(key)) continue;
     byKey.set(key, {
@@ -69,6 +74,7 @@ export function buildContexts(items: MembershipGrantItem[], today: string, names
       apartmentName: names.sites.get(grant.apartmentId) ?? grant.apartmentId,
       role: grant.role,
       ...(grant.organizationId ? { organizationId: grant.organizationId } : {}),
+      ...(opts.setup ? { setup: true as const } : {}),
     });
   }
 
@@ -157,10 +163,11 @@ export function createMeService(overrides: Partial<MeDeps> = {}): MeService {
       );
 
       const claims = identity.claims;
+      const isPlatformAdmin = identity.groups.includes('platform_admin');
       return {
         userId: identity.userId,
         ...(identity.email ? { email: identity.email } : {}),
-        isPlatformAdmin: identity.groups.includes('platform_admin'),
+        isPlatformAdmin,
         active: claims
           ? {
               role: claims.role,
@@ -168,7 +175,8 @@ export function createMeService(overrides: Partial<MeDeps> = {}): MeService {
               ...(claims.organizationId ? { organizationId: claims.organizationId } : {}),
             }
           : null,
-        contexts: buildContexts(items, today, names),
+        // Adim 6: platform yoneticisi yalnizca kurulum yetkisi olan siteleri secebilir.
+        contexts: buildContexts(items, today, names, { setup: isPlatformAdmin }),
       };
     },
   };

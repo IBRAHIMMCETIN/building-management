@@ -176,4 +176,16 @@ export const cognitoAuthAdapter: AuthAdapter = {
       if (!session) throw new AuthRequiredError();
       return session;
     }),
+
+  // Adim 6: kurulum baglamindan platform paneline donus (hicbir sitenin kimligi olmayan tercih).
+  leaveApartmentContext: () =>
+    guard(async () => {
+      await updateUserAttributes({ userAttributes: { 'custom:active_apartment': PLATFORM_CONTEXT, 'custom:active_role': 'platform_admin' } });
+      const session = await readSession(true);
+      if (!session) throw new AuthRequiredError();
+      return session;
+    }),
 };
+
+/** Adim 6: platform paneli tercihi (Pre Token bu degerle kurulum yetkisi bulamaz). */
+export const PLATFORM_CONTEXT = 'platform';

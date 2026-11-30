@@ -37,6 +37,9 @@ export type AuthContextValue = {
   requestPasswordReset: (email: string) => Promise<{ destination?: string }>;
   confirmPasswordReset: (input: { email: string; code: string; newPassword: string }) => Promise<void>;
   setActiveContext: (context: ActiveContext) => Promise<AuthSession>;
+  /** Adim 6: kurulum baglamindan platform paneline donus (adapter desteklemiyorsa false). */
+  canLeaveApartmentContext: boolean;
+  leaveApartmentContext: () => Promise<AuthSession>;
 };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -100,6 +103,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveContext: (ctx) => {
         const sub = session?.claims.sub;
         return sessionManager.setActiveContext(ctx).then(
+          (next) => {
+            clearForContextSwitch(queryClient, sub);
+            return next;
+          },
+          (err: unknown) => {
+            clearForContextSwitch(queryClient, sub);
+            throw err;
+          },
+        );
+      },
+      canLeaveApartmentContext: sessionManager.canLeaveApartmentContext,
+      leaveApartmentContext: () => {
+        const sub = session?.claims.sub;
+        return sessionManager.leaveApartmentContext().then(
           (next) => {
             clearForContextSwitch(queryClient, sub);
             return next;

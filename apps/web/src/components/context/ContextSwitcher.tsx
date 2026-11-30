@@ -8,12 +8,13 @@ import { cn } from '@/lib/cn';
 import { ContextList } from './ContextList';
 
 /**
- * Birden fazla secenek varsa true. platform_admin baglami Cognito group'undan geldigi
- * icin apartman secimi ona etki etmez; o zaman da false.
+ * Birden fazla secenek varsa true. platform_admin baglami Cognito group'undan gelir; tek istisna
+ * Adim 6 kurulum siteleri (en az bir kurulum sitesi varsa secim acilir; platforma donus bant ile).
  */
 export function useCanSwitchContext(): boolean {
   const { data } = useContexts();
-  return Boolean(data && !data.isPlatformAdmin && data.contexts.length > 1);
+  if (!data) return false;
+  return data.isPlatformAdmin ? data.contexts.length > 0 : data.contexts.length > 1;
 }
 
 /** Apartman/rol secim modali. Ust bar dugmesi ve mobil cekmece ayni bileseni acar. */

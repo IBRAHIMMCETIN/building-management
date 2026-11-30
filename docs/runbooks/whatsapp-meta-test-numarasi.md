@@ -103,5 +103,17 @@ App Dashboard → WhatsApp → **Configuration**:
 3. Bildirim: aynı sakin Hesabım → WhatsApp bildirimleri'nden izin verir; yönetici "WhatsApp ile de gönder" ile duyuru yayımlar; kartta İletildi/Okundu sayıları webhook ile güncellenir.
 4. Sorun giderme: `building-management-dev-auth-challenge-create` loglarında `msg=otp_send_failed`, notification-worker'da `msg=whatsapp_rejected`; kod `http_400_132001` = şablon adı/dili bulunamadı veya onaysız, `http_400_131030` = alıcı test listesinde yok, `http_401_190` = anahtar geçersiz/süresi dolmuş.
 
+## 8. ZORUNLU güvenlik adımı — canlıya geçmeden önce anahtar yenileme
+Geliştirme sırasında kullanılan System User erişim anahtarı (access token) ve App Secret 30.11.2026'da bir sohbet geçmişinde düz metin olarak paylaşıldı. Bu nedenle **bu değerler sızmış kabul edilir** ve prod'a (ya da gerçek sakin verisiyle pilota) geçmeden önce yenilenmeleri zorunludur. Bu adım tamamlanmadan `auth.phoneOtp` / `channels.whatsapp` gerçek sakinler için açılmaz.
+
+1. Meta App Dashboard → App settings → Basic → **App Secret → Reset**. Eski App Secret anında geçersiz olur; webhook imzaları bu andan itibaren yalnızca yeni değerle doğrulanır.
+2. business.facebook.com → System users → ilgili kullanıcı → **Generate new token** (süre *Never*, izinler `whatsapp_business_messaging` + `whatsapp_business_management`), ardından **Revoke tokens** ile eski token'ları iptal et.
+3. Yeni bir `verifyToken` üret (rastgele 32 bayt hex) ve Meta → WhatsApp → Configuration'da webhook doğrulama jetonunu bununla güncelle.
+4. Üç değeri **tek seferde** Secrets Manager'a yaz (her ortamın kendi secret'ı: dev `building-management-dev/whatsapp/meta`, prod `building-management/whatsapp/meta`); JSON repo dışındaki geçici bir dosyadan `file://` ile verilir, sonra dosya silinir. Değerler sohbete, issue'ya, tfvars'a, `.env`'e veya Lambda ortamına GİRMEZ.
+5. Lambda'lar secret'ı 5 dk önbellekte tutar: bu süre içinde webhook `403 invalid_signature` ve kod gönderiminde `otp_send_failed` görülebilir; 5 dk sonra Meta panelinde webhook'u yeniden **Verify and save** yap.
+6. Doğrulama: telefonla giriş kodu gelir (auth-challenge-create logunda `otp_send_failed` yok), bir duyurunun teslim durumu webhook ile `delivered/read` olur; eski token ile Graph isteği `190` hatası verir.
+
+Kayıt: tarih, yenileyen kişi ve doğrulama sonucu README → *Canlıya Geçiş Kontrol Listesi*'ndeki maddeye yazılır.
+
 ## Geri dönüş
 `dev.tfvars`: `whatsapp_provider = "mock"` + `otp_dev_fixed_code = "111111"` satırını açın → plan/apply. Secret ve webhook rotaları kaldırılır (dev'de secret anında silinir).

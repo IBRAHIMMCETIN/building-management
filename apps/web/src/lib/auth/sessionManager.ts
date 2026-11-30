@@ -215,6 +215,22 @@ class SessionManager {
     return next;
   }
 
+  /** Adim 6: adapter kurulum baglamindan platform paneline donusu destekliyor mu (Cognito). */
+  get canLeaveApartmentContext(): boolean {
+    return typeof authAdapter.leaveApartmentContext === 'function';
+  }
+
+  /** Adim 6: platform yoneticisi kurulum baglamindan platform paneline doner. */
+  async leaveApartmentContext(): Promise<AuthSession> {
+    const current = this.state.session;
+    if (!current) throw new AuthRequiredError();
+    if (!authAdapter.leaveApartmentContext) throw new Error('Bu oturumda platform paneline dönüş desteklenmiyor.');
+    const next = await authAdapter.leaveApartmentContext(current);
+    this.set(next);
+    if (next.claims.role !== 'platform_admin') throw new Error('Platform paneline dönülemedi. Oturumu kapatıp yeniden girin.');
+    return next;
+  }
+
   /** Token yenileme (sure dolumu veya 401 sonrasi). */
   refresh(): Promise<AuthSession> {
     const current = this.state.session;

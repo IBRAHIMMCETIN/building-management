@@ -463,11 +463,15 @@ export function createCoreService(overrides: Partial<CoreServiceDeps> = {}) {
 
   // ----- Site -----
 
-  async function createSite(actor: string, tenantId: string, input: unknown): Promise<Site> {
+  /**
+   * `options.setup`: Adim 6 platform sihirbazi; site kurulum asamasinda acilir. `options.siteId`:
+   * sihirbazin idempotency kaydinda onceden ayirdigi kimlik (tekrar denemede ikinci site acilmaz).
+   */
+  async function createSite(actor: string, tenantId: string, input: unknown, options: { setup?: boolean; siteId?: string } = {}): Promise<Site> {
     assertId(tenantId, 'tenantId');
     const o = asObject(input);
 
-    const siteId = deps.newId();
+    const siteId = options.siteId ? assertId(options.siteId, 'siteId') : deps.newId();
     const site: Site = {
       ...coreKeys.site(siteId),
       entityType: 'SITE',
@@ -484,6 +488,7 @@ export function createCoreService(overrides: Partial<CoreServiceDeps> = {}) {
         // Adim 1: yeni siteler sade modla baslar (gizlemeler kapali); platform istedigini acar.
         features: simpleModeFeatures(),
       },
+      ...(options.setup ? { setup: { status: 'in_progress' as const, startedAt: stamp(), startedBy: actor } } : {}),
     };
 
     await repo.createSite(site);
@@ -511,6 +516,8 @@ export function createCoreService(overrides: Partial<CoreServiceDeps> = {}) {
         city: s.address.city,
         district: s.address.district,
         status: s.status,
+        // Adim 6: kurulum durumu (yalnizca durum; site verisi yok).
+        ...(s.setup ? { setupStatus: s.setup.status } : {}),
         createdAt: s.createdAt,
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr'));

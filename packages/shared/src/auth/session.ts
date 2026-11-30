@@ -98,6 +98,12 @@ export interface AuthAdapter {
    */
   setActiveContext(current: AuthSession, context: ActiveContext): Promise<AuthSession>;
   /**
+   * Adim 6: platform yoneticisi kurulum baglamindan (gecici yonetici) platform paneline doner
+   * (`custom:active_apartment = 'platform'`; Pre Token kurulum yetkisi bulamaz -> platform_admin).
+   * Istege bagli: uygulamayan adapter'da (mock) kurulum baglami yoktur.
+   */
+  leaveApartmentContext?(current: AuthSession): Promise<AuthSession>;
+  /**
    * Adim 5c: telefon + WhatsApp koduyla giris (Cognito CUSTOM_WITHOUT_SRP: baslatma bileti, sonra kod).
    * Istege bagli: uygulamayan adapter'da arayuz telefon sekmesini gostermez.
    */

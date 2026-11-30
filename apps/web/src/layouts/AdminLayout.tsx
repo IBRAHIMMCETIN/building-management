@@ -5,6 +5,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { ContextSwitchDialog, useCanSwitchContext } from '@/components/context/ContextSwitcher';
 import { MfaGraceBanner } from '@/components/MfaGraceBanner';
 import { FeatureRedirectBanner } from '@/components/features/FeatureDisabledNotice';
+import { SetupModeBanner } from '@/components/setup/SetupModeBanner';
 import { SupportBanner } from '@/components/support/SupportBanner';
 import { SubscriptionBanner } from '@/components/subscription/SubscriptionBanner';
 import { Button, Dialog } from '@/components/ui';
@@ -129,6 +130,7 @@ function AdminShell() {
           <UserMenu sidebar />
         </header>
         <SupportBanner />
+        <SetupModeBanner />
         <MfaGraceBanner />
         <SubscriptionBanner />
         <main className="mx-auto w-full min-w-0 max-w-page flex-1 px-4 py-8 md:px-8">

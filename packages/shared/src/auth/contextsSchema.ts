@@ -20,6 +20,8 @@ export const meContextsSchema = z.object({
       units: z
         .array(z.object({ unitId: z.string(), unitNumber: z.string().optional(), relation: z.enum(['owner', 'tenant']) }))
         .optional(),
+      /** Adim 6: platform yoneticisinin kurulumdaki site baglami (gecici yonetici). */
+      setup: z.literal(true).optional(),
     }),
   ),
 });

@@ -24,7 +24,10 @@ import { MFA_CLAIMS, type MfaPolicy, evaluateMfa, graceUntilFrom, isMfaRole, loa
  *   GSI1PK = `USER#<sub>`, GSI1SK = `APT#<apartmentId>#...`
  *
  * Kurallar:
- *  - `platform_admin` yalnizca Cognito group'undan gelir (apartman claim'i yok).
+ *  - `platform_admin` yalnizca Cognito group'undan gelir (apartman claim'i yok). Istisna (Adim 6):
+ *    platform yoneticisi kurulumdaki bir siteyi `custom:active_apartment` ile ACIKCA secmisse ve o
+ *    sitede guncel bir kurulum yetkisi (`APARTMENT_ROLE`, `setupGrant: true`) varsa o sitenin
+ *    `apartment_manager` baglami verilir. Kurulum yetkisi baska hicbir kullaniciya yetki vermez.
  *  - Kullanici aktif apartmani `custom:active_apartment` niteligiyle secer (tercihi
  *    `custom:active_role`). Bu nitelikler istemci tarafindan yazilabilir oldugu icin GUVENILMEZ:
  *    yalnizca kullanicinin o apartmanda aktif bir yetkisi varsa claim uretilir.
@@ -89,6 +92,8 @@ export type GrantItem = {
   status?: string;
   startDate?: string;
   endDate?: string;
+  /** Adim 6: platform kurulum yetkisi (apartment-roles/types.ts). */
+  setupGrant?: boolean;
 };
 
 export type Grant = { apartmentId: string; role: Exclude<Role, 'platform_admin'>; organizationId?: string };
@@ -118,11 +123,20 @@ export function isCurrent(item: GrantItem, today: string): boolean {
  *  - `UNIT_MEMBERSHIP` (malik/kiraci) -> `resident`
  *  - `APARTMENT_ROLE` (yonetici/personel) -> kayittaki rol (`platform_admin` ve `resident` haric)
  * Diger kayit turleri yok sayilir (GSI1'e ileride eklenecek baska kayitlar yetki vermez).
+ *
+ * Adim 6: platform kurulum yetkileri (`setupGrant`) varsayilan olarak HIC sayilmaz (Cognito grubundan
+ * cikarilmis bir eski platform yoneticisi bile bu kayitla yetki kazanamaz). `{ setup: true }` yalnizca
+ * kurulum yetkilerini (`apartment_manager`) dondurur; yalnizca platform yoneticisi icin cagrilir.
  */
-export function toGrants(items: GrantItem[], today: string): Grant[] {
+export function toGrants(items: GrantItem[], today: string, opts: { setup?: boolean } = {}): Grant[] {
   const grants: Grant[] = [];
   for (const item of items) {
     if (!item.apartmentId || !isCurrent(item, today)) continue;
+    if (Boolean(item.setupGrant) !== Boolean(opts.setup)) continue;
+    if (opts.setup) {
+      if (item.entityType === 'APARTMENT_ROLE' && item.role === 'apartment_manager') grants.push({ apartmentId: item.apartmentId, role: 'apartment_manager' });
+      continue;
+    }
     if (item.entityType === 'UNIT_MEMBERSHIP') {
       grants.push({ apartmentId: item.apartmentId, role: 'resident' });
       continue;
@@ -274,6 +288,14 @@ export function createPreTokenHandler(overrides: Partial<PreTokenDeps> = {}) {
     let claims: Record<string, string> = {};
     if (groups.includes('platform_admin')) {
       claims = { role: 'platform_admin' };
+      // Adim 6: kurulum baglami yalnizca acik secimle (otomatik tek-site secimi yok).
+      const preferred = attrs['custom:active_apartment'];
+      if (userId && preferred) {
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(deps.now());
+        const setup = toGrants(await deps.loadGrantItems(userId), today, { setup: true }).find((g) => g.apartmentId === preferred);
+        if (setup) claims = { role: setup.role, apartmentId: setup.apartmentId };
+        deps.log.info(JSON.stringify({ msg: 'pre_token_context', trigger: event.triggerSource, platformAdmin: true, setup: Boolean(setup), role: claims.role, apartmentId: claims.apartmentId ?? null }));
+      }
     } else if (userId) {
       // Hata firlatilirsa (DynamoDB erisilemiyor) giris basarisiz olur: kapali-hata (fail closed).
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(deps.now());

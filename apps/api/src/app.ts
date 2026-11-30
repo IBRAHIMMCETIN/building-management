@@ -35,6 +35,8 @@ import { ticketPortalRoutes } from './modules/tickets/portalRoutes.js';
 import { ticketRoutes } from './modules/tickets/routes.js';
 import { type TicketService, createTicketService } from './modules/tickets/service.js';
 import { coreAdminRoutes, coreRoutes } from './modules/core/routes.js';
+import { platformSiteSetupRoutes } from './modules/site-setup/routes.js';
+import { type SiteSetupService, createSiteSetupService } from './modules/site-setup/service.js';
 import { coreRepository } from './modules/core/repository.js';
 import { financeRepository } from './modules/finance/repository.js';
 import { portfolioRoutes } from './modules/portfolio/routes.js';
@@ -216,6 +218,8 @@ export type AppConfig = {
   /** Ihale / teklif toplama (teklif belgeleri documents servisiyle). */
   tenderService?: TenderService;
   apartmentRoleService?: ApartmentRoleService;
+  /** Adim 6-1: testlerde site kurulum servisi. */
+  siteSetupService?: SiteSetupService;
   /** Yonetim firmasi portfoyu (testlerde sahte kaynaklarla). */
   portfolioService?: PortfolioService;
   /** Guvenlik kapisi: plaka, misafir QR gecisi, kurye, kapi gunlugu. */
@@ -493,14 +497,15 @@ export function createApp(config: AppConfig) {
     });
   app.route('/api/imports', importRoutes({ authenticate, service: importsService }));
 
+  const apartmentRoleService =
+    config.apartmentRoleService ??
+    createApartmentRoleService({ phoneLoginEnabled, assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) });
+  app.route('/api/apartment-roles', apartmentRoleRoutes({ authenticate, service: apartmentRoleService }));
+
+  // Adim 6-1: platform "Yeni site kur" sihirbazi (site + bloklar + kurulum yetkisi + ilk yonetici daveti).
   app.route(
-    '/api/apartment-roles',
-    apartmentRoleRoutes({
-      authenticate,
-      service:
-        config.apartmentRoleService ??
-        createApartmentRoleService({ phoneLoginEnabled, assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) }),
-    }),
+    '/api/admin/site-setup',
+    platformSiteSetupRoutes({ authenticate, service: config.siteSetupService ?? createSiteSetupService({ core: coreService, roles: apartmentRoleService }) }),
   );
 
   // Adim 4: WhatsApp teslim kayitlari ve Meta webhook'u (kimliksiz; imza dogrulamali).

@@ -1,16 +1,18 @@
-import { Building, CreditCard, LifeBuoy, Search, ShieldAlert, ToggleRight } from 'lucide-react';
+import { Building, CreditCard, LifeBuoy, Plus, Search, ShieldAlert, ToggleRight, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SupportDialog } from '@/components/support/SupportDialog';
 import { sessionManager } from '@/lib/auth/sessionManager';
 import { Link } from 'react-router';
 import { Alert, Badge, Button, Card, FilterChips, Input, Skeleton } from '@/components/ui';
 import { usePlatformPaymentApartments, useReviewQueue } from '@/hooks/usePayments';
+import { useContexts, useSwitchContext } from '@/hooks/useContexts';
 import { usePlatformApartments } from '@/hooks/usePlatform';
 import { errorMessage } from '@/lib/api/errors';
 import { SITE_TYPE_LABELS, matchesSiteQuery } from '@/lib/api/platform';
 import { formatDate } from '@/lib/dates';
 import { FeatureRequestsCard } from './FeatureRequestsCard';
 import { SiteFeaturesDialog } from './SiteFeaturesDialog';
+import { SiteSetupWizard } from './SiteSetupWizard';
 
 type Filter = 'all' | 'active' | 'inactive';
 
@@ -46,6 +48,11 @@ export function PlatformApartmentsPage() {
   const [supportFor, setSupportFor] = useState<{ siteId: string; name: string }>();
   // Adim 1: site bazli ozellik anahtarlari penceresi.
   const [featuresFor, setFeaturesFor] = useState<{ siteId: string; name: string }>();
+  // Adim 6-1: "Yeni site kur" sihirbazi ve kurulum baglamina gecis.
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const contexts = useContexts();
+  const switcher = useSwitchContext();
+  const setupSites = useMemo(() => new Set((contexts.data?.contexts ?? []).filter((c) => c.setup).map((c) => c.apartmentId)), [contexts.data]);
   // Destek modu sunucu tarafinda reddedildiyse / suresi dolduysa bir kez bilgi verilir.
   const [supportNotice] = useState(() => sessionManager.consumeSupportNotice());
 
@@ -82,7 +89,7 @@ export function PlatformApartmentsPage() {
       <Card className="flex flex-col items-center gap-2 py-12 text-center">
         <Building className="size-8 text-muted" aria-hidden="true" />
         <p className="font-medium">Henüz apartman yok</p>
-        <p className="max-w-content text-small text-muted">İlk apartman `npm run seed:admin` betiğiyle veya yönetim firması hesabıyla oluşturulur.</p>
+        <p className="max-w-content text-small text-muted">İlk siteyi "Yeni site kur" ile oluşturun.</p>
       </Card>
     );
   } else if (items.length === 0) {
@@ -102,6 +109,7 @@ export function PlatformApartmentsPage() {
                   <p className="font-medium">{s.name}</p>
                   <Badge>{SITE_TYPE_LABELS[s.type]}</Badge>
                   {s.status === 'inactive' && <Badge tone="warning">Pasif</Badge>}
+                  {s.setupStatus === 'in_progress' && <Badge tone="accent">Kurulumda</Badge>}
                 </div>
                 <p className="text-small text-muted">
                   {s.district} / {s.city} · kayıt {formatDate(s.createdAt.slice(0, 10))} · <span className="font-mono text-xs">{s.siteId}</span>
@@ -120,6 +128,17 @@ export function PlatformApartmentsPage() {
                   )}
                 </div>
               )}
+                {setupSites.has(s.siteId) && (
+                  <Button
+                    size="sm"
+                    loading={switcher.isPending && switcher.variables?.apartmentId === s.siteId}
+                    disabled={switcher.isPending}
+                    onClick={() => switcher.mutate({ apartmentId: s.siteId, role: 'apartment_manager' })}
+                  >
+                    <Wrench className="size-4" aria-hidden="true" />
+                    Kuruluma geç
+                  </Button>
+                )}
                 <Button variant="secondary" size="sm" onClick={() => setFeaturesFor({ siteId: s.siteId, name: s.name })}>
                   <ToggleRight className="size-4" aria-hidden="true" />
                   Özellikler
@@ -146,10 +165,21 @@ export function PlatformApartmentsPage() {
       )}
       <SupportDialog apartment={supportFor} onClose={() => setSupportFor(undefined)} />
       <SiteFeaturesDialog site={featuresFor} onClose={() => setFeaturesFor(undefined)} />
-      <div>
-        <h1 className="text-title font-bold">Apartmanlar</h1>
-        <p className="text-small text-muted">Platformdaki tüm apartman ve siteler. Apartman içi veriler (daire, kişi, finans) yalnızca o apartmanın yöneticilerine açıktır.</p>
+      <SiteSetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} onOpenFeatures={setFeaturesFor} />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-title font-bold">Apartmanlar</h1>
+          <p className="text-small text-muted">
+            Platformdaki tüm apartman ve siteler. Apartman içi veriler (daire, kişi, finans) yalnızca o apartmanın yöneticilerine ve kurulum aşamasında
+            platformun geçici kurulum yetkisine açıktır.
+          </p>
+        </div>
+        <Button className="shrink-0" onClick={() => setWizardOpen(true)}>
+          <Plus className="size-4" aria-hidden="true" />
+          Yeni site kur
+        </Button>
       </div>
+      {switcher.isError && <Alert tone="danger">{errorMessage(switcher.error)}</Alert>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Apartman" value={directory.data ? all.filter((s) => s.status === 'active').length : '—'} />

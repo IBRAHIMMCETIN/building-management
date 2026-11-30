@@ -86,6 +86,7 @@ const EXACT: Record<string, string> = {
   'person.phone_change': 'Giriş telefonu yönetici tarafından düzeltildi',
   'phone_identity.claim': 'Giriş telefonu kişiye bağlandı',
   'site.create': 'Site oluşturuldu',
+  'site.setup_started': 'Site kurulumu başlatıldı (platform)',
   'site.update': 'Site ayarları güncellendi',
   'site.features.update': 'Site özellikleri değişti',
   'site.features.enable_request': 'Özellik açma talebi gönderildi',

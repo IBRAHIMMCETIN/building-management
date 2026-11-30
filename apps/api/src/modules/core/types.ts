@@ -208,7 +208,23 @@ export type Site = Entity<'SITE'> & {
   /** Mali donem baslangic ayi (1-12). */
   fiscalYearStartMonth: number;
   settings: SiteSettings;
+  /**
+   * Adim 6: platformun "Yeni site kur" sihirbaziyla acilan site kurulum asamasindadir. Alan yoksa
+   * (eski siteler, `POST /api/sites`) site canlidir. `completed` ile kurulum yoneticisi yetkisi biter.
+   */
+  setup?: SiteSetupState;
 };
+
+export type SiteSetupState = {
+  status: 'in_progress' | 'completed';
+  startedAt: IsoDateTime;
+  startedBy: string;
+  completedAt?: IsoDateTime;
+  completedBy?: string;
+};
+
+/** Kurulum asamasindaki site (Adim 6). */
+export const isSiteInSetup = (site: Pick<Site, 'setup'>): boolean => site.setup?.status === 'in_progress';
 
 // ---------------------------------------------------------------------------
 // Blok

@@ -37,6 +37,13 @@ export type ApartmentRole = TableKeys &
     phone?: string;
     /** Rol bitirme gerekcesi (denetim kaydinda da tutulur). */
     endReason?: string;
+    /**
+     * Adim 6: platform yoneticisinin, "Yeni site kur" ile actigi sitede kurulum suresince tasidigi
+     * gecici `apartment_manager` yetkisi. Pre Token yalnizca `platform_admin` grubundaki kullaniciya
+     * ve kullanici o siteyi acikca sectiyse uygular; normal yetki hesabinda (toGrants) SAYILMAZ, ekip
+     * koltuk limitine girmez. "Kurulumu tamamla" ile biter.
+     */
+    setupGrant?: boolean;
     status: EntityStatus;
     startDate: IsoDate;
     endDate?: IsoDate;

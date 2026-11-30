@@ -117,7 +117,8 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
   async function checkStaffCapacity(apartmentId: string, who: { userId?: string; email?: string; phone?: string }) {
     if (!deps.assertStaffCapacity) return;
     const day = today();
-    const seated = (await repo.list(apartmentId)).filter((r) => r.apartmentId === apartmentId && holdsSeat(r, day));
+    // Adim 6: platformun gecici kurulum yetkisi koltuk sayilmaz.
+    const seated = (await repo.list(apartmentId)).filter((r) => r.apartmentId === apartmentId && !r.setupGrant && holdsSeat(r, day));
     const known = seated.some(
       (r) => (who.userId && r.userId === who.userId) || (who.email && r.email?.toLowerCase() === who.email) || (who.phone && r.phone === who.phone),
     );
@@ -140,10 +141,11 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
    * yonetecek biri kalmali. Yalnizca yonetici rolleri icin kontrol edilir.
    */
   async function assertManagerRemains(ctx: ApartmentRoleContext, next: ApartmentRole): Promise<void> {
-    if (!MANAGING_ROLES.includes(next.role)) return;
+    if (!MANAGING_ROLES.includes(next.role) || next.setupGrant) return;
     const day = today();
+    // Adim 6: platformun gecici kurulum yetkisi "kalan yonetici" sayilmaz (kurulum bitince duser).
     const others = (await repo.list(ctx.apartmentId)).filter(
-      (r) => r.apartmentId === ctx.apartmentId && MANAGING_ROLES.includes(r.role) && !(r.userId === next.userId && r.role === next.role),
+      (r) => r.apartmentId === ctx.apartmentId && !r.setupGrant && MANAGING_ROLES.includes(r.role) && !(r.userId === next.userId && r.role === next.role),
     );
     // Bitis tarihinden sonra da yonetici kalmali: bugun gecerli ve (bitissiz ya da `next`ten uzun) bir kayit.
     const nextEnds = next.status !== 'active' ? day : next.endDate;

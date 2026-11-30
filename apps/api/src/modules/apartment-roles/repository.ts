@@ -52,7 +52,7 @@ function roleAudit(r: ApartmentRole, action: string, reason?: string) {
     action,
     target: { type: 'apartment_role', id: `${r.userId}:${r.role}` },
     actorId: rec.updatedBy,
-    details: { userId: r.userId, role: r.role, status: rec.status, version: rec.version, ...(r.endDate ? { endDate: r.endDate } : {}) },
+    details: { userId: r.userId, role: r.role, status: rec.status, version: rec.version, ...(r.endDate ? { endDate: r.endDate } : {}), ...(r.setupGrant ? { setupGrant: true } : {}) },
     ...(reason ? { reason } : {}),
   };
 }
