@@ -185,7 +185,7 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
       await repo.update(next, expectedVersion, audit);
     } catch (err) {
       if (err instanceof DataAccessError && err.code === 'conflict') {
-        throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+        throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
       }
       throw err;
     }
@@ -263,7 +263,7 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
     const current = await requireRecord(ctx, userId, role);
     assertCanManage(ctx, current);
     if (current.version !== version) {
-      throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+      throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
     }
     for (const key of ['role', 'userId', 'status', 'organizationId'] as const) {
       if (o[key] !== undefined) throw new ValidationError(`${key} bu uc noktadan degistirilemez`, key);
@@ -425,7 +425,7 @@ export function createApartmentRoleService(overrides: Partial<ApartmentRoleServi
     const current = await requireRecord(ctx, userId, role);
     assertCanManage(ctx, current);
     if (current.version !== version) {
-      throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+      throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
     }
     if (current.status === 'inactive') throw new CoreError('conflict', 'Bu rol zaten sona erdirilmiş');
     const day = today();

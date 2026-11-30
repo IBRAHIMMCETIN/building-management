@@ -43,6 +43,10 @@ whatsapp_graph_version   = "v25.0"
 # prod.tfvars'a otp_mode = "test" EKLENMEZ (auth_otp.tf precondition reddeder).
 otp_mode = "test"
 
+# Adim 6-5: bildirim, sakin daveti ve "numaraniz degisti" mesajlari da test hesabinda hello_world olarak
+# gider (gercek sablon adi loglanir). Sablonlar onaylaninca "production". prod.tfvars'a EKLENMEZ.
+whatsapp_template_mode = "test"
+
 # Adim 5: sabit dev giris kodu YALNIZCA whatsapp_provider = "mock" iken gecerlidir (auth_otp.tf
 # precondition'i meta ile birlikte kullanimi reddeder). Meta modunda kod rastgele uretilir ve
 # WhatsApp'a gercekten gonderilir; bu nedenle devre disi.

@@ -50,6 +50,20 @@ export function useCreateSiteSetup() {
   });
 }
 
+export const platformSetupProgressKey = ['platform', 'setup-progress'] as const;
+
+/** Adim 6-4: kurulumdaki sitelerin sayisal ilerlemesi (yalnizca kurulumda site varsa istenir). */
+export function usePlatformSetupProgress(enabled: boolean) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: platformSetupProgressKey,
+    queryFn: ({ signal }) => platformApi.setupProgress(signal),
+    enabled: enabled && user?.role === 'platform_admin',
+    staleTime: 30_000,
+    retry,
+  });
+}
+
 /** Platform yoneticisi: tum apartmanlarin dizini (apartman ici veri yok). */
 export function usePlatformApartments() {
   const { user } = useAuth();

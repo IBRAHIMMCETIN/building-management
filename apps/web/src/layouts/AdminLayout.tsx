@@ -14,7 +14,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePortfolioAccess } from '@/hooks/usePortfolio';
 import { SiteFeaturesProvider, useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { ROLE_LABELS } from '@/types/roles';
-import { navFeatureCheck, navItemsFor, panelTitleFor } from './adminNav';
+import { navFeatureCheck, navItemsFor, panelTitleFor, withSetupItem } from './adminNav';
+import { useSiteSetup } from '@/hooks/useSiteSetup';
 import { cn } from '@/lib/cn';
 import { UserMenu } from './UserMenu';
 import { PageSuspense } from '@/router/lazyPage';
@@ -24,7 +25,10 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
   const { showInNav } = usePortfolioAccess();
   const { status, isEnabled } = useSiteFeatures();
-  const items = navItemsFor(user?.role, showInNav, navFeatureCheck(status, isEnabled));
+  const setup = useSiteSetup();
+  // Adim 6-2: token'daki kurulum isareti (F5'te hemen) veya kurulum listesi sorgusu.
+  const inSetup = Boolean(user?.setupGrant) || setup.data?.mode === 'setup';
+  const items = withSetupItem(navItemsFor(user?.role, showInNav, navFeatureCheck(status, isEnabled)), user?.role, inSetup);
   return (
     <nav aria-label="Yönetim menüsü" className="flex flex-col gap-1">
       {items.map(({ to, label, icon: Icon, end }) => (

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BadgeCheck, Briefcase, Building, CalendarDays, ClipboardPen, Contact, CreditCard, DoorOpen, FileText, FileUp, Gauge, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, MailX, Megaphone, Receipt, Scale, ScrollText, Settings, ShieldCheck, Tag, UserCog, Users, Vote, Wallet, Wrench } from 'lucide-react';
+import { ArrowLeftRight, BadgeCheck, Briefcase, ClipboardCheck, Building, CalendarDays, ClipboardPen, Contact, CreditCard, DoorOpen, FileText, FileUp, Gauge, Inbox, Landmark, Layers, LayoutDashboard, ListChecks, MailX, Megaphone, Receipt, Scale, ScrollText, Settings, ShieldCheck, Tag, UserCog, Users, Vote, Wallet, Wrench } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { FeatureKey } from '@/lib/features/catalog';
 import { AUDIT_ROLES, EQUIPMENT_ROLES, GATE_ROLES, METER_READING_ROLES, METER_ROLES, MY_TASKS_ROLES, OFFICE_ROLES, PORTFOLIO_ROLES, type Role, SECURITY_ROLES, TEAM_ROLES, TICKET_ROLES, isPlatformRole } from '@/types/roles';
@@ -67,6 +67,19 @@ export const PLATFORM_NAV: readonly NavItem[] = [
   { to: '/admin/demo-requests', label: 'Demo Talepleri', icon: Inbox },
   { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText },
 ];
+
+/** Adim 6-2: kurulum asamasindaki sitede yonetici / yonetim firmasina gorunen kontrol listesi. */
+export const SETUP_NAV_ITEM: NavItem = { to: '/admin/kurulum', label: 'Kurulum', icon: ClipboardCheck, roles: ['apartment_manager', 'management_company'] };
+
+/**
+ * Kurulum asamasindaysa "Kurulum" ogesi Genel Bakis'in hemen altina eklenir (rol filtresi yine
+ * uygulanir). Sayfa yenilemede aktif menu vurgusu da bu ogeyle dogru kalir.
+ */
+export function withSetupItem(items: readonly NavItem[], role: Role | undefined, inSetup: boolean): readonly NavItem[] {
+  if (!inSetup || !role || !SETUP_NAV_ITEM.roles?.includes(role) || items.some((i) => i.to === SETUP_NAV_ITEM.to)) return items;
+  const at = items.findIndex((i) => i.to === '/admin');
+  return [...items.slice(0, at + 1), SETUP_NAV_ITEM, ...items.slice(at + 1)];
+}
 
 /**
  * Rol menusu. `roles` verilmeyen oge yalnizca Genel Bakis'tir (tum apartman rolleri); diger

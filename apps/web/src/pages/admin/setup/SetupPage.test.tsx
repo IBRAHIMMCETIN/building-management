@@ -30,6 +30,7 @@ vi.mock('@/hooks/useSiteSetup', () => ({
 vi.mock('@/hooks/useContexts', () => ({ useContexts: () => ({ data: { isPlatformAdmin: state.isPlatformAdmin, contexts: [] } }) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ canLeaveApartmentContext: true, leaveApartmentContext: leave }) }));
 vi.mock('./DuesSetupCard', () => ({ DuesSetupCard: () => <div data-testid="dues-card" /> }));
+vi.mock('./InviteCard', () => ({ InviteCard: () => <div data-testid="invite-card" /> }));
 vi.mock('react-router', async (orig) => ({ ...(await orig<typeof import('react-router')>()), useNavigate: () => navigate }));
 
 const { SetupPage, stepSummary } = await import('./SetupPage');

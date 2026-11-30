@@ -92,7 +92,7 @@ export function createAnnouncementService(overrides: Partial<AnnouncementService
 
   function assertVersion(current: Announcement, version: number): void {
     if (current.version !== version) {
-      throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+      throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
     }
   }
 
@@ -101,7 +101,7 @@ export function createAnnouncementService(overrides: Partial<AnnouncementService
       await repo.update(next, expectedVersion, outbox);
     } catch (err) {
       if (err instanceof DataAccessError && err.code === 'conflict') {
-        throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+        throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
       }
       throw err;
     }

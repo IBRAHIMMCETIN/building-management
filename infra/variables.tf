@@ -660,6 +660,16 @@ variable "otp_mode" {
   }
 }
 
+variable "whatsapp_template_mode" {
+  type        = string
+  default     = "production"
+  description = "Adim 6-5: isletme mesajlari (bildirim, sakin daveti, numara degisti). production: onayli sablonlar. test: YALNIZCA prod disi + whatsapp_provider mock/meta; Meta test hesabi icin parametresiz hello_world (en_US) gider, gercek sablon adi loglanir. Giris kodu otp_mode ile ayridir."
+  validation {
+    condition     = contains(["production", "test"], var.whatsapp_template_mode)
+    error_message = "whatsapp_template_mode production veya test olmalidir."
+  }
+}
+
 variable "whatsapp_otp_template_name" {
   type        = string
   default     = "yonesist_giris_kodu"

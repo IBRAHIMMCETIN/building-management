@@ -11,6 +11,7 @@ import { isSiteInSetup } from '../core/types.js';
 import { ValidationError, asObject, optString } from '../core/validation.js';
 import { bankRepository } from '../finance/bank/repository.js';
 import { importRepository } from '../imports/repository.js';
+import { createDynamoInviteStore } from '../resident-invites/store.js';
 import { membershipRepository } from '../memberships/repository.js';
 import type { UnitMembership } from '../portal/types.js';
 
@@ -40,6 +41,18 @@ export type SiteSetupStateWithConfirmations = SiteSetupState & { confirmations?:
 
 export type SetupStepStatus = 'done' | 'confirmed' | 'todo';
 
+export type PlatformSetupSummary = {
+  siteId: string;
+  stepsDone: number;
+  stepsTotal: number;
+  canComplete: boolean;
+  units: number;
+  people: number;
+  unitsWithoutOwner: number;
+  managers: number;
+  invited: number;
+};
+
 export type SetupStepView = {
   key: SetupStepKey;
   status: SetupStepStatus;
@@ -60,6 +73,8 @@ export type SetupProgressDeps = {
   listRoles: (apartmentId: string) => Promise<ApartmentRole[]>;
   listImports: (apartmentId: string) => Promise<{ status: string; totals?: { balances?: number }; counts?: { balance?: { created?: number } } }[]>;
   listBankProfiles: (apartmentId: string) => Promise<{ residentVisible: boolean; iban?: string }[]>;
+  /** Adim 6-5: davet gonderilmis kisi sayisi (WAINV#). */
+  countInvites: (apartmentId: string) => Promise<number>;
   writer: SetupWriter;
   now: () => Date;
 };
@@ -94,7 +109,7 @@ export const dynamoSetupWriter: SetupWriter = {
     try {
       await sendWithAudit(client, items, draft);
     } catch (err) {
-      if (err instanceof TransactionCanceledException) throw new DataAccessError('conflict', 'Kurulum baska bir islemle degisti; tekrar deneyin', { cause: err });
+      if (err instanceof TransactionCanceledException) throw new DataAccessError('conflict', 'Kurulum başka bir işlemle değişti; sayfayı yenileyip tekrar deneyin', { cause: err });
       throw err instanceof DataAccessError ? err : toDataAccessError(err);
     }
   },
@@ -112,6 +127,7 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
     listRoles: (id) => apartmentRoleRepository.list(id),
     listImports: (id) => importRepository.listJobs(id),
     listBankProfiles: (id) => bankRepository.listProfiles(id),
+    countInvites: async (id) => (await createDynamoInviteStore().list(id)).length,
     writer: dynamoSetupWriter,
     now: () => new Date(),
     ...overrides,
@@ -132,12 +148,13 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
   async function computeSteps(site: Site): Promise<SetupStepView[]> {
     const apartmentId = site.siteId;
     const day = today();
-    const [units, memberships, roles, imports, profiles] = await Promise.all([
+    const [units, memberships, roles, imports, profiles, invites] = await Promise.all([
       deps.listUnits(apartmentId),
       deps.listMemberships(apartmentId),
       deps.listRoles(apartmentId),
       deps.listImports(apartmentId),
       deps.listBankProfiles(apartmentId),
+      deps.countInvites(apartmentId),
     ]);
     const active = units.filter((u) => u.status === 'active');
     const current = memberships.filter((m) => isCurrentOn(m, day));
@@ -172,8 +189,8 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
       step('duesPlan', Boolean(plan?.enabled && plan.totalAmount > 0), { enabled: Boolean(plan?.enabled), totalAmount: plan?.totalAmount ?? 0, dueDayOfMonth: site.settings.dueDayOfMonth, lateFeeMonthlyBasisPoints: site.settings.lateFeeMonthlyBasisPoints }),
       step('bank', visibleIban, { accounts: profiles.length, residentVisible: visibleIban }),
       step('team', managers > 0, { managers }),
-      // 6-5 (sakinlere WhatsApp daveti) gelene kadar yalnizca onaylanabilir.
-      step('residentInvite', false, { available: false }),
+      // Adim 6-5: en az bir sakine davet gittiyse tamam; istege bagli (kurulumu engellemez).
+      step('residentInvite', invites > 0, { invited: invites }),
     ];
   }
 
@@ -243,8 +260,31 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
     return { setup: completed, endedSetupGrants: grants.length };
   }
 
+  /**
+   * Adim 6-4: platform listesi icin kurulum ilerlemesi (YALNIZCA sayilar; ad, telefon, tutar yok).
+   * Tenant izolasyonu: platform yoneticisi site verisini okumaz, sunucu sayimi kendi yapar.
+   */
+  async function platformSummary(apartmentId: string): Promise<PlatformSetupSummary | undefined> {
+    const site = await deps.getSite(apartmentId);
+    if (!site || !isSiteInSetup(site)) return undefined;
+    const steps = await computeSteps(site);
+    const num = (key: SetupStepKey, field: string) => Number(steps.find((s) => s.key === key)?.detail[field] ?? 0);
+    return {
+      siteId: apartmentId,
+      stepsDone: steps.filter((s) => s.status !== 'todo').length,
+      stepsTotal: steps.length,
+      canComplete: steps.every((s) => !s.required || s.status !== 'todo'),
+      units: num('units', 'units'),
+      people: num('people', 'people'),
+      unitsWithoutOwner: num('people', 'unitsWithoutOwner'),
+      managers: num('team', 'managers'),
+      invited: num('residentInvite', 'invited'),
+    };
+  }
+
   return {
     progress,
+    platformSummary,
     confirm: (actor: string, apartmentId: string, key: string, body: unknown) => setConfirmation(actor, apartmentId, key, body, true),
     reopen: (actor: string, apartmentId: string, key: string) => setConfirmation(actor, apartmentId, key, undefined, false),
     complete,

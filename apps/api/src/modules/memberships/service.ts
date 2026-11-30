@@ -300,7 +300,7 @@ export function createMembershipService(overrides: Partial<MembershipServiceDeps
     const version = reqInt(o, 'version', 1, Number.MAX_SAFE_INTEGER);
     const current = await requireMembership(ctx, userId, unitId);
     if (current.version !== version) {
-      throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+      throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
     }
     if (o.relation !== undefined && o.relation !== current.relation) {
       throw new ValidationError(
@@ -339,7 +339,7 @@ export function createMembershipService(overrides: Partial<MembershipServiceDeps
     try {
       await write(ctx, current, next);
     } catch (err) {
-      throw mapWriteError(err, 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+      throw mapWriteError(err, 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
     }
     return view(next);
   }
@@ -359,7 +359,7 @@ export function createMembershipService(overrides: Partial<MembershipServiceDeps
     try {
       await write(ctx, current, next);
     } catch (err) {
-      throw mapWriteError(err, 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+      throw mapWriteError(err, 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
     }
     return view(next);
   }

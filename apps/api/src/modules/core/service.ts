@@ -362,7 +362,7 @@ function sameText(a: string, b: string): boolean {
 
 function assertVersion(current: number, requested: number): void {
   if (current !== requested) {
-    throw new CoreError('conflict', 'Kayit baska bir islemle degistirildi (surum uyusmazligi)');
+    throw new CoreError('conflict', 'Kayıt başka bir işlemle değiştirildi (sürüm uyuşmazlığı)');
   }
 }
 

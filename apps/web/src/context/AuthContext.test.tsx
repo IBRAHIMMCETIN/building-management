@@ -94,8 +94,13 @@ describe('geri yuklenen oturum ve destek modu onbellegi', () => {
     expect(queryFn).toHaveBeenCalledTimes(1);
     await act(async () => {
       resolve({ features: { 'resident.expenseChart': true } });
-      // React Query bildirimleri bir sonraki makro gorevde yayinlar.
-      await new Promise((r) => setTimeout(r, 10));
+      // React Query gozlemci bildirimini bir sonraki makro gorevde (setTimeout 0) yayinlar. Sabit 10 ms
+      // beklemek yuklu bir tam kosuda yarisa girer (10 ms'lik zamanlayici bildirimden once dolabilir):
+      // sorgu basariya gecene kadar bekle, sonra bildirimin yayinlanmasi icin bir makro gorev daha ver.
+      const cached = () => client.getQueryCache().find({ queryKey: ['site-features', 'apt-1', 'u1'] });
+      for (let i = 0; i < 100 && cached()?.state.status !== 'success'; i++) await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
     });
     expect(seen).toEqual({ features: { 'resident.expenseChart': true } });
     expect(client.getQueryCache().find({ queryKey: ['site-features', 'apt-1', 'u1'] })?.state.status).toBe('success');

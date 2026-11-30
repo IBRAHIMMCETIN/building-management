@@ -29,6 +29,8 @@ locals {
   # API Lambda (webhook) ve notification worker (gonderim) ayni degiskenleri okur (provider.ts).
   whatsapp_env = merge(
     { WHATSAPP_PROVIDER = var.whatsapp_provider },
+    # Adim 6-5: yalnizca test modunda eklenir (production'da ortamda hic yoktur).
+    var.whatsapp_template_mode == "test" ? { WHATSAPP_TEMPLATE_MODE = "test" } : {},
     local.whatsapp_meta ? {
       WHATSAPP_SECRET_ARN      = local.whatsapp_secret_arn
       WHATSAPP_PHONE_NUMBER_ID = var.whatsapp_phone_number_id

@@ -10,6 +10,7 @@ import { ApiError, errorMessage } from '@/lib/api/errors';
 import { applyApiFieldError } from '@/lib/api/formErrors';
 import type { Site } from '@/lib/api/sites';
 import { formatTRY, parseTRYToKurus } from '@/lib/money';
+import { dayWithSuffix } from '@/lib/turkishDay';
 import { AccountChartCard } from './AccountChartCard';
 import { CollectionAccountCard } from './CollectionAccountCard';
 import { ManagementTeamCard } from './ManagementTeamCard';
@@ -208,7 +209,7 @@ function SettingsFormView({ site, readOnly }: { site: Site; readOnly: boolean })
               <CalendarClock className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
               <span>
                 Her ayın 1’inde saat 03:00’te {formatTRY(amount)} aktif dairelere {KEY_LABELS[key].toLocaleLowerCase('tr')} dağıtılır
-                {perUnit !== null ? ` (daire başı yaklaşık ${formatTRY(perUnit)})` : ''}; son ödeme ayın {dueDay || '…'}’i.
+                {perUnit !== null ? ` (daire başı yaklaşık ${formatTRY(perUnit)})` : ''}; son ödeme ayın {/^\d{1,2}$/.test(dueDay ?? '') ? dayWithSuffix(Number(dueDay)) : '…'}.
               </span>
             </p>
           ) : (

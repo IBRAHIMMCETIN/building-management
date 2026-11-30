@@ -100,6 +100,11 @@ export type PhoneChangeDeps = {
   log: Pick<Console, 'info' | 'error'>;
   /** Test: kod uretimi. */
   generateCode?: (length: number) => string;
+  /**
+   * Adim 6-5: numara degisince ESKI numaraya "numaranız değişti" WhatsApp bilgisi (en iyi caba;
+   * hata akisi bozmaz). Verilmezse gonderilmez.
+   */
+  onPhoneChanged?: (input: { apartmentId: string | undefined; userId: string; oldPhone: string | undefined; newPhone: string }) => Promise<void>;
 };
 
 /** Kullanici basina gunluk baslatma siniri (numara sinirlarina ek). */
@@ -244,6 +249,7 @@ export function createPhoneChangeService(deps: PhoneChangeDeps) {
     }
     await syncPeople(userId, phone);
     deps.metrics.emit({ PhoneChanged: 1 }, { msg: 'phone_changed', by: 'self' });
+    if (from && from !== phone) await deps.onPhoneChanged?.({ apartmentId: identity.claims?.apartmentId, userId, oldPhone: from, newPhone: phone }).catch(() => undefined);
     return { phone: maskPhone(phone) ?? phone };
   }
 
@@ -389,7 +395,7 @@ export function createLazyPhoneChangeService(
 }
 
 /** Uretim bagimliliklari (ortamdan). WhatsApp kapaliysa gonderici `enabled: false` (uclar 503). */
-export function createPhoneChangeServiceFromEnv(env: NodeJS.ProcessEnv = process.env): PhoneChangeService {
+export function createPhoneChangeServiceFromEnv(env: NodeJS.ProcessEnv = process.env, extra: Pick<PhoneChangeDeps, 'onPhoneChanged'> = {}): PhoneChangeService {
   const whatsapp = loadWhatsAppConfig(env);
   return createPhoneChangeService({
     config: loadOtpConfig(env),
@@ -406,5 +412,6 @@ export function createPhoneChangeServiceFromEnv(env: NodeJS.ProcessEnv = process
     metrics: createEmfEmitterFromEnv(env),
     now: () => new Date(),
     log: console,
+    ...extra,
   });
 }

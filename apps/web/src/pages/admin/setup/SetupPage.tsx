@@ -8,8 +8,10 @@ import { useCompleteSiteSetup, useSetupStepConfirmation, useSiteSetup } from '@/
 import { errorMessage } from '@/lib/api/errors';
 import { SETUP_STEP_INFO, type SetupStep } from '@/lib/api/siteSetup';
 import { formatTRY } from '@/lib/money';
+import { dayWithSuffix } from '@/lib/turkishDay';
 import { PLATFORM_HOME } from '@/types/roles';
 import { DuesSetupCard } from './DuesSetupCard';
+import { InviteCard } from './InviteCard';
 
 /** Adimin kisa durum ozeti (sayilar; kisisel veri yok). */
 export function stepSummary(step: SetupStep): string | null {
@@ -22,11 +24,13 @@ export function stepSummary(step: SetupStep): string | null {
     case 'openingBalances':
       return `${d.balances ?? 0} açılış bakiyesi`;
     case 'duesPlan':
-      return d.enabled ? `Aylık ${formatTRY(Number(d.totalAmount ?? 0))} · son ödeme ayın ${d.dueDayOfMonth}’i` : 'Otomatik aidat kapalı';
+      return d.enabled ? `Aylık ${formatTRY(Number(d.totalAmount ?? 0))} · son ödeme ayın ${dayWithSuffix(Number(d.dueDayOfMonth ?? 1))}` : 'Otomatik aidat kapalı';
     case 'bank':
       return d.residentVisible ? 'IBAN sakinlere gösteriliyor' : `${d.accounts ?? 0} hesapta IBAN var, sakinlere gösterilen yok`;
     case 'team':
       return `${d.managers ?? 0} yönetici`;
+    case 'residentInvite':
+      return `${d.invited ?? 0} kişiye davet gönderildi`;
     default:
       return null;
   }
@@ -61,17 +65,17 @@ function StepRow({ step, index }: { step: SetupStep; index: number }) {
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           {info.to && step.status !== 'done' && (
-            <Link to={info.to} className="inline-flex h-8 items-center rounded-md border border-border-strong px-3 text-small font-medium hover:bg-surface-muted">
+            <Link to={info.to} className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-border-strong px-3 text-small font-medium hover:bg-surface-muted">
               {info.action ?? 'Aç'}
             </Link>
           )}
           {step.confirmable && step.status === 'todo' && !asking && (
-            <Button size="sm" variant="secondary" onClick={() => setAsking(true)}>
+            <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => setAsking(true)}>
               {info.confirmLabel ?? 'Onayla'}
             </Button>
           )}
           {step.status === 'confirmed' && (
-            <Button size="sm" variant="ghost" loading={confirm.isPending} onClick={() => confirm.mutate({ key: step.key, on: false })}>
+            <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" loading={confirm.isPending} onClick={() => confirm.mutate({ key: step.key, on: false })}>
               <Undo2 className="size-4" aria-hidden="true" />
               Geri al
             </Button>
@@ -80,13 +84,16 @@ function StepRow({ step, index }: { step: SetupStep; index: number }) {
       </div>
       {asking && (
         <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center">
-          <Input placeholder="Not (isteğe bağlı)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-          <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+          <div className="min-w-0 flex-1">
+            <Input placeholder="Not (isteğe bağlı)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setAsking(false)}>
               Vazgeç
             </Button>
             <Button
               size="sm"
+              className="shrink-0 whitespace-nowrap"
               loading={confirm.isPending}
               onClick={() => confirm.mutate({ key: step.key, on: true, note: note.trim() || undefined }, { onSuccess: () => setAsking(false) })}
             >
@@ -99,6 +106,11 @@ function StepRow({ step, index }: { step: SetupStep; index: number }) {
       {step.key === 'duesPlan' && step.status !== 'done' && (
         <div className="pl-8">
           <DuesSetupCard />
+        </div>
+      )}
+      {step.key === 'residentInvite' && (
+        <div className="pl-8">
+          <InviteCard />
         </div>
       )}
     </li>
@@ -157,7 +169,7 @@ export function SetupPage() {
       <div>
         <h1 className="text-title font-bold">Kurulum</h1>
         <p className="text-small text-muted">
-          Site kurulum aşamasında: otomatik aidat, hatırlatmalar, gecikme tazminatı ve sakin bildirimleri kurulum tamamlanana kadar çalışmaz.
+          Site kurulum aşamasında: otomatik aidat, hatırlatmalar, gecikme tazminatı ve sakin bildirimleri kurulum tamamlanana kadar çalışmaz.{' '}
           {doneCount}/{data.steps.length} adım tamam.
         </p>
       </div>

@@ -46,6 +46,21 @@ export const WHATSAPP_TEMPLATES = {
     params: ['siteName', 'title'],
     body: 'Merhaba, {{1}} yönetiminden yeni bir duyuru var: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz.',
   },
+  /**
+   * Adim 6-5: sakin daveti (hesap bildirimi). Meta'da Utility, dil tr; sabit "Giriş yap" URL dugmesi
+   * (web uygulamasi adresi, parametresiz) panelde tanimlanir. Yalnizca yoneticinin beyaniyla gider.
+   */
+  yonesist_davet: {
+    label: 'Davet',
+    params: ['siteName'],
+    body: 'Merhaba, {{1}} yönetimi YÖNESİST’te sizin için bir hesap açtı. Aidat ve duyurularınızı görmek için bu telefon numarasıyla giriş yapabilirsiniz; giriş kodu WhatsApp ile gelir.',
+  },
+  /** Adim 6-5: giris numarasi degisince ESKI numaraya guvenlik bilgisi. */
+  yonesist_numara_degisti: {
+    label: 'Numara değişti',
+    params: ['siteName'],
+    body: 'Merhaba, {{1}} için YÖNESİST giriş telefon numaranız değiştirildi. Bu değişikliği siz yapmadıysanız site yönetiminize başvurun.',
+  },
   yonesist_duyuru_acil: {
     label: 'Acil duyuru',
     params: ['siteName', 'title'],
@@ -211,6 +226,16 @@ function linesLabel(ctx: TemplateContext, items: unknown): { label: string; tota
 function message(name: WhatsAppTemplateName, values: Record<string, unknown>): WhatsAppMessage {
   const params = WHATSAPP_TEMPLATES[name].params.map((p) => sanitizeParam(values[p], p === 'title' ? TITLE_MAX : PARAM_MAX));
   return { name, language: WHATSAPP_LANGUAGE, params };
+}
+
+/** Adim 6-5: sakin daveti mesaji. */
+export function inviteMessage(siteName: string): WhatsAppMessage {
+  return message('yonesist_davet', { siteName });
+}
+
+/** Adim 6-5: eski giris numarasina "numaraniz degisti" bilgisi. */
+export function phoneChangedMessage(siteName: string): WhatsAppMessage {
+  return message('yonesist_numara_degisti', { siteName });
 }
 
 /**

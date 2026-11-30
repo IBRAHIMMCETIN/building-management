@@ -40,7 +40,7 @@ function makeSite(over: Partial<Site> = {}): Site {
 const role = (userId: string, over: Partial<ApartmentRole> = {}): ApartmentRole =>
   ({ PK: `APT#${APT}`, SK: `ROLE#${userId}#apartment_manager`, entityType: 'APARTMENT_ROLE', userId, apartmentId: APT, role: 'apartment_manager', status: 'active', startDate: '2026-11-30', createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', version: 3, ...over }) as ApartmentRole;
 
-function world(opts: { site?: Site; roles?: ApartmentRole[]; units?: number; owners?: number; balances?: number; iban?: boolean } = {}) {
+function world(opts: { site?: Site; roles?: ApartmentRole[]; units?: number; owners?: number; balances?: number; iban?: boolean; invites?: number } = {}) {
   let site = opts.site ?? makeSite();
   const saved: { site: Site; expected: number; action: string }[] = [];
   const completed: { site: Site; grants: { record: ApartmentRole; expectedVersion: number }[]; details: unknown }[] = [];
@@ -63,6 +63,7 @@ function world(opts: { site?: Site; roles?: ApartmentRole[]; units?: number; own
     listRoles: async () => opts.roles ?? [role(ADMIN, { setupGrant: true })],
     listImports: async () => (opts.balances ? [{ status: 'completed', totals: { balances: opts.balances } }] : []),
     listBankProfiles: async () => (opts.iban ? [{ residentVisible: true }] : []),
+    countInvites: async () => opts.invites ?? 0,
     writer,
     now: () => NOW,
   };
@@ -210,5 +211,18 @@ describe('Adim 6-2: kurulumdaki sitede bildirim gonderilmez', () => {
     expect(sent).toEqual([]);
     expect(list).not.toHaveBeenCalled();
     expect(processed).toEqual([{ type: 'ANNOUNCEMENT_PUBLISHED', recipients: 0 }]);
+  });
+});
+
+describe('Adim 6-4 / 6-5: platform ozeti ve davet adimi', () => {
+  it('davet gonderildiyse sakin daveti adimi tamam; platform ozeti yalnizca sayilar', async () => {
+    const w = world({ units: 4, owners: 3, invites: 2, roles: [role(ADMIN, { setupGrant: true }), role(MGR)] });
+    const p = await w.service.progress(APT);
+    if (p.mode !== 'setup') throw new Error();
+    expect(p.steps.find((s) => s.key === 'residentInvite')).toMatchObject({ status: 'done', detail: { invited: 2 } });
+    const s = await w.service.platformSummary(APT);
+    expect(s).toEqual({ siteId: APT, stepsDone: 3, stepsTotal: 8, canComplete: false, units: 4, people: 3, unitsWithoutOwner: 1, managers: 1, invited: 2 });
+    expect(JSON.stringify(s)).not.toMatch(/Lale|p0|mgr-1|admin-1/);
+    expect(await world({ site: makeSite({ setup: undefined }) }).service.platformSummary(APT)).toBeUndefined();
   });
 });

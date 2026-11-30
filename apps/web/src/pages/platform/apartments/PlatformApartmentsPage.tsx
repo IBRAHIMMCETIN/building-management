@@ -6,9 +6,9 @@ import { Link } from 'react-router';
 import { Alert, Badge, Button, Card, FilterChips, Input, Skeleton } from '@/components/ui';
 import { usePlatformPaymentApartments, useReviewQueue } from '@/hooks/usePayments';
 import { useContexts, useSwitchContext } from '@/hooks/useContexts';
-import { usePlatformApartments } from '@/hooks/usePlatform';
+import { usePlatformApartments, usePlatformSetupProgress } from '@/hooks/usePlatform';
 import { errorMessage } from '@/lib/api/errors';
-import { SITE_TYPE_LABELS, matchesSiteQuery } from '@/lib/api/platform';
+import { SITE_TYPE_LABELS, matchesSiteQuery, setupProgressText } from '@/lib/api/platform';
 import { formatDate } from '@/lib/dates';
 import { FeatureRequestsCard } from './FeatureRequestsCard';
 import { SiteFeaturesDialog } from './SiteFeaturesDialog';
@@ -62,6 +62,9 @@ export function PlatformApartmentsPage() {
     [accounts.data],
   );
   const all = directory.data?.items ?? [];
+  // Adim 6-4: kurulumdaki siteler icin sayisal ilerleme (kisisel veri yok).
+  const setupProgress = usePlatformSetupProgress(all.some((s) => s.setupStatus === 'in_progress'));
+  const progressOf = useMemo(() => new Map((setupProgress.data?.items ?? []).map((p) => [p.siteId, p])), [setupProgress.data]);
   const items = all.filter((s) => (filter === 'all' || s.status === filter) && matchesSiteQuery(s, q));
   const paymentsOn = Boolean(accounts.data?.provider);
   const waiting = review.data?.items.filter((i) => i.status === 'NEEDS_REVIEW').length ?? 0;
@@ -99,6 +102,7 @@ export function PlatformApartmentsPage() {
       <ul className="flex flex-col gap-2" aria-label="Apartmanlar">
         {items.map((s) => {
           const acct = accountOf.get(s.siteId);
+          const setup = s.setupStatus === 'in_progress' ? progressOf.get(s.siteId) : undefined;
           return (
             <li
               key={s.siteId}
@@ -114,6 +118,16 @@ export function PlatformApartmentsPage() {
                 <p className="text-small text-muted">
                   {s.district} / {s.city} · kayıt {formatDate(s.createdAt.slice(0, 10))} · <span className="font-mono text-xs">{s.siteId}</span>
                 </p>
+                {setup && (
+                  <p className="text-small" aria-label="Kurulum ilerlemesi">
+                    {setupProgressText(setup)}
+                    {setup.canComplete && (
+                      <Badge tone="success" className="ml-2">
+                        Tamamlanabilir
+                      </Badge>
+                    )}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
               {paymentsOn && (

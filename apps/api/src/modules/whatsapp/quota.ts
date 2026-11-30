@@ -41,6 +41,11 @@ export type DeferredMessage = {
   message: WhatsAppMessage;
   /** Ilk erteleme gunu (tekrar ertelenirse korunur). */
   firstDeferredOn: string;
+  /**
+   * Adim 6-5: dogrudan gonderim (davet, numara degisti): alici numarasi (E.164). Rıza / kategori
+   * kapisindan gecmez; kayit TTL ile duser.
+   */
+  phone?: string;
 };
 
 export type DeferredStore = {

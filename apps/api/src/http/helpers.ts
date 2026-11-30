@@ -22,6 +22,7 @@ import { ValidationError } from '../modules/core/validation.js';
 import { FeatureDisabledError, featureDisabledBody } from '../modules/features/guard.js';
 import { EntitlementError, entitlementErrorBody } from '../modules/subscriptions/entitlements.js';
 import { SubscriptionError } from '../modules/subscriptions/errors.js';
+import { InviteError } from '../modules/resident-invites/errors.js';
 
 /** Modul rotalarinin ortak Hono ortami: dogrulanmis claim'ler `claims` altinda. */
 export type Env = { Variables: { claims: AuthClaims } };
@@ -119,6 +120,9 @@ export function handleError(err: Error, c: Context) {
   }
   if (err instanceof PaymentsError) {
     if (err.httpStatus >= 500) console.error(err);
+    return c.json({ error: err.code, message: err.message }, err.httpStatus);
+  }
+  if (err instanceof InviteError) {
     return c.json({ error: err.code, message: err.message }, err.httpStatus);
   }
   if (err instanceof AccessDeniedError) {

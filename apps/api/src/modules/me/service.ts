@@ -57,6 +57,11 @@ export type MeDeps = {
   loadGrantItems: (userId: string) => Promise<MembershipGrantItem[]>;
   loadNames: (apartmentIds: string[], units: Array<{ apartmentId: string; unitId: string }>) => Promise<NameLookup>;
   now: () => Date;
+  /**
+   * Adim 6-5: ilk oturum isareti (davet durumu "girdi"). Acilista bir kez yazilir; hata akisi bozmaz.
+   * Verilmezse yazilmaz (testler).
+   */
+  markSeen?: (userId: string) => Promise<void>;
 };
 
 export type MeService = { contexts(identity: AuthIdentity): Promise<MeContexts> };
@@ -150,8 +155,15 @@ export function createMeService(overrides: Partial<MeDeps> = {}): MeService {
     ...overrides,
   };
 
+  // Ayni konteynerde kullanici basina tek yazim denemesi.
+  const marked = new Set<string>();
+
   return {
     async contexts(identity) {
+      if (deps.markSeen && !marked.has(identity.userId)) {
+        marked.add(identity.userId);
+        void deps.markSeen(identity.userId).catch(() => marked.delete(identity.userId));
+      }
       const items = await deps.loadGrantItems(identity.userId);
       const today = istanbulDate(deps.now());
       const current = items.filter((i) => i.apartmentId && isCurrent(i, today));

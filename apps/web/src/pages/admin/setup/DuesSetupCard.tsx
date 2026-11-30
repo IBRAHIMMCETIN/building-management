@@ -7,7 +7,7 @@ import { Alert, Button, Card, CardTitle, FormField, Input, Select, Skeleton } fr
 import { useAuth } from '@/hooks/useAuth';
 import { useSite, useUpdateSiteSettings } from '@/hooks/useSite';
 import { siteSetupKeys } from '@/hooks/useSiteSetup';
-import { errorMessage } from '@/lib/api/errors';
+import { ApiError, errorMessage } from '@/lib/api/errors';
 import { applyApiFieldError } from '@/lib/api/formErrors';
 import {
   SETTINGS_FIELD_MAP,
@@ -25,6 +25,10 @@ const FIELDS = ['dueDayOfMonth', 'lateFeeRate', 'planAmount', 'planKey', 'planPa
 /**
  * Adim 6-2: kurulumda tek kartta aidat plani + son odeme gunu + gecikme orani. Ayarlar ekraniyla ayni
  * dogrulama ve ayni uc (`PATCH /api/sites/:id`); gelir hesabi / butce bagi korunur.
+ *
+ * Surum: her gonderim o anki `site.version`'i kullanir. Kurulum listesindeki onaylar da site kaydini
+ * gunceller; site sorgusu yenilenince form yeni surume esitlenir, kullanicinin yazdigi (kirli) alanlar
+ * korunur (`keepDirtyValues`). Yine de cakisma olursa guncel kayit yuklenir ve tekrar kaydetmesi istenir.
  */
 export function DuesSetupCard() {
   const site = useSite();
@@ -35,18 +39,24 @@ export function DuesSetupCard() {
   const { errors, isDirty } = form.formState;
 
   useEffect(() => {
-    if (site.data) form.reset(formDefaults(site.data));
+    if (site.data) form.reset(formDefaults(site.data), { keepDirtyValues: true });
   }, [site.data, form]);
 
   if (site.isPending) return <Skeleton className="h-40" />;
   if (site.isError) return <Alert tone="danger">{errorMessage(site.error)}</Alert>;
-  const data = site.data;
+  const conflict = update.error instanceof ApiError && update.error.status === 409;
 
   const submit = form.handleSubmit(async (v) => {
+    // Gonderim anindaki en guncel kayit (onaylardan sonra yenilenmis olabilir).
+    const current = site.data;
     try {
-      await update.mutateAsync(toUpdateInput(v, data.version, data.settings.monthlyDuesPlan));
+      await update.mutateAsync(toUpdateInput(v, current.version, current.settings.monthlyDuesPlan));
       await qc.invalidateQueries({ queryKey: siteSetupKeys.progress(user?.apartmentId) });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        await site.refetch();
+        return;
+      }
       applyApiFieldError(err, form.setError, FIELDS, SETTINGS_FIELD_MAP);
     }
   });
@@ -55,35 +65,44 @@ export function DuesSetupCard() {
     <Card className="flex flex-col gap-4">
       <CardTitle>Aidat, son ödeme günü ve gecikme</CardTitle>
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        {update.isError && !Object.values(errors).some((e) => e?.type === 'server') && <Alert tone="danger">{errorMessage(update.error)}</Alert>}
+        {update.isError && !Object.values(errors).some((e) => e?.type === 'server') && (
+          <Alert tone="danger">
+            {conflict ? 'Ayarlar bu arada değişti; güncel hâli yüklendi. Girdiğiniz değerler korundu, tekrar kaydedin.' : errorMessage(update.error)}
+          </Alert>
+        )}
         {update.isSuccess && !isDirty && <Alert tone="success">Kaydedildi.</Alert>}
         <fieldset disabled={update.isPending} className="flex flex-col gap-4">
           <label className="inline-flex items-center gap-2 text-body">
             <input type="checkbox" className="size-4 accent-accent" {...form.register('planEnabled')} />
             Her ay otomatik aidat tahakkuk et (ayın 1’inde)
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <FormField label="Aylık toplam aidat (₺)" error={errors.planAmount?.message}>
               <Input inputMode="decimal" autoComplete="off" placeholder="Örn. 150.000,00" {...form.register('planAmount')} />
             </FormField>
             <FormField label="Dağıtım" error={errors.planKey?.message}>
               <Select {...form.register('planKey')}>
                 {(['equal', 'area', 'land_share'] as const).map((k) => (
-                  <option key={k} value={k} disabled={k === 'land_share' && !data.settings.landShareEnabled}>
+                  <option key={k} value={k} disabled={k === 'land_share' && !site.data.settings.landShareEnabled}>
                     {KEY_LABELS[k]}
                   </option>
                 ))}
               </Select>
             </FormField>
-            <FormField label="Borçlandırılan" error={errors.planParty?.message}>
-              <Select {...form.register('planParty')}>
-                {(['occupant', 'owner'] as const).map((p) => (
-                  <option key={p} value={p}>
-                    {PARTY_LABELS[p]}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label="Borçlandırılan" error={errors.planParty?.message}>
+                <Select {...form.register('planParty')}>
+                  {(['occupant', 'owner'] as const).map((p) => (
+                    <option key={p} value={p}>
+                      {PARTY_LABELS[p]}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            </div>
+          </div>
+          {/* Iki alan da yardim metni tasir: ayni satirda, ayni yukseklikte hizalanir. */}
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <FormField label="Son ödeme günü (her ay)" error={errors.dueDayOfMonth?.message} hint="1–28 arası.">
               <Input inputMode="numeric" autoComplete="off" {...form.register('dueDayOfMonth')} />
             </FormField>

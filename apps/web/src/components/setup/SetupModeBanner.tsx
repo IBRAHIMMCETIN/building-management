@@ -28,9 +28,10 @@ export function SetupModeBanner() {
   });
 
   if (!user?.apartmentId || user.role === 'platform_admin') return null;
-  const platformSetup = Boolean(contexts.data?.isPlatformAdmin);
-  const inSetup = setup.data?.mode === 'setup';
-  if (!platformSetup && !inSetup) return null;
+  // Token'daki `setup_grant` ilk render'da bilinir (F5 sonrasi bant kaybolmaz); baglam listesi yedektir.
+  const platformSetup = Boolean(user.setupGrant || contexts.data?.isPlatformAdmin);
+  const inSetup = platformSetup || setup.data?.mode === 'setup';
+  if (!inSetup) return null;
   const site = contexts.data?.contexts.find((c) => c.apartmentId === user.apartmentId);
 
   return (
@@ -40,7 +41,7 @@ export function SetupModeBanner() {
         <span className="min-w-0 flex-1">
           {platformSetup ? (
             <>
-              <strong>Kurulum modu:</strong> {site?.apartmentName ?? user.apartmentId} · platform yöneticisi olarak geçici yönetici yetkisiyle
+              <strong>Kurulum modu:</strong> {site?.apartmentName ?? 'kurulumdaki site'} · platform yöneticisi olarak geçici yönetici yetkisiyle
               çalışıyorsunuz · her işlem sitenin denetim günlüğüne yazılıyor
             </>
           ) : (

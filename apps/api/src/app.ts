@@ -69,7 +69,11 @@ import { platformDemoRequestRoutes, publicDemoRequestRoutes } from './modules/de
 import { type PhoneStartDeps, publicPhoneAuthRoutes } from './modules/auth-otp/routes.js';
 import { type DemoRequestService, createDemoRequestService } from './modules/demo-requests/service.js';
 import { meRoutes } from './modules/me/routes.js';
-import { type PhoneChangeService, createLazyPhoneChangeService } from './modules/me/phoneChange.js';
+import { type PhoneChangeService, createLazyPhoneChangeService, createPhoneChangeServiceFromEnv } from './modules/me/phoneChange.js';
+import { residentInviteRoutes } from './modules/resident-invites/routes.js';
+import { type ResidentInviteService, createResidentInviteService } from './modules/resident-invites/service.js';
+import { createDynamoInviteStore } from './modules/resident-invites/store.js';
+import { type WhatsAppChannel, createWhatsAppChannelFromEnv } from './modules/whatsapp/channel.js';
 import { type MeService, createMeService } from './modules/me/service.js';
 import { type PreferencesService, createPreferencesService } from './modules/notifications/preferences.js';
 import { type DeviceService, createDeviceService } from './modules/notifications/devices.js';
@@ -225,6 +229,8 @@ export type AppConfig = {
   /** Adim 6-2/6-3: testlerde kurulum kontrol listesi servisi ve kurulum yetkisi kontrolu. */
   setupProgressService?: SetupProgressService;
   setupGrantCheck?: SetupGrantCheck;
+  /** Adim 6-5: testlerde sakin daveti servisi. */
+  residentInviteService?: ResidentInviteService;
   /** Yonetim firmasi portfoyu (testlerde sahte kaynaklarla). */
   portfolioService?: PortfolioService;
   /** Guvenlik kapisi: plaka, misafir QR gecisi, kurye, kapi gunlugu. */
@@ -351,18 +357,43 @@ export function createApp(config: AppConfig) {
     }),
   );
   app.route('/api/support/sessions', supportRoutes({ authenticate, service: supportService }));
+
+  // Adim 6-5: sakin davetleri ve "numaranız değişti" bildirimi icin API tarafinda WhatsApp kanali
+  // (tembel; sahte servislerle kurulan testlerde ve WHATSAPP_PROVIDER=disabled iken yok).
+  const inviteStore = createDynamoInviteStore();
+  let apiWhatsApp: WhatsAppChannel | null | undefined;
+  let apiWhatsAppStore: WhatsAppStore | undefined;
+  const whatsappForApi = (): WhatsAppChannel | null =>
+    apiWhatsApp !== undefined ? apiWhatsApp : (apiWhatsApp = hasInjectedServices(config) ? null : createWhatsAppChannelFromEnv());
+  const residentInviteService =
+    config.residentInviteService ??
+    createResidentInviteService({
+      invites: inviteStore,
+      channel: whatsappForApi,
+      deliveries: () => (whatsappForApi() ? (apiWhatsAppStore ??= createDynamoWhatsAppStore()) : null),
+      features: siteFeatures,
+    });
+  const onPhoneChanged = (input: { apartmentId: string | undefined; userId: string; oldPhone: string | undefined; newPhone: string }) =>
+    residentInviteService.notifyPhoneChanged(input);
+  app.route('/api/resident-invites', residentInviteRoutes({ authenticate, service: residentInviteService }));
+
   app.route(
     '/api/me',
     meRoutes({
       identify: config.identify ?? denyAllIdentity,
-      service: config.meService ?? createMeService(),
+      // Adim 6-5: ilk oturum isareti (davet durumu "girdi").
+      service: config.meService ?? createMeService(hasInjectedServices(config) ? {} : { markSeen: (userId) => inviteStore.markSeen(userId, new Date()) }),
       preferences: config.notificationPreferences ?? createPreferencesService(),
       devices: config.deviceService ?? createDeviceService(),
       mfa: mfaService,
       features: siteFeatures,
       // Adim 5b: kendi giris numarasi degisikligi. Testlerde (sahte servislerle) verilmezse uclar yok.
       // Uretimde tembel kurulur: OTP_MAC_KEY_ID vb. eksikse acilis bozulmaz, yalnizca bu uclar 503.
-      ...(config.phoneChangeService ? { phone: config.phoneChangeService } : hasInjectedServices(config) ? {} : { phone: createLazyPhoneChangeService() }),
+      ...(config.phoneChangeService
+        ? { phone: config.phoneChangeService }
+        : hasInjectedServices(config)
+          ? {}
+          : { phone: createLazyPhoneChangeService(process.env, (env) => createPhoneChangeServiceFromEnv(env, { onPhoneChanged })) }),
     }),
   );
   app.route('/api/mfa', mfaAdminRoutes({ authenticate, service: mfaService }));
@@ -488,7 +519,7 @@ export function createApp(config: AppConfig) {
   // Davet, uyelik kurallarini memberships servisinden alir (tek kaynak).
   // Adim 5b: e-posta + telefonla davette hesap turu sitenin `auth.phoneOtp` ozelligine baglidir.
   const phoneLoginEnabled = async (apartmentId: string) => (await siteFeatures.resolve(apartmentId))['auth.phoneOtp'] === true;
-  const residentsService = config.residentsService ?? createResidentsService({ memberships: membershipService, phoneLoginEnabled });
+  const residentsService = config.residentsService ?? createResidentsService({ memberships: membershipService, phoneLoginEnabled, onPhoneChanged });
   app.route('/api/residents', residentRoutes({ authenticate, service: residentsService }));
 
   // Toplu aktarim: yazimlar mevcut servislerle (ayni is kurallari).
@@ -508,13 +539,20 @@ export function createApp(config: AppConfig) {
     createApartmentRoleService({ phoneLoginEnabled, assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) });
   app.route('/api/apartment-roles', apartmentRoleRoutes({ authenticate, service: apartmentRoleService }));
 
+  const setupProgressService = config.setupProgressService ?? createSetupProgressService({ countInvites: (id) => residentInviteService.countInvited(id) });
   // Adim 6-1: platform "Yeni site kur" sihirbazi (site + bloklar + kurulum yetkisi + ilk yonetici daveti).
   app.route(
     '/api/admin/site-setup',
-    platformSiteSetupRoutes({ authenticate, service: config.siteSetupService ?? createSiteSetupService({ core: coreService, roles: apartmentRoleService }) }),
+    platformSiteSetupRoutes({
+      authenticate,
+      service: config.siteSetupService ?? createSiteSetupService({ core: coreService, roles: apartmentRoleService }),
+      // Adim 6-4: kurulumdaki sitelerin sayisal ilerlemesi (site dizininden kurulum durumu).
+      progress: setupProgressService,
+      listSetupSiteIds: async () => (await coreService.listSiteDirectory()).filter((s) => s.setupStatus === 'in_progress').map((s) => s.siteId),
+    }),
   );
   // Adim 6-2/6-3: yonetici panelinde kurulum kontrol listesi ve "Kurulumu tamamla".
-  app.route('/api/site-setup', siteSetupProgressRoutes({ authenticate, service: config.setupProgressService ?? createSetupProgressService() }));
+  app.route('/api/site-setup', siteSetupProgressRoutes({ authenticate, service: setupProgressService }));
 
   // Adim 4: WhatsApp teslim kayitlari ve Meta webhook'u (kimliksiz; imza dogrulamali).
   const whatsappStore = config.whatsappStore ?? createDynamoWhatsAppStore();

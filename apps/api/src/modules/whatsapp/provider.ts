@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { GetSecretValueCommand, ResourceNotFoundException, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { type AnyWhatsAppMessage, isAuthMessage, isStaticMessage } from './templates.js';
+import { type AnyWhatsAppMessage, WHATSAPP_TEST_TEMPLATE, isAuthMessage, isStaticMessage, staticTemplateMessage } from './templates.js';
 
 /**
  * Adim 4 - WhatsApp saglayici katmani.
@@ -220,6 +220,41 @@ export function createMockWhatsAppProvider(options: { log?: Pick<Console, 'info'
       const messageId = `wamid.mock.${newId()}`;
       log.info(JSON.stringify({ msg: 'whatsapp_mock_send', template: request.message.name, messageId }));
       return { messageId };
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Adim 6-5: sablon test modu (yalnizca gelistirme)
+// ---------------------------------------------------------------------------
+
+export const WHATSAPP_TEMPLATE_MODES = ['production', 'test'] as const;
+export type WhatsAppTemplateMode = (typeof WHATSAPP_TEMPLATE_MODES)[number];
+
+/**
+ * `WHATSAPP_TEMPLATE_MODE` (varsayilan `production`). `test`: Meta TEST hesabinda ozel sablon
+ * onaylanamadigi icin isletme mesajlari (bildirim, davet, numara degisti) parametresiz `hello_world`
+ * (`en_US`) olarak gider; gercek sablon adi loglanir (`msg=whatsapp_template_test_mode`). Prod'da
+ * Terraform reddeder; kodda yalnizca saglayici acikken (meta / mock) gecerli. Giris kodu OTP_MODE ile ayridir.
+ */
+export function loadWhatsAppTemplateMode(env: NodeJS.ProcessEnv = process.env): WhatsAppTemplateMode {
+  const raw = (env.WHATSAPP_TEMPLATE_MODE ?? '').trim() || 'production';
+  if (!(WHATSAPP_TEMPLATE_MODES as readonly string[]).includes(raw)) throw new Error(`Gecersiz WHATSAPP_TEMPLATE_MODE: ${raw} (production | test)`);
+  if (raw === 'test' && !['meta', 'mock'].includes((env.WHATSAPP_PROVIDER ?? '').trim())) {
+    throw new Error('WHATSAPP_TEMPLATE_MODE=test yalnizca WHATSAPP_PROVIDER=meta veya mock ile kullanilabilir');
+  }
+  return raw as WhatsAppTemplateMode;
+}
+
+/** Test modunda sablonlu mesajlari `hello_world`e cevirir (parametresiz mesajlar oldugu gibi gider). */
+export function withTemplateTestMode(provider: WhatsAppProvider, log: Pick<Console, 'info'> = console): WhatsAppProvider {
+  const hello = staticTemplateMessage(WHATSAPP_TEST_TEMPLATE);
+  return {
+    name: provider.name,
+    async send(request) {
+      if (isStaticMessage(request.message)) return provider.send(request);
+      log.info(JSON.stringify({ msg: 'whatsapp_template_test_mode', template: request.message.name, sentAs: hello.name }));
+      return provider.send({ to: request.to, message: hello });
     },
   };
 }

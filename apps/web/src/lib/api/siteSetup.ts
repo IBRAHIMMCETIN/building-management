@@ -72,7 +72,7 @@ export const SETUP_STEP_INFO: Record<SetupStepKey, { title: string; description:
   },
   openingBalances: {
     title: 'Açılış bakiyeleri',
-    description: 'Önceki yönetimden devreden borç / alacaklar (devir tarihiyle). Toplu aktarımdaki Bakiyeler sayfası.',
+    description: "Önceki yönetimden devreden borç / alacaklar (devir tarihiyle Toplu Aktarım'daki Bakiyeler sayfasından girilir).",
     to: '/admin/import',
     action: 'Toplu aktarım',
     confirmLabel: 'Devreden bakiye yok',
@@ -104,7 +104,7 @@ export const SETUP_STEP_INFO: Record<SetupStepKey, { title: string; description:
   },
   residentInvite: {
     title: 'Sakinlere WhatsApp daveti',
-    description: 'Telefonla giriş hesabı olan sakinlere WhatsApp daveti. Bu adım bir sonraki sürümde (6-5) gelecek; kurulumu engellemez.',
+    description: 'Giriş telefonu kayıtlı sakinlere WhatsApp ile hesap bilgisi. Sitede telefonla giriş açık olmalı; kurulumu engellemez.',
     confirmLabel: 'Davet daha sonra',
   },
 };

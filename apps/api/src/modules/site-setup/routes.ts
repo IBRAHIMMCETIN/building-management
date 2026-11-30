@@ -16,7 +16,18 @@ import type { SiteSetupService } from './service.js';
  */
 const PLATFORM_ROLES: readonly Role[] = ['platform_admin'];
 
-export function platformSiteSetupRoutes({ authenticate, service }: { authenticate: Authenticator; service: SiteSetupService }) {
+export function platformSiteSetupRoutes({
+  authenticate,
+  service,
+  progress,
+  listSetupSiteIds,
+}: {
+  authenticate: Authenticator;
+  service: SiteSetupService;
+  /** Adim 6-4: kurulumdaki sitelerin sayisal ilerlemesi. */
+  progress?: Pick<SetupProgressService, 'platformSummary'>;
+  listSetupSiteIds?: () => Promise<string[]>;
+}) {
   const r = new Hono<Env>();
   r.onError(handleError);
   r.use('*', authenticateWith(authenticate));
@@ -24,6 +35,17 @@ export function platformSiteSetupRoutes({ authenticate, service }: { authenticat
   r.use('*', async (c, next) => {
     await next();
     c.header('Cache-Control', 'no-store');
+  });
+
+  /**
+   * Adim 6-4: GET /api/admin/site-setup/progress -> { items: [{ siteId, stepsDone, stepsTotal,
+   * canComplete, units, people, unitsWithoutOwner, managers, invited }] } (yalnizca sayilar).
+   */
+  r.get('/progress', async (c) => {
+    if (!progress || !listSetupSiteIds) return c.json({ items: [] });
+    const ids = await listSetupSiteIds();
+    const items = (await Promise.all(ids.map((id) => progress.platformSummary(id)))).filter((s) => s !== undefined);
+    return c.json({ items });
   });
 
   r.post('/', async (c) => {

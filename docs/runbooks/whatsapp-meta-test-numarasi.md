@@ -11,6 +11,7 @@ Kapsam: `infra/dev.tfvars` içinde `whatsapp_provider = "meta"`; hem bildirim ş
 | `whatsapp_graph_version = "v25.0"` | `infra/dev.tfvars` | Hayır | Kod/Terraform varsayılanı `v26.0`; v21.0, 21.01.2027'de kaldırılıyor |
 | `otp_mode = "test"` | `infra/dev.tfvars` | Hayır | Test hesabında özel şablon onaylanamadığı için giriş kodu yerine kodsuz `hello_world` (`en_US`) gider; kod giriş ekranında "Test modu" kutusunda (`debugOtp`) ve `msg=otp_debug_code` logunda görünür. Prod'da precondition reddeder |
 | `whatsapp_otp_template_name` / `_lang` | `infra/dev.tfvars` (canlıda) | Hayır | `otp_mode = "production"` iken kodun gittiği Authentication şablonu (varsayılan `yonesist_giris_kodu` / `tr`; ör. `yonesist_otp`) |
+| `whatsapp_template_mode = "test"` | `infra/dev.tfvars` | Hayır | Adım 6-5: davet ve numara değişikliği gibi bildirim şablonları test hesabında onaylanamadığından her bildirim kodsuz `hello_world` (`en_US`) olarak gider; asıl şablon adı ve parametreleri `msg=whatsapp_template_test_mode` logunda görünür. Teslim / okundu durumu webhook ile yine işlenir. Prod'da precondition reddeder; `mock` sağlayıcıyla da kullanılabilir |
 | `otp_dev_fixed_code` | `infra/dev.tfvars` | — | **Yorum satırı** olmalı: `auth_otp.tf` precondition'ı yalnızca `mock` ile izin verir |
 | `accessToken`, `appSecret`, `verifyToken` | Secrets Manager `building-management-dev/whatsapp/meta` (tek JSON) | **Evet** | Terraform secret'ı değersiz oluşturur; değeri elle girersiniz |
 
@@ -61,6 +62,10 @@ Ad ve dil koddakiyle **birebir** aynı olmalı (`apps/api/src/modules/whatsapp/t
 | `yonesist_gecikme_bildirimi` | Merhaba, {{1}} yönetiminden bilgilendirme: {{2}} için {{3}} tutarındaki aidatın son ödeme günü olan {{4}} geçti. Gecikme bedeli eklenebilir; ödemenizi en kısa sürede yapmanızı rica ederiz. | aynı |
 | `yonesist_duyuru` | Merhaba, {{1}} yönetiminden yeni bir duyuru var: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz. | Gül Sitesi / Su kesintisi |
 | `yonesist_duyuru_acil` | Merhaba, {{1}} yönetiminden ACİL duyuru: {{2}}. Ayrıntıları uygulamadan okuyabilirsiniz. | Gül Sitesi / Asansör arızası |
+| `yonesist_davet` (Adım 6-5) | Merhaba, {{1}} yönetimi YÖNESİST’te sizin için bir hesap açtı. Aidat ve duyurularınızı görmek için bu telefon numarasıyla giriş yapabilirsiniz; giriş kodu WhatsApp ile gelir. | Gül Sitesi |
+| `yonesist_numara_degisti` (Adım 6-5) | Merhaba, {{1}} için YÖNESİST giriş telefon numaranız değiştirildi. Bu değişikliği siz yapmadıysanız site yönetiminize başvurun. | Gül Sitesi |
+
+İki yeni şablon da **Utility**, dil **tr**, tek parametre (site adı). Alan adı gelene kadar düğme eklemeyin; eklenecekse yalnızca **statik** URL düğmesi ("Giriş yap", parametresiz) olmalı, böylece kod değişmez. Metin kodla birebir aynı olmalı (`apps/api/src/modules/whatsapp/templates.ts`); sağ tek tırnak (’) dahil.
 
 Meta değişkenle başlayan/biten gövdeyi reddeder; metinler buna göre (30.11.2026) düzeltildi ve `adim4-whatsapp.test.ts` bunu denetler. Meta bir duyuru şablonunu **Marketing**'e çevirirse kabul etmeyin: kategori değişikliğine itiraz edin ya da metni sadeleştirin (duyuru içeriği zaten reklam filtresinden geçiyor).
 
@@ -94,14 +99,16 @@ App Dashboard → WhatsApp → **Configuration**:
 
 ## 6b. Test modundan canlı şablona geçiş
 1. WhatsApp Manager'da Authentication şablonu onaylanınca `dev.tfvars` (veya `prod.tfvars`): `otp_mode = "production"`, `whatsapp_otp_template_name = "<onaylı ad>"`, `whatsapp_otp_template_lang = "tr"`.
-2. `terraform plan/apply`: Lambda ortamından `OTP_MODE` kalkar, `debugOtp` artık dönmez; kod şablonun gövdesi + "Kodu kopyala" düğmesi parametresi olarak gider. Kod değişikliği gerekmez.
+2. Bildirim şablonları (davet dahil) onaylanınca `whatsapp_template_mode = "production"` (veya satırı silin).
+3. `terraform plan/apply`: Lambda ortamından `OTP_MODE` ve `WHATSAPP_TEMPLATE_MODE` kalkar, `debugOtp` artık dönmez; kod şablonun gövdesi + "Kodu kopyala" düğmesi parametresi olarak gider. Kod değişikliği gerekmez.
 
 ## 7. Uçtan uca deneme
 1. Platform ekranında test sitesinde `channels.whatsapp` ve `auth.phoneOtp`'yi açın.
 2. Giriş kodu: giriş telefonu "To" listesinde doğrulanmış bir sakin/görevli ile
    web giriş ekranında "Telefon ile" → numara → "WhatsApp ile kod gönder". `otp_mode = "test"` iken telefona kodsuz `hello_world` gelir; kod ekrandaki "Test modu" kutusundadır ("Kodu doldur" / "Kopyala"). `production` iken kod WhatsApp mesajındadır. Kontrol: 60 sn içinde ikinci istek "çok fazla deneme", kod 5 dk, 3 yanlışta kilit.
 3. Bildirim: aynı sakin Hesabım → WhatsApp bildirimleri'nden izin verir; yönetici "WhatsApp ile de gönder" ile duyuru yayımlar; kartta İletildi/Okundu sayıları webhook ile güncellenir.
-4. Sorun giderme: `building-management-dev-auth-challenge-create` loglarında `msg=otp_send_failed`, notification-worker'da `msg=whatsapp_rejected`; kod `http_400_132001` = şablon adı/dili bulunamadı veya onaysız, `http_400_131030` = alıcı test listesinde yok, `http_401_190` = anahtar geçersiz/süresi dolmuş.
+4. Sakin daveti (Adım 6-5): kurulumdaki sitede `/admin/kurulum` → "Sakinleri WhatsApp ile davet et" → beyan kutusu → gönder. Test modunda telefona `hello_world` gelir; listede durum Gönderildi → Teslim edildi → (sakin giriş yapınca) Giriş yaptı olur. Aynı kişiye 7 gün içinde ikinci davet gitmez. Numara değişikliği bildirimi: Daireler → Giriş telefonları → Düzelt; **eski** numaraya `yonesist_numara_degisti` (test modunda `hello_world`) gider.
+5. Sorun giderme: `building-management-dev-auth-challenge-create` loglarında `msg=otp_send_failed`, notification-worker'da `msg=whatsapp_rejected`; kod `http_400_132001` = şablon adı/dili bulunamadı veya onaysız, `http_400_131030` = alıcı test listesinde yok, `http_401_190` = anahtar geçersiz/süresi dolmuş.
 
 ## 8. ZORUNLU güvenlik adımı — canlıya geçmeden önce anahtar yenileme
 Geliştirme sırasında kullanılan System User erişim anahtarı (access token) ve App Secret 30.11.2026'da bir sohbet geçmişinde düz metin olarak paylaşıldı. Bu nedenle **bu değerler sızmış kabul edilir** ve prod'a (ya da gerçek sakin verisiyle pilota) geçmeden önce yenilenmeleri zorunludur. Bu adım tamamlanmadan `auth.phoneOtp` / `channels.whatsapp` gerçek sakinler için açılmaz.

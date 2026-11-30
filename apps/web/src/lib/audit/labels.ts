@@ -84,6 +84,7 @@ const EXACT: Record<string, string> = {
   'person.create': 'Kişi eklendi / davet edildi',
   'person.update': 'Kişi güncellendi',
   'person.phone_change': 'Giriş telefonu yönetici tarafından düzeltildi',
+  'person.whatsapp_invite': 'Sakinlere WhatsApp daveti gönderildi (yönetici beyanıyla)',
   'phone_identity.claim': 'Giriş telefonu kişiye bağlandı',
   'site.create': 'Site oluşturuldu',
   'site.setup_started': 'Site kurulumu başlatıldı (platform)',

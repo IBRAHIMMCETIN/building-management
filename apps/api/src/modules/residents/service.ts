@@ -79,6 +79,8 @@ export type ResidentsServiceDeps = {
    * (e-posta gitmez) yoksa e-posta daveti ile mi acilacagini belirler. Verilmezse kapali sayilir.
    */
   phoneLoginEnabled?: (apartmentId: string) => Promise<boolean>;
+  /** Adim 6-5: yonetici duzeltmesinde ESKI numaraya "numaranız değişti" bilgisi (en iyi caba). */
+  onPhoneChanged?: (input: { apartmentId: string; userId: string; oldPhone: string | undefined; newPhone: string }) => Promise<void>;
   now: () => Date;
   log: Pick<Console, 'error'>;
 };
@@ -322,6 +324,7 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
       }
       // Giris kimligi baskasi tarafindan degisti: acik oturumlar dusurulur (en iyi caba).
       await signOutQuietly(userId);
+      if (current) await deps.onPhoneChanged?.({ apartmentId: ctx.apartmentId, userId, oldPhone: current, newPhone: phone }).catch(() => undefined);
     }
     return toView(await upsertPerson(ctx, userId, person.fullName, { phone }), ctx.role);
   }

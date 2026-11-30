@@ -2270,6 +2270,49 @@ run "phone_otp_rejects_test_mode_without_whatsapp" {
   expect_failures = [aws_kms_key.otp_hmac]
 }
 
+run "whatsapp_template_mode_test_dev" {
+  command = plan
+
+  variables {
+    environment                  = "dev"
+    dynamodb_deletion_protection = false
+    whatsapp_provider            = "mock"
+    whatsapp_template_mode       = "test"
+  }
+
+  assert {
+    condition = alltrue([
+      for vars in [aws_lambda_function.notification_worker.environment[0].variables, aws_lambda_function.api.environment[0].variables, aws_lambda_function.scheduler_worker.environment[0].variables] :
+      vars.WHATSAPP_TEMPLATE_MODE == "test"
+    ])
+    error_message = "whatsapp_template_mode=test dev'de worker, API ve scheduler ortamina gitmeli"
+  }
+}
+
+run "whatsapp_template_mode_defaults_production" {
+  command = plan
+
+  variables {
+    whatsapp_provider = "mock"
+  }
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "WHATSAPP_TEMPLATE_MODE")
+    error_message = "Varsayilan: WHATSAPP_TEMPLATE_MODE ortamda yok (production)"
+  }
+}
+
+run "rejects_whatsapp_template_test_mode_in_prod" {
+  command = plan
+
+  variables {
+    whatsapp_provider      = "mock"
+    whatsapp_template_mode = "test"
+  }
+
+  expect_failures = [aws_kms_key.otp_hmac]
+}
+
 run "rejects_invalid_otp_template_name" {
   command = plan
 

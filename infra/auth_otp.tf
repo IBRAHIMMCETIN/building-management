@@ -74,6 +74,10 @@ resource "aws_kms_key" "otp_hmac" {
       error_message = "otp_mode=test (hello_world + debugOtp: kod istemciye doner) yalnizca prod disi ortamda ve whatsapp_provider mock/meta iken kullanilabilir."
     }
     precondition {
+      condition     = var.whatsapp_template_mode == "production" || (!local.is_prod && var.whatsapp_provider != "disabled")
+      error_message = "whatsapp_template_mode=test (isletme mesajlari hello_world olarak gider) yalnizca prod disi ortamda ve whatsapp_provider mock/meta iken kullanilabilir."
+    }
+    precondition {
       condition     = var.whatsapp_daily_recipient_limit == 0 || var.whatsapp_otp_reserve < var.whatsapp_daily_recipient_limit
       error_message = "whatsapp_otp_reserve gunluk kotadan (whatsapp_daily_recipient_limit) kucuk olmalidir."
     }

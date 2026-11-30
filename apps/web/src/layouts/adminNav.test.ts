@@ -177,3 +177,14 @@ describe('Adim 4b: 6 cekirdek + 12 opsiyonel yonetici menusu', () => {
     expect(only('modules.pollsAssemblies')).toHaveLength(CORE.length + 2);
   });
 });
+
+describe('Adim 6-2: kurulum menu ogesi', () => {
+  it('kurulumdaki sitede yonetici menusunde Genel Bakis altinda; diger rollerde ve canli sitede yok', async () => {
+    const { withSetupItem } = await import('./adminNav');
+    const items = navItemsFor('apartment_manager');
+    const withSetup = withSetupItem(items, 'apartment_manager', true).map((i) => i.to);
+    expect(withSetup.indexOf('/admin/kurulum')).toBe(withSetup.indexOf('/admin') + 1);
+    expect(withSetupItem(items, 'apartment_manager', false)).toBe(items);
+    expect(withSetupItem(navItemsFor('observer'), 'observer', true).map((i) => i.to)).not.toContain('/admin/kurulum');
+  });
+});

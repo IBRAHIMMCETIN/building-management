@@ -22,6 +22,11 @@ export type SessionClaims = {
    * degilken ekler. Yoksa MFA bu oturum icin konu degildir.
    */
   mfa?: SessionMfa;
+  /**
+   * Adim 6: platform yoneticisinin kurulum baglami (Pre Token `setup_grant` claim'i). Token'dan
+   * okundugu icin sayfa yenilemede (F5) ilk render'da bilinir; yetkiyi API her istekte dogrular.
+   */
+  setupGrant?: boolean;
   /** Saniye cinsinden (JWT `exp`). */
   exp: number;
 };
@@ -166,6 +171,7 @@ export function decodeClaims(token: string): SessionClaims | null {
       apartmentId: role ? nonEmpty(raw.apartmentId) : undefined,
       organizationId: role ? nonEmpty(raw.organizationId) : undefined,
       ...(mfa ? { mfa } : {}),
+      ...(role && (raw.setup_grant === true || raw.setup_grant === 'true') ? { setupGrant: true } : {}),
       exp: raw.exp,
     };
   } catch {

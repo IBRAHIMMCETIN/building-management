@@ -13,7 +13,9 @@ import {
   createMetaWhatsAppProvider,
   createMockWhatsAppProvider,
   loadWhatsAppConfig,
+  loadWhatsAppTemplateMode,
   whatsAppSecretLoader,
+  withTemplateTestMode,
 } from './provider.js';
 import {
   type DeferredMessage,
@@ -60,9 +62,18 @@ export type WhatsAppOutcome = {
   skipped: Partial<Record<WhatsAppSkipReason, number>>;
 };
 
+export type DirectRecipient = { userId: string; phone: string; message: WhatsAppMessage };
+
 export type WhatsAppChannel = {
   /** Site kapaliysa / sablonlu bildirim yoksa `undefined`. Gecici hatada sonunda firlatir. */
   deliver(apartmentId: string, eventId: string, notifications: readonly Notification[]): Promise<WhatsAppOutcome | undefined>;
+  /**
+   * Adim 6-5: dogrudan gonderim (sakin daveti, eski numaraya "numaraniz degisti"). Rıza / kategori /
+   * `channels.whatsapp` kapisi YOK (dayanak cagiranda: yonetici beyani / guvenlik bildirimi); ayni
+   * kota, ertesi gune erteleme, deneme kilidi ve teslim kaydi (webhook durumlari) gecerlidir.
+   * Gecici hata FIRLATILMAZ: deneme serbest kalir, sonuc `retry` sayilir (cagiran yeniden deneyebilir).
+   */
+  sendDirect(apartmentId: string, eventId: string, recipients: readonly DirectRecipient[]): Promise<WhatsAppOutcome>;
   /** Adim 5a: `day` (Istanbul gunu) icin ertelenen mesajlari gonderir (scheduler `whatsapp_deferred`). */
   releaseDeferred(day: string): Promise<WhatsAppOutcome>;
 };
@@ -131,7 +142,7 @@ export function createWhatsAppChannel(deps: WhatsAppChannelDeps): WhatsAppChanne
 
   const emptyOutcome = (): WhatsAppOutcome => ({ considered: 0, sent: 0, failed: 0, retry: 0, alreadySent: 0, deferred: 0, skipped: {} });
 
-  type Recipient = { apartmentId: string; eventId: string; userId: string; category?: Notification['category']; message: WhatsAppMessage };
+  type Recipient = { apartmentId: string; eventId: string; userId: string; category?: Notification['category']; message: WhatsAppMessage; phone?: string };
 
   /**
    * Tek alici: riza -> kategori tercihi -> numara -> (Adim 5a) gunluk kota -> deneme kilidi -> gonderim -> kayit.
@@ -144,12 +155,19 @@ export function createWhatsAppChannel(deps: WhatsAppChannelDeps): WhatsAppChanne
       await deps.store.recordDelivery({ apartmentId: r.apartmentId, eventId: r.eventId, userId: r.userId, status: 'skipped', reason, at: at() });
     };
 
-    const wa = (await deps.preferences.get(r.userId)).whatsapp;
-    if (!wa?.enabled || wa.consentVersion !== WHATSAPP_CONSENT_VERSION) return skip('no_consent');
-    if (r.category && wa[r.category] === false) return skip('opted_out');
-    if (!wa.phone) return skip('no_phone');
-    const phone = normalizeTrMobile(wa.phone);
-    if (!phone) return skip('invalid_phone');
+    let phone: string | undefined;
+    if (r.phone !== undefined) {
+      // Adim 6-5 dogrudan gonderim: numara cagirandan (giris telefonu / eski numara).
+      phone = normalizeTrMobile(r.phone);
+      if (!phone) return skip('invalid_phone');
+    } else {
+      const wa = (await deps.preferences.get(r.userId)).whatsapp;
+      if (!wa?.enabled || wa.consentVersion !== WHATSAPP_CONSENT_VERSION) return skip('no_consent');
+      if (r.category && wa[r.category] === false) return skip('opted_out');
+      if (!wa.phone) return skip('no_phone');
+      phone = normalizeTrMobile(wa.phone);
+      if (!phone) return skip('invalid_phone');
+    }
 
     if (deps.quota) {
       const decision = await deps.quota.consume(r.userId, 'notification', deps.now());
@@ -163,6 +181,7 @@ export function createWhatsAppChannel(deps: WhatsAppChannelDeps): WhatsAppChanne
           ...(r.category ? { category: r.category } : {}),
           message: r.message,
           firstDeferredOn: firstDeferredOn ?? decision.day,
+          ...(r.phone !== undefined ? { phone: phone } : {}),
         };
         if (deps.deferred) await deps.deferred.put(day, record);
         outcome.deferred++;
@@ -260,17 +279,37 @@ export function createWhatsAppChannel(deps: WhatsAppChannelDeps): WhatsAppChanne
         outcome.alreadySent++;
         return;
       }
-      if (!siteOn.has(r.apartmentId)) siteOn.set(r.apartmentId, (await deps.features.resolve(r.apartmentId))['channels.whatsapp']);
-      // Site WhatsApp'i bu arada kapattiysa mesaj gonderilmez (kayit da yazilmaz: e-posta zaten gitti).
-      if (!siteOn.get(r.apartmentId)) return;
-      await sendTo({ apartmentId: r.apartmentId, eventId: r.eventId, userId: r.userId, ...(r.category ? { category: r.category } : {}), message: r.message }, outcome, r.firstDeferredOn);
+      if (r.phone === undefined) {
+        if (!siteOn.has(r.apartmentId)) siteOn.set(r.apartmentId, (await deps.features.resolve(r.apartmentId))['channels.whatsapp']);
+        // Site WhatsApp'i bu arada kapattiysa mesaj gonderilmez (kayit da yazilmaz: e-posta zaten gitti).
+        if (!siteOn.get(r.apartmentId)) return;
+      }
+      await sendTo(
+        { apartmentId: r.apartmentId, eventId: r.eventId, userId: r.userId, ...(r.category ? { category: r.category } : {}), message: r.message, ...(r.phone !== undefined ? { phone: r.phone } : {}) },
+        outcome,
+        r.firstDeferredOn,
+      );
     });
     emitOutcome(outcome, { msg: 'whatsapp_deferred_release', day, records: records.length });
     if (outcome.retry > 0) throw new TransientWhatsAppError('retry', `${outcome.retry} ertelenmis WhatsApp mesaji gecici hatayla tekrar denenecek`);
     return outcome;
   }
 
-  return { deliver, releaseDeferred };
+  async function sendDirect(apartmentId: string, eventId: string, recipients: readonly DirectRecipient[]): Promise<WhatsAppOutcome> {
+    const outcome = emptyOutcome();
+    await pool(recipients, deps.concurrency ?? DEFAULT_CONCURRENCY, async (r) => {
+      outcome.considered++;
+      if (await deps.store.getDelivery(apartmentId, eventId, r.userId)) {
+        outcome.alreadySent++;
+        return;
+      }
+      await sendTo({ apartmentId, eventId, userId: r.userId, message: r.message, phone: r.phone }, outcome);
+    });
+    emitOutcome(outcome, { msg: 'whatsapp_direct', apartmentId, eventId, template: recipients[0]?.message.name });
+    return outcome;
+  }
+
+  return { deliver, releaseDeferred, sendDirect };
 }
 
 /**
@@ -289,8 +328,10 @@ export function createWhatsAppChannelFromEnv(env: NodeJS.ProcessEnv = process.en
           const secrets = whatsAppSecretLoader(config.secretArn);
           return createMetaWhatsAppProvider({ phoneNumberId: config.phoneNumberId, graphVersion: config.graphVersion, accessToken: async () => (await secrets()).accessToken });
         })());
+  // Adim 6-5: dev'de (Meta test hesabi) sablonlu mesajlar hello_world olarak gider.
+  const effective = !overrides.provider && loadWhatsAppTemplateMode(env) === 'test' ? withTemplateTestMode(provider) : provider;
   return createWhatsAppChannel({
-    provider,
+    provider: effective,
     store: overrides.store ?? createDynamoWhatsAppStore(now),
     features: overrides.features ?? createSiteFeatureReader({ getSite: (id) => coreRepository.getSite(id) }),
     preferences: overrides.preferences ?? createDynamoPreferencesRepository(),

@@ -52,10 +52,34 @@ export const siteSetupResultSchema = z.object({
 });
 export type SiteSetupResult = z.infer<typeof siteSetupResultSchema>;
 
+/** Adim 6-4: GET /api/admin/site-setup/progress — kurulumdaki sitelerin YALNIZCA sayisal ilerlemesi. */
+export const setupProgressSummarySchema = z.object({
+  siteId: z.string(),
+  stepsDone: z.number().int(),
+  stepsTotal: z.number().int(),
+  canComplete: z.boolean(),
+  units: z.number().int(),
+  people: z.number().int(),
+  unitsWithoutOwner: z.number().int(),
+  managers: z.number().int(),
+  invited: z.number().int(),
+});
+export type SetupProgressSummary = z.infer<typeof setupProgressSummarySchema>;
+const setupProgressListSchema = z.object({ items: z.array(setupProgressSummarySchema) });
+
+/** Platform satirindaki kisa ozet: "Kurulum 5/8 · 120 daire · 150 kişi · 40 davet". */
+export function setupProgressText(p: SetupProgressSummary): string {
+  const parts = [`Kurulum ${p.stepsDone}/${p.stepsTotal}`, `${p.units} daire`, `${p.people} kişi`, `${p.invited} davet`];
+  if (p.managers === 0) parts.push('yönetici yok');
+  return parts.join(' · ');
+}
+
 const directorySchema = z.object({ items: z.array(platformSiteSchema) });
 
 export const platformApi = {
   apartments: (signal?: AbortSignal) => apiClient.get('/api/admin/apartments', { signal, schema: directorySchema }),
+  /** Adim 6-4: kurulumdaki sitelerin sayisal ilerlemesi. */
+  setupProgress: (signal?: AbortSignal) => apiClient.get('/api/admin/site-setup/progress', { signal, schema: setupProgressListSchema }),
   /** Adim 6-1: yeni site kurulumu. */
   createSite: (input: SiteSetupInput) => apiClient.post('/api/admin/site-setup', input, { schema: siteSetupResultSchema }),
   /** Tanitim sayfasindan gelen demo talepleri (en yeni once, sayfali). */
