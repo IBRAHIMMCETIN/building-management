@@ -54,10 +54,17 @@ function type(el: HTMLInputElement | HTMLTextAreaElement, v: string) {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+const select = (label: string) => container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+function choose(el: HTMLSelectElement, v: string) {
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(el, v);
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+const optionTexts = (el: HTMLSelectElement) => [...el.options].map((o) => o.textContent);
+
 function fillAndReview() {
-  const [name, , district, line1] = inputs();
+  const [name, line1] = inputs();
   act(() => type(name as HTMLInputElement, 'Lale Sitesi'));
-  act(() => type(district as HTMLInputElement, 'Kayapınar'));
+  act(() => choose(select('İlçe'), 'Kayapınar'));
   act(() => type(line1 as HTMLInputElement, 'Kayapınar Cd. 12'));
   act(() => button('İleri').click()); // bloklar
   act(() => button('İleri').click()); // yonetici
@@ -75,6 +82,24 @@ describe('Adim 6-1: "Yeni site kur" sihirbazi', () => {
     expect(container.textContent).toContain('1. Site bilgileri');
   });
 
+  it('il / ilce secici: 81 il alfabetik; ilce yalnizca secilen ilin; il degisince ilce sifirlanir', () => {
+    render();
+    const il = select('İl');
+    expect(il.options).toHaveLength(82);
+    expect(optionTexts(il).slice(1, 4)).toEqual(['Adana', 'Adıyaman', 'Afyonkarahisar']);
+    expect(il.value).toBe('Diyarbakır');
+    act(() => choose(select('İlçe'), 'Kayapınar'));
+    expect(select('İlçe').value).toBe('Kayapınar');
+    act(() => choose(il, 'İzmir'));
+    expect(select('İlçe').value).toBe('');
+    expect(optionTexts(select('İlçe'))).toContain('Karşıyaka');
+    expect(optionTexts(select('İlçe'))).not.toContain('Kayapınar');
+    act(() => choose(il, ''));
+    expect(select('İlçe').disabled).toBe(true);
+    act(() => button('İleri').click());
+    expect(container.textContent).toContain('İl seçin.');
+  });
+
   it('adimlari gecip ozetten siteyi olusturur; tekrar denemede ayni requestId gider', () => {
     render();
     fillAndReview();
@@ -82,7 +107,7 @@ describe('Adim 6-1: "Yeni site kur" sihirbazi', () => {
     act(() => button('Siteyi oluştur').click());
     expect(mutate).toHaveBeenCalledTimes(1);
     const first = mutate.mock.calls[0]![0];
-    expect(first).toMatchObject({ name: 'Lale Sitesi', type: 'site', blocks: ['A Blok', 'B Blok', 'C Blok', 'D Blok'], manager: { email: 'ahmet@ornek.com' } });
+    expect(first).toMatchObject({ name: 'Lale Sitesi', type: 'site', address: { city: 'Diyarbakır', district: 'Kayapınar' }, blocks: ['A Blok', 'B Blok', 'C Blok', 'D Blok'], manager: { email: 'ahmet@ornek.com' } });
     act(() => button('Siteyi oluştur').click());
     expect(mutate.mock.calls[1]![0].requestId).toBe(first.requestId);
   });

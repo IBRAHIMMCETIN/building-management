@@ -48,6 +48,9 @@ export type InviteItem = {
   eligible: boolean;
 };
 
+/** Adim 6 UX: kurulum adiminin otomatik tamamlanmasi icin sayilar. */
+export type InviteStats = { invited: number; loggedIn: number; notInvited: number };
+
 export type InviteSummary = { total: number; invited: number; loggedIn: number; eligible: number; byStatus: Partial<Record<InviteStatus, number>> };
 
 export { InviteError };
@@ -149,6 +152,26 @@ export function createResidentInviteService(overrides: Partial<InviteDeps> & Pic
     return (await deps.invites.list(apartmentId)).length;
   }
 
+  /**
+   * Kurulum kontrol listesi icin hafif ozet (teslim kaydi okunmaz): davet sayisi, giris yapan guncel sakin ve
+   * giris telefonu olup henuz ne davet edilmis ne giris yapmis sakin sayisi (`notInvited`).
+   */
+  async function stats(apartmentId: string): Promise<InviteStats> {
+    const day = today();
+    const [people, memberships, records] = await Promise.all([deps.listPeople(apartmentId), deps.listMemberships(apartmentId), deps.invites.list(apartmentId)]);
+    const current = new Set(memberships.filter((m) => isCurrentOn(m, day)).map((m) => m.userId));
+    const residents = people.filter((p) => current.has(p.userId));
+    const seen = await deps.invites.seen(residents.map((p) => p.userId));
+    const invited = new Set(records.map((r) => r.userId));
+    let loggedIn = 0;
+    let notInvited = 0;
+    for (const p of residents) {
+      if (seen.has(p.userId)) loggedIn++;
+      else if (normalizeTrMobile(p.phone) && !invited.has(p.userId)) notInvited++;
+    }
+    return { invited: records.length, loggedIn, notInvited };
+  }
+
   async function send(
     ctx: { apartmentId: string; userId: string },
     body: unknown,
@@ -167,6 +190,8 @@ export function createResidentInviteService(overrides: Partial<InviteDeps> & Pic
     const { items } = await list(ctx.apartmentId);
     const candidates = items.filter((i) => i.eligible && (!only || only.has(i.userId)));
     const batch = candidates.slice(0, INVITE_BATCH_MAX);
+    // Gidecek kimse yoksa (hepsi davetli / giris yapmis) bos denetim kaydi yazilmaz.
+    if (batch.length === 0) return { processed: 0, sent: 0, deferred: 0, failed: 0, skipped: 0, notEligible: 0, remaining: 0 };
     const site = await deps.getSite(ctx.apartmentId);
     const message = inviteMessage(site?.name ?? 'Siteniz');
     const people = new Map((await deps.listPeople(ctx.apartmentId)).map((p) => [p.userId, p]));
@@ -227,7 +252,7 @@ export function createResidentInviteService(overrides: Partial<InviteDeps> & Pic
     }
   }
 
-  return { list, send, countInvited, notifyPhoneChanged, markSeen: (userId: string) => deps.invites.markSeen(userId, deps.now()) };
+  return { list, send, countInvited, stats, notifyPhoneChanged, markSeen: (userId: string) => deps.invites.markSeen(userId, deps.now()) };
 }
 
 export type ResidentInviteService = ReturnType<typeof createResidentInviteService>;

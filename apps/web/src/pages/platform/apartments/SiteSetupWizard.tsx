@@ -1,3 +1,4 @@
+import { TURKEY_PROVINCES, districtsOf, findDistrict, findProvince } from '@bm/shared/geo/turkey';
 import { CheckCircle2, ChevronLeft, ChevronRight, ToggleRight, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Button, Dialog, FormField, Input, Select, Textarea } from '@/components/ui';
@@ -39,6 +40,7 @@ export function SiteSetupWizard({ open, onClose, onOpenFeatures }: { open: boole
   const result: SiteSetupResult | undefined = create.data;
 
   const set = <K extends keyof SetupDraft>(key: K, value: SetupDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const districts = districtsOf(draft.city);
   const index = SETUP_STEPS.indexOf(step);
 
   const reset = () => {
@@ -143,11 +145,37 @@ export function SiteSetupWizard({ open, onClose, onOpenFeatures }: { open: boole
               </Select>
             </FormField>
             <div className="grid gap-3 sm:grid-cols-2">
-              <FormField label="İl" error={errors.city}>
-                <Input value={draft.city} onChange={(e) => set('city', e.target.value)} />
+              <FormField label="İl" error={errors.city} hint="Listede harf yazarak arayabilirsiniz.">
+                <Select
+                  aria-label="İl"
+                  value={findProvince(draft.city)?.name ?? ''}
+                  invalid={Boolean(errors.city)}
+                  // Il degisince onceki ilin ilcesi gecersiz kalir: sifirlanir.
+                  onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value, district: '' }))}
+                >
+                  <option value="">İl seçin</option>
+                  {TURKEY_PROVINCES.map((p) => (
+                    <option key={p.code} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
               </FormField>
               <FormField label="İlçe" error={errors.district}>
-                <Input value={draft.district} onChange={(e) => set('district', e.target.value)} placeholder="Örn. Kayapınar" />
+                <Select
+                  aria-label="İlçe"
+                  value={findDistrict(draft.city, draft.district) ?? ''}
+                  invalid={Boolean(errors.district)}
+                  disabled={districts.length === 0}
+                  onChange={(e) => set('district', e.target.value)}
+                >
+                  <option value="">{districts.length === 0 ? 'Önce il seçin' : 'İlçe seçin'}</option>
+                  {districts.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </Select>
               </FormField>
             </div>
             <FormField label="Adres" error={errors.line1}>

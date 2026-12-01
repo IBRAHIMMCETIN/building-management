@@ -188,3 +188,16 @@ describe('Adim 6-5: ilk oturum isareti', () => {
     expect(markSeen).toHaveBeenCalledWith('u1');
   });
 });
+
+describe('Adim 6 UX: davet ozeti (kurulum adimi icin)', () => {
+  it('giris yapan, davet edilen ve bekleyen sakinler ayri sayilir; ayrilan ve telefonsuz sayilmaz', async () => {
+    const w = inviteWorld();
+    expect(await w.service.stats(APT)).toEqual({ invited: 0, loggedIn: 0, notInvited: 3 });
+    await w.invites.markSeen('u0', NOW);
+    await w.service.send({ apartmentId: APT, userId: MGR }, { attestation: true, userIds: ['u1'] });
+    expect(await w.service.stats(APT)).toEqual({ invited: 1, loggedIn: 1, notInvited: 1 });
+    await w.invites.markSeen('u2', NOW);
+    await w.invites.markSeen('u1', NOW);
+    expect(await w.service.stats(APT)).toMatchObject({ loggedIn: 3, notInvited: 0 });
+  });
+});

@@ -539,7 +539,7 @@ export function createApp(config: AppConfig) {
     createApartmentRoleService({ phoneLoginEnabled, assertStaffCapacity: (apartmentId, next) => assertStaffCapacity(entitlements, apartmentId, next) });
   app.route('/api/apartment-roles', apartmentRoleRoutes({ authenticate, service: apartmentRoleService }));
 
-  const setupProgressService = config.setupProgressService ?? createSetupProgressService({ countInvites: (id) => residentInviteService.countInvited(id) });
+  const setupProgressService = config.setupProgressService ?? createSetupProgressService({ inviteStats: (id) => residentInviteService.stats(id) });
   // Adim 6-1: platform "Yeni site kur" sihirbazi (site + bloklar + kurulum yetkisi + ilk yonetici daveti).
   app.route(
     '/api/admin/site-setup',

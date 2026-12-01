@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui';
 import { PortalUnitProvider } from '@/context/PortalUnitContext';
 import { SiteFeaturesProvider, useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { useActiveApartmentName, useIsActiveOwner } from '@/hooks/useActiveContextLabel';
+import { useScrollTopOnNavigate } from '@/hooks/useScrollTopOnNavigate';
 import { BRAND_NAME } from '@/lib/brand';
 import { cn } from '@/lib/cn';
 import type { NavItem } from './adminNav';
@@ -84,6 +85,7 @@ function ResidentShell() {
 
   // Sayfa degisince (geri tusu dahil) cekmece kapanir.
   useEffect(() => setMoreOpen(false), [pathname]);
+  useScrollTopOnNavigate(pathname);
 
   // Ekran masaustu genisligine buyurse acik cekmece ortada kalmasin.
   useEffect(() => {

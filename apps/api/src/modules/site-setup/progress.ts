@@ -74,7 +74,8 @@ export type SetupProgressDeps = {
   listImports: (apartmentId: string) => Promise<{ status: string; totals?: { balances?: number }; counts?: { balance?: { created?: number } } }[]>;
   listBankProfiles: (apartmentId: string) => Promise<{ residentVisible: boolean; iban?: string }[]>;
   /** Adim 6-5: davet gonderilmis kisi sayisi (WAINV#). */
-  countInvites: (apartmentId: string) => Promise<number>;
+  /** Davet sayilari (resident-invites `stats`). */
+  inviteStats: (apartmentId: string) => Promise<{ invited: number; loggedIn: number; notInvited: number }>;
   writer: SetupWriter;
   now: () => Date;
 };
@@ -127,7 +128,8 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
     listRoles: (id) => apartmentRoleRepository.list(id),
     listImports: (id) => importRepository.listJobs(id),
     listBankProfiles: (id) => bankRepository.listProfiles(id),
-    countInvites: async (id) => (await createDynamoInviteStore().list(id)).length,
+    // Uygulamada resident-invites servisi baglanir; varsayilan yalnizca davet kayitlarini sayar.
+    inviteStats: async (id) => ({ invited: (await createDynamoInviteStore().list(id)).length, loggedIn: 0, notInvited: 0 }),
     writer: dynamoSetupWriter,
     now: () => new Date(),
     ...overrides,
@@ -154,7 +156,7 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
       deps.listRoles(apartmentId),
       deps.listImports(apartmentId),
       deps.listBankProfiles(apartmentId),
-      deps.countInvites(apartmentId),
+      deps.inviteStats(apartmentId),
     ]);
     const active = units.filter((u) => u.status === 'active');
     const current = memberships.filter((m) => isCurrentOn(m, day));
@@ -189,8 +191,13 @@ export function createSetupProgressService(overrides: Partial<SetupProgressDeps>
       step('duesPlan', Boolean(plan?.enabled && plan.totalAmount > 0), { enabled: Boolean(plan?.enabled), totalAmount: plan?.totalAmount ?? 0, dueDayOfMonth: site.settings.dueDayOfMonth, lateFeeMonthlyBasisPoints: site.settings.lateFeeMonthlyBasisPoints }),
       step('bank', visibleIban, { accounts: profiles.length, residentVisible: visibleIban }),
       step('team', managers > 0, { managers }),
-      // Adim 6-5: en az bir sakine davet gittiyse tamam; istege bagli (kurulumu engellemez).
-      step('residentInvite', invites > 0, { invited: invites }),
+      // Adim 6-5: en az bir sakine davet gittiyse tamam; istege bagli (kurulumu engellemez). Davet gidecek kimse
+      // kalmadiysa da tamam: giris telefonu olan herkes zaten giris yapmis (yonetici "Davet daha sonra" demek zorunda kalmaz).
+      step('residentInvite', invites.invited > 0 || (invites.loggedIn > 0 && invites.notInvited === 0), {
+        invited: invites.invited,
+        loggedIn: invites.loggedIn,
+        notInvited: invites.notInvited,
+      }),
     ];
   }
 

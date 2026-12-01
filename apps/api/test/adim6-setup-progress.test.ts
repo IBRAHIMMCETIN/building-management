@@ -40,7 +40,7 @@ function makeSite(over: Partial<Site> = {}): Site {
 const role = (userId: string, over: Partial<ApartmentRole> = {}): ApartmentRole =>
   ({ PK: `APT#${APT}`, SK: `ROLE#${userId}#apartment_manager`, entityType: 'APARTMENT_ROLE', userId, apartmentId: APT, role: 'apartment_manager', status: 'active', startDate: '2026-11-30', createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', version: 3, ...over }) as ApartmentRole;
 
-function world(opts: { site?: Site; roles?: ApartmentRole[]; units?: number; owners?: number; balances?: number; iban?: boolean; invites?: number } = {}) {
+function world(opts: { site?: Site; roles?: ApartmentRole[]; units?: number; owners?: number; balances?: number; iban?: boolean; invites?: number; loggedIn?: number; notInvited?: number } = {}) {
   let site = opts.site ?? makeSite();
   const saved: { site: Site; expected: number; action: string }[] = [];
   const completed: { site: Site; grants: { record: ApartmentRole; expectedVersion: number }[]; details: unknown }[] = [];
@@ -63,7 +63,7 @@ function world(opts: { site?: Site; roles?: ApartmentRole[]; units?: number; own
     listRoles: async () => opts.roles ?? [role(ADMIN, { setupGrant: true })],
     listImports: async () => (opts.balances ? [{ status: 'completed', totals: { balances: opts.balances } }] : []),
     listBankProfiles: async () => (opts.iban ? [{ residentVisible: true }] : []),
-    countInvites: async () => opts.invites ?? 0,
+    inviteStats: async () => ({ invited: opts.invites ?? 0, loggedIn: opts.loggedIn ?? 0, notInvited: opts.notInvited ?? 0 }),
     writer,
     now: () => NOW,
   };
@@ -224,5 +224,19 @@ describe('Adim 6-4 / 6-5: platform ozeti ve davet adimi', () => {
     expect(s).toEqual({ siteId: APT, stepsDone: 3, stepsTotal: 8, canComplete: false, units: 4, people: 3, unitsWithoutOwner: 1, managers: 1, invited: 2 });
     expect(JSON.stringify(s)).not.toMatch(/Lale|p0|mgr-1|admin-1/);
     expect(await world({ site: makeSite({ setup: undefined }) }).service.platformSummary(APT)).toBeUndefined();
+  });
+});
+
+describe('Adim 6 UX: davet gidecek kimse kalmadiysa davet adimi kendiliginden tamam', () => {
+  it('herkes giris yaptiysa tamam; davet bekleyen varsa yapilacak; hic sakin yoksa yapilacak', async () => {
+    const stepOf = async (o: { loggedIn?: number; notInvited?: number; invites?: number }) => {
+      const p = await world({ units: 1, owners: 1, ...o }).service.progress(APT);
+      if (p.mode !== 'setup') throw new Error();
+      return p.steps.find((s) => s.key === 'residentInvite');
+    };
+    expect(await stepOf({ loggedIn: 1, notInvited: 0 })).toMatchObject({ status: 'done', detail: { invited: 0, loggedIn: 1, notInvited: 0 } });
+    expect((await stepOf({ loggedIn: 1, notInvited: 2 }))?.status).toBe('todo');
+    expect((await stepOf({}))?.status).toBe('todo');
+    expect((await stepOf({ invites: 1, notInvited: 5 }))?.status).toBe('done');
   });
 });

@@ -30,6 +30,7 @@ export function stepSummary(step: SetupStep): string | null {
     case 'team':
       return `${d.managers ?? 0} yönetici`;
     case 'residentInvite':
+      if (!d.invited && d.loggedIn && !d.notInvited) return `Davet gerekmiyor: ${d.loggedIn} sakin zaten giriş yaptı, davet edilecek kimse kalmadı`;
       return `${d.invited ?? 0} kişiye davet gönderildi`;
     default:
       return null;

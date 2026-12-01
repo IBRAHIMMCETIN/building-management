@@ -1,3 +1,4 @@
+import { canonicalLocation, findDistrict, findProvince } from '@bm/shared/geo/turkey';
 import type { PlatformSite, SiteSetupInput } from '@/lib/api/platform';
 
 /**
@@ -71,8 +72,8 @@ export function validateStep(step: SetupStep, d: SetupDraft): SetupErrors {
   if (step === 'site' || step === 'review') {
     if (!d.name.trim()) e.name = 'Site adı zorunlu.';
     else if (d.name.trim().length > 120) e.name = 'Site adı en fazla 120 karakter.';
-    if (!d.city.trim()) e.city = 'İl zorunlu.';
-    if (!d.district.trim()) e.district = 'İlçe zorunlu.';
+    if (!findProvince(d.city)) e.city = 'İl seçin.';
+    else if (!findDistrict(d.city, d.district)) e.district = 'İlçe seçin.';
     if (!d.line1.trim()) e.line1 = 'Adres zorunlu.';
     if (d.postalCode.trim() && !/^\d{5}$/.test(d.postalCode.trim())) e.postalCode = 'Posta kodu 5 haneli olmalı.';
   }
@@ -93,12 +94,18 @@ export function validateStep(step: SetupStep, d: SetupDraft): SetupErrors {
   return e;
 }
 
+/** Il / ilce resmi yazimla gider ("kayapınar" -> "Kayapınar"); listede yoksa girilen metin (dogrulama zaten engeller). */
+function locationOf(d: SetupDraft): { district: string; city: string } {
+  const c = canonicalLocation(d.city, d.district);
+  return c ? { district: c.district, city: c.city } : { district: d.district.trim(), city: d.city.trim() };
+}
+
 export function toSetupInput(d: SetupDraft, requestId: string): SiteSetupInput {
   return {
     requestId,
     name: d.name.trim(),
     type: d.type,
-    address: { line1: d.line1.trim(), district: d.district.trim(), city: d.city.trim(), ...(d.postalCode.trim() ? { postalCode: d.postalCode.trim() } : {}) },
+    address: { line1: d.line1.trim(), ...locationOf(d), ...(d.postalCode.trim() ? { postalCode: d.postalCode.trim() } : {}) },
     fiscalYearStartMonth: d.fiscalYearStartMonth,
     blocks: parseBlockNames(d.blocksText),
     ...(d.inviteManager ? { manager: { fullName: d.managerName.trim().replace(/\s+/g, ' '), email: d.managerEmail.trim().toLowerCase() } } : {}),

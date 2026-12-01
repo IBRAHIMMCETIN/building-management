@@ -11,6 +11,7 @@ import { SubscriptionBanner } from '@/components/subscription/SubscriptionBanner
 import { Button, Dialog } from '@/components/ui';
 import { useActiveApartmentName } from '@/hooks/useActiveContextLabel';
 import { useAuth } from '@/hooks/useAuth';
+import { useScrollTopOnNavigate } from '@/hooks/useScrollTopOnNavigate';
 import { usePortfolioAccess } from '@/hooks/usePortfolio';
 import { SiteFeaturesProvider, useSiteFeatures } from '@/context/SiteFeaturesContext';
 import { ROLE_LABELS } from '@/types/roles';
@@ -81,6 +82,7 @@ function AdminShell() {
   const { user } = useAuth();
   const apartmentName = useActiveApartmentName();
   const canSwitch = useCanSwitchContext();
+  useScrollTopOnNavigate(pathname);
 
   // Cekmeceden secici: once cekmece kapanir, ardindan modal acilir (iki modal ust uste binmez).
   const openSwitcherFromMenu = () => {

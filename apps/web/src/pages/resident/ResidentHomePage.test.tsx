@@ -75,6 +75,10 @@ const BREAKDOWN = {
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  // Fikstur 28.11.2026 itibariyla; secili ay "bugun"den gelir. Yalnizca Date sahte (zamanlayicilar gercek),
+  // boylece takvim ay donunce testler kirilmaz.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-28T09:00:00.000Z'));
   features = { 'resident.expenseChart': true };
   summary = ok(SUMMARY);
   receipts = ok({ unitId: 'u12', items: [{ paymentId: 'p1', receiptNumber: 'MKB-000012', paidAt: '2026-11-05', amount: 75000, method: 'bank_transfer', liableParty: 'owner', status: 'valid' }] });
@@ -93,6 +97,7 @@ afterEach(() => {
   act(() => root?.unmount());
   container?.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 function render() {

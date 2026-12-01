@@ -23,6 +23,8 @@ describe('Adim 6-1: site kurulum sihirbazi modeli', () => {
     expect(validateStep('manager', { ...filled(), managerEmail: 'yok' }).managerEmail).toBeDefined();
     expect(validateStep('manager', { ...filled(), inviteManager: false, managerEmail: 'yok' })).toEqual({});
     expect(validateStep('review', filled())).toEqual({});
+    expect(validateStep('site', { ...filled(), city: 'Atlantis' })).toMatchObject({ city: 'İl seçin.' });
+    expect(validateStep('site', { ...filled(), district: 'Karşıyaka' })).toMatchObject({ district: 'İlçe seçin.' });
   });
 
   it('istek govdesi: kirpilmis alanlar, kucuk harf e-posta, yonetici istege bagli', () => {
@@ -36,5 +38,7 @@ describe('Adim 6-1: site kurulum sihirbazi modeli', () => {
     });
     expect(input.address).not.toHaveProperty('postalCode');
     expect(toSetupInput({ ...filled(), inviteManager: false }, 'r')).not.toHaveProperty('manager');
+    // Kucuk harf / bosluk farki resmi yazima cevrilir.
+    expect(toSetupInput({ ...filled(), city: ' diyarbakır ', district: 'kayapınar' }, 'r').address).toMatchObject({ city: 'Diyarbakır', district: 'Kayapınar' });
   });
 });
