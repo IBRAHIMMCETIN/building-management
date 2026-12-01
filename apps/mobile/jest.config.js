@@ -15,6 +15,9 @@ module.exports = {
     '^react-dom$': own('react-dom'),
     '^react-dom/(.*)$': `${own('react-dom')}/$1`,
     '^@/(.*)$': '<rootDir>/src/$1',
+    // Ortak paket (packages/shared) API'nin NodeNext cozumlemesi icin goreli importlari `.js` uzantisiyla
+    // yazar (`./retention.js` -> retention.ts). Jest uzantisiz yolu .ts/.tsx/.js sirasiyla cozer.
+    '^(\\.{1,2}/.*)\\.js$': '$1',
     // Derin ikon importlari (src/components/icons.ts): Jest'te CommonJS surumu.
     '^lucide-react-native/icons/(.*)$': `${path.resolve(path.dirname(require.resolve('lucide-react-native')), 'icons')}/$1.js`,
   },
