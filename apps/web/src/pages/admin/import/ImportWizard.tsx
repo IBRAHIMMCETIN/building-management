@@ -6,7 +6,7 @@ import { errorMessage } from '@/lib/api/errors';
 import { type ImportPreview, importsApi } from '@/lib/api/imports';
 import { formatDate, nowIstanbulLocal } from '@/lib/dates';
 import { IMPORT_ACCEPT, type ReadFilesResult, downloadReport, downloadTemplate, readImportFiles } from '@/lib/import/excel';
-import { type ImportPlan, type ImportRunState, initialRunState, runImport, summarize } from '@/lib/import/runImport';
+import { type ImportPlan, type ImportRunState, IMPORT_PRIVACY_NOTICE_TEXT, initialRunState, runImport, summarize } from '@/lib/import/runImport';
 import { type ReportLine, SHEETS, SHEET_KINDS, SHEET_LABEL, withoutRows } from '@/lib/import/sheetModel';
 import { formatTRY, parseTRYToKurus } from '@/lib/money';
 import { ImportProgress } from './ImportProgress';
@@ -175,6 +175,7 @@ function PreviewStep({
   const [cashText, setCashText] = useState('');
   const [bankText, setBankText] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
+  const [privacyNotice, setPrivacyNotice] = useState(false);
   const errorLines = previewErrorLines(preview);
   const errorRows = preview.rows.filter((r) => r.status === 'error');
   const blocked = preview.globalErrors.length > 0 || (errorRows.length > 0 && !skipErrors);
@@ -186,6 +187,8 @@ function PreviewStep({
 
   const sheets = skipErrors ? withoutRows(file.sheets, errorRows) : file.sheets;
   const writeCount = SHEET_KINDS.reduce((n, k) => n + preview.counts[k].create, 0) + (cash ? 1 : 0) + (bank ? 1 : 0);
+  // Adim 8-2: kisi aktariminda KVKK beyani zorunlu (API ayni kurali uygular).
+  const needsPrivacyNotice = sheets.people.length > 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -288,15 +291,24 @@ function PreviewStep({
           aşağıdaki geçmişten davetleri gönderebilirsiniz. Yalnızca telefonu olan kişilere e-posta gitmez; telefon numaralarıyla giriş
           yaparlar. Aktarım tek işlemle geri alınabilir (bakiyeler ters kayıtla iptal edilir).
         </p>
+        {needsPrivacyNotice && (
+          <label className="inline-flex items-start gap-2 text-body">
+            <input type="checkbox" className="mt-1 size-4 accent-accent" checked={privacyNotice} onChange={(e) => setPrivacyNotice(e.target.checked)} />
+            <span>
+              {IMPORT_PRIVACY_NOTICE_TEXT} <span className="text-muted">(Panoya asılacak duyuruyu Ayarlar → KVKK ve metinler’den indirebilirsiniz.)</span>
+            </span>
+          </label>
+        )}
         <div>
           <Button
-            disabled={blocked || fundsInvalid || writeCount === 0}
+            disabled={blocked || fundsInvalid || writeCount === 0 || (needsPrivacyNotice && !privacyNotice)}
             onClick={() =>
               onStart({
                 importId: newImportId(),
                 asOfDate: preview.asOfDate,
                 fileName: file.fileName,
                 sheets,
+                ...(needsPrivacyNotice ? { privacyNotice: true } : {}),
                 cash: cash ?? 0,
                 bank: bank ?? 0,
               })

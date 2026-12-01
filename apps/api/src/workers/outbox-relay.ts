@@ -4,6 +4,7 @@ import { InvalidOutboxRecordError, OUTBOX_PREFIX, type OutboxItem, eventFromOutb
 import { type OutboxStore, createDynamoOutboxStore } from '../events/outboxStore.js';
 import { type DomainEvent, type EventPublisher, createEventPublisherFromEnv } from '../events/publisher.js';
 import { relayEvents } from '../events/relay.js';
+import { installLogMasking } from '../observability/pii.js';
 
 /**
  * Outbox relay Lambda'si (Asama 2).
@@ -86,4 +87,6 @@ export function createOutboxRelay(overrides: Partial<OutboxRelayDeps> = {}) {
 /** Geriye uyumluluk: dogrulayici ortak modulde (`events/outbox.ts`). */
 export { InvalidOutboxRecordError, eventFromOutboxItem };
 
+// Adim 8-3: loglarda kisisel veri maskelenir (Lambda giris noktasi).
+installLogMasking();
 export const handler = createOutboxRelay();

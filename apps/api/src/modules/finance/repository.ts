@@ -38,6 +38,7 @@ import type {
   Payment,
   Transaction,
 } from './types.js';
+import { maskPii } from '../../observability/pii.js';
 
 export const financeKeys = {
   account: (apartmentId: string, accountId: string): TableKeys => ({
@@ -228,6 +229,19 @@ export function ledgerAuditDraft(input: PostBatchInput, apartmentId: string): Au
   };
 }
 
+/**
+ * Adim 8-3: mali defter kayitlarina kisisel veri yazilmaz. Islem basligindaki serbest metinlerde
+ * (`description`, `reason`) telefon / e-posta / IBAN / T.C. kimlik no maskelenir; defter satirlari
+ * (`LEDGER_ENTRY`) zaten yalnizca hesap, daire ve tutar tasir. `reference` (banka / makbuz referansi)
+ * dokunulmaz. Ad soyad desenle bulunamaz: kural olarak aciklamaya kisi adi yazilmaz.
+ */
+export function withoutPii<T extends { description: string; reason?: string }>(tx: T): T {
+  const description = maskPii(tx.description);
+  const reason = tx.reason === undefined ? undefined : maskPii(tx.reason);
+  if (description === tx.description && reason === tx.reason) return tx;
+  return { ...tx, description, ...(reason !== undefined ? { reason } : {}) };
+}
+
 /** DynamoDB TransactWriteItems ust siniri. */
 export const MAX_TRANSACT_ITEMS = 100;
 
@@ -310,7 +324,9 @@ export async function postTransaction(input: PostInput): Promise<void> {
  * Oge sirasi: idempotency, (islem basligi + satirlar) x N, hesaplar, sayac, belgeler,
  * surumlu belgeler, outbox olaylari. Tek islemde `postTransaction` ile birebir aynidir.
  */
-export async function postBatch(input: PostBatchInput): Promise<void> {
+export async function postBatch(rawInput: PostBatchInput): Promise<void> {
+  // Adim 8-3: defter metinlerinde (aciklama / gerekce) telefon, e-posta, IBAN, T.C. kimlik no maskelenir.
+  const input: PostBatchInput = { ...rawInput, transactions: rawInput.transactions.map(withoutPii) };
   const { transactions, idempotency, expectedVersions = {}, counter, records = [], replaceRecords = [], newDocs = [], accountPatches = {}, outbox = [] } = input;
   const anchor = transactions[0] ?? newDocs[0] ?? replaceRecords[0]?.item;
   if (!anchor) throw new Error('En az bir islem veya belge gerekli');

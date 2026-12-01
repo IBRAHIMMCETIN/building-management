@@ -73,6 +73,9 @@ import { type PhoneChangeService, createLazyPhoneChangeService, createPhoneChang
 import { residentInviteRoutes } from './modules/resident-invites/routes.js';
 import { type ResidentInviteService, createResidentInviteService } from './modules/resident-invites/service.js';
 import { createDynamoInviteStore } from './modules/resident-invites/store.js';
+import { createPrivacyModuleFromEnv } from './modules/privacy/factory.js';
+import { platformPrivacyRoutes, privacyRoutes } from './modules/privacy/routes.js';
+import type { PrivacyService } from './modules/privacy/service.js';
 import { type WhatsAppChannel, createWhatsAppChannelFromEnv } from './modules/whatsapp/channel.js';
 import { type MeService, createMeService } from './modules/me/service.js';
 import { type PreferencesService, createPreferencesService } from './modules/notifications/preferences.js';
@@ -231,6 +234,8 @@ export type AppConfig = {
   setupGrantCheck?: SetupGrantCheck;
   /** Adim 6-5: testlerde sakin daveti servisi. */
   residentInviteService?: ResidentInviteService;
+  /** Adim 8: KVKK (okundu / kabul, pano duyurusu, disa aktarma, basvurular, anonimlestirme). */
+  privacyService?: PrivacyService;
   /** Yonetim firmasi portfoyu (testlerde sahte kaynaklarla). */
   portfolioService?: PortfolioService;
   /** Guvenlik kapisi: plaka, misafir QR gecisi, kurye, kapi gunlugu. */
@@ -377,6 +382,11 @@ export function createApp(config: AppConfig) {
     residentInviteService.notifyPhoneChanged(input);
   app.route('/api/resident-invites', residentInviteRoutes({ authenticate, service: residentInviteService }));
 
+  // Adim 8: KVKK. Uretim baglantilari tembel (ilk istekte DynamoDB / S3 / Cognito); testler servis verir.
+  const privacyService = config.privacyService ?? createPrivacyModuleFromEnv().service;
+  app.route('/api/privacy', privacyRoutes({ authenticate, service: privacyService }));
+  app.route('/api/admin/privacy', platformPrivacyRoutes({ authenticate, service: privacyService }));
+
   app.route(
     '/api/me',
     meRoutes({
@@ -387,6 +397,8 @@ export function createApp(config: AppConfig) {
       devices: config.deviceService ?? createDeviceService(),
       mfa: mfaService,
       features: siteFeatures,
+      // Adim 8-2: ilk oturum aydinlatma okundusu / kosul kabulu.
+      legal: privacyService.legal,
       // Adim 5b: kendi giris numarasi degisikligi. Testlerde (sahte servislerle) verilmezse uclar yok.
       // Uretimde tembel kurulur: OTP_MAC_KEY_ID vb. eksikse acilis bozulmaz, yalnizca bu uclar 503.
       ...(config.phoneChangeService

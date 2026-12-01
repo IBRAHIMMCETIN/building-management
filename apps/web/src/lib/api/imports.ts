@@ -99,6 +99,8 @@ export type StartImportInput = {
   asOfDate: string;
   fileName: string;
   totals: Record<SheetKind, number>;
+  /** Adim 8-2: kisi aktariminda KVKK beyani (kisi sayfasi doluysa API zorunlu tutar). */
+  privacyNotice?: true;
 };
 
 const base = '/api/imports';

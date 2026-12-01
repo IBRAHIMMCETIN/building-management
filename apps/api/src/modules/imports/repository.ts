@@ -32,7 +32,7 @@ function importAudit(job: ImportJob, action: string) {
     action,
     target: { type: 'import', id: job.importId },
     actorId: j.updatedBy ?? j.createdBy,
-    details: { status: job.status, counts: job.counts, version: j.version },
+    details: { status: job.status, counts: job.counts, version: j.version, ...(job.privacyNotice ? { privacyNotice: { version: job.privacyNotice.version, by: job.privacyNotice.by } } : {}) },
   };
 }
 

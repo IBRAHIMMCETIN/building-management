@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { BrandMark } from '@/components/BrandMark';
 import { FeatureRedirectBanner } from '@/components/features/FeatureDisabledNotice';
+import { LegalGate } from '@/components/legal/LegalGate';
 import { Dialog } from '@/components/ui';
 import { PortalUnitProvider } from '@/context/PortalUnitContext';
 import { SiteFeaturesProvider, useSiteFeatures } from '@/context/SiteFeaturesContext';
@@ -66,10 +67,13 @@ const DESKTOP_QUERY = '(min-width: 48rem)';
  */
 export function ResidentLayout() {
   // Adim 1: menu, rota ve ekranlar aktif sitenin ozellik anahtarlarini bu saglayicidan okur.
+  // Adim 8-2: ilk oturumda / esasli metin degisikliginde KVKK aydinlatma ozeti ("Okudum, devam et").
   return (
-    <SiteFeaturesProvider>
-      <ResidentShell />
-    </SiteFeaturesProvider>
+    <LegalGate>
+      <SiteFeaturesProvider>
+        <ResidentShell />
+      </SiteFeaturesProvider>
+    </LegalGate>
   );
 }
 

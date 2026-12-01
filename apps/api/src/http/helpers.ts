@@ -23,6 +23,7 @@ import { FeatureDisabledError, featureDisabledBody } from '../modules/features/g
 import { EntitlementError, entitlementErrorBody } from '../modules/subscriptions/entitlements.js';
 import { SubscriptionError } from '../modules/subscriptions/errors.js';
 import { InviteError } from '../modules/resident-invites/errors.js';
+import { PrivacyError } from '../modules/privacy/errors.js';
 
 /** Modul rotalarinin ortak Hono ortami: dogrulanmis claim'ler `claims` altinda. */
 export type Env = { Variables: { claims: AuthClaims } };
@@ -124,6 +125,10 @@ export function handleError(err: Error, c: Context) {
   }
   if (err instanceof InviteError) {
     return c.json({ error: err.code, message: err.message }, err.httpStatus);
+  }
+  if (err instanceof PrivacyError) {
+    if (err.code === 'rate_limited') c.header('retry-after', '3600');
+    return c.json({ error: err.code, message: err.message, ...err.details }, err.httpStatus);
   }
   if (err instanceof AccessDeniedError) {
     return c.json({ error: 'forbidden', message: err.message }, 403);

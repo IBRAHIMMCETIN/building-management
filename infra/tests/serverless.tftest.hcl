@@ -278,8 +278,9 @@ run "prod_plan" {
       "cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser",
       "cognito-idp:AdminSetUserPassword", "cognito-idp:AdminUpdateUserAttributes",
       "cognito-idp:AdminListGroupsForUser", "cognito-idp:AdminSetUserMFAPreference", "cognito-idp:AdminUserGlobalSignOut",
+      "cognito-idp:AdminDeleteUser",
     ])
-    error_message = "API Lambda yalnizca davet (AdminGetUser/AdminCreateUser; Adim 5b telefonla hesap: AdminSetUserPassword/AdminUpdateUserAttributes) ve MFA sifirlama yetkilerine sahip olmali; silme/group yazma yok"
+    error_message = "API Lambda yalnizca davet (AdminGetUser/AdminCreateUser; Adim 5b telefonla hesap: AdminSetUserPassword/AdminUpdateUserAttributes), MFA sifirlama ve KVKK elle anonimlestirmede giris hesabi silme (AdminDeleteUser, Adim 8-4) yetkilerine sahip olmali; group yazma yok"
   }
   assert {
     condition     = aws_lambda_function.api.environment[0].variables.APP_VERSION == "test-sha"
@@ -2334,4 +2335,60 @@ run "phone_otp_rejects_reserve_over_limit" {
   }
 
   expect_failures = [aws_kms_key.otp_hmac]
+}
+
+# Adim 8 (KVKK): saklama isi, en az yetki, basvuru suresi alarmi ve davet e-postasinda aydinlatma baglantisi.
+run "privacy_retention_and_kvkk" {
+  command = plan
+
+  variables {
+    web_app_url = "https://building-management-apx.pages.dev"
+  }
+
+  assert {
+    condition = (
+      aws_scheduler_schedule.jobs["privacy_retention"].schedule_expression == "cron(40 4 * * ? *)" &&
+      aws_scheduler_schedule.jobs["privacy_retention"].schedule_expression_timezone == "Europe/Istanbul" &&
+      jsondecode(aws_scheduler_schedule.jobs["privacy_retention"].target[0].input).job == "privacy_retention"
+    )
+    error_message = "privacy_retention her gun 04:40 (Istanbul) calismali"
+  }
+  assert {
+    condition = (
+      contains(keys(aws_lambda_function.scheduler_worker.environment[0].variables), "COGNITO_USER_POOL_ID") &&
+      contains(keys(aws_lambda_function.scheduler_worker.environment[0].variables), "DOCUMENTS_BUCKET")
+    )
+    error_message = "Saklama isi giris hesabini ve ariza fotograflarini silebilmek icin havuz ve kova adini bilmeli"
+  }
+  assert {
+    condition = (
+      toset(one([for st in data.aws_iam_policy_document.scheduler_worker.statement : st.actions if st.sid == "PrivacyLoginErasure"])) == toset(["cognito-idp:AdminDeleteUser", "cognito-idp:AdminListGroupsForUser"]) &&
+      toset(one([for st in data.aws_iam_policy_document.scheduler_worker.statement : st.actions if st.sid == "PrivacyTicketPhotoPurge"])) == toset(["s3:DeleteObject"])
+    )
+    error_message = "Saklama isi yalnizca giris hesabini silebilmeli ve yalnizca talep fotograflarini (apartments/*/tickets/*) silebilmeli"
+  }
+  assert {
+    condition = alltrue([
+      for st in data.aws_iam_policy_document.scheduler_worker.statement :
+      length(setintersection(toset(st.actions), toset(["dynamodb:DeleteItem", "dynamodb:BatchWriteItem", "s3:DeleteObjectVersion", "s3:*"]))) == 0
+      if coalesce(st.effect, "Allow") == "Allow"
+    ])
+    error_message = "Saklama isi DynamoDB'den silmez (TTL) ve S3 surumlerini silemez"
+  }
+  assert {
+    condition     = toset(one([for st in data.aws_iam_policy_document.api.statement : st.actions if st.sid == "PrivacyLoginErasure"])) == toset(["cognito-idp:AdminDeleteUser"])
+    error_message = "API yalnizca yoneticinin elle anonimlestirmesi icin giris hesabini silebilmeli"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.privacy_requests_overdue.metric_name == "PrivacyRequestsOverdue" && aws_cloudwatch_metric_alarm.privacy_requests_overdue.threshold == 0 && length(aws_cloudwatch_metric_alarm.privacy_requests_overdue.alarm_actions) == 1
+    error_message = "30 gunu asan KVKK basvurusu platform alarmi uretmeli"
+  }
+  assert {
+    condition = (
+      strcontains(one(one(aws_cognito_user_pool.main.admin_create_user_config).invite_message_template).email_message, "https://building-management-apx.pages.dev/kvkk") &&
+      strcontains(one(one(aws_cognito_user_pool.main.admin_create_user_config).invite_message_template).email_message, "{username}") &&
+      strcontains(one(one(aws_cognito_user_pool.main.admin_create_user_config).invite_message_template).email_message, "{####}")
+    )
+    error_message = "Davet e-postasi kullanici adi, gecici sifre ve KVKK aydinlatma metni baglantisini icermeli"
+  }
 }

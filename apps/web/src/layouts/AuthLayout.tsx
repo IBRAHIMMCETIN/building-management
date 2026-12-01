@@ -2,6 +2,7 @@ import { Landmark, Receipt, Users, Wrench } from 'lucide-react';
 import { Outlet } from 'react-router';
 import { ApiStatus } from '@/components/ApiStatus';
 import { BrandMark, BrandWordmark } from '@/components/BrandMark';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { cn } from '@/lib/cn';
 import { PageSuspense } from '@/router/lazyPage';
 
@@ -51,8 +52,9 @@ export function AuthLayout({ wide = false }: { wide?: boolean }) {
             <Outlet />
           </PageSuspense>
         </main>
-        <footer>
+        <footer className="flex flex-col items-center gap-3">
           <ApiStatus />
+          <LegalLinks />
         </footer>
       </div>
     </div>

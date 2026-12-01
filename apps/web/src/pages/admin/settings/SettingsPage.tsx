@@ -13,6 +13,9 @@ import { formatTRY, parseTRYToKurus } from '@/lib/money';
 import { dayWithSuffix } from '@/lib/turkishDay';
 import { AccountChartCard } from './AccountChartCard';
 import { CollectionAccountCard } from './CollectionAccountCard';
+import { DepartedPeopleCard } from './DepartedPeopleCard';
+import { LegalSettingsCard } from './LegalSettingsCard';
+import { PrivacyRequestsCard } from './PrivacyRequestsCard';
 import { ManagementTeamCard } from './ManagementTeamCard';
 import { SiteFeaturesCard } from './SiteFeaturesCard';
 import { SubscriptionCard } from './SubscriptionCard';
@@ -76,6 +79,10 @@ export function SettingsPage() {
       <AccountChartCard canWrite={canWrite} />
       <SiteFeaturesCard />
       <SubscriptionCard />
+      <LegalSettingsCard />
+      {/* Adim 8-4 / 8-5: KVKK basvurulari ve ayrilan kisiler (yonetici / yonetim firmasi; denetci gormez). */}
+      {canWrite && <PrivacyRequestsCard />}
+      {canWrite && <DepartedPeopleCard />}
     </div>
   );
 }

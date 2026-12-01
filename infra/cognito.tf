@@ -47,6 +47,14 @@ resource "aws_cognito_user_pool" "main" {
 
   admin_create_user_config {
     allow_admin_create_user_only = var.cognito_admin_create_user_only
+
+    # Adim 8-2: davet e-postasinda KVKK aydinlatma metni baglantisi (veri sorumlusu site yonetimi).
+    # Cognito {username} ve {####} yer tutucularini zorunlu tutar; SMS kullanilmaz ama alan zorunlu.
+    invite_message_template {
+      email_subject = "YÖNESİST hesabınız açıldı"
+      email_message = local.cognito_invite_email
+      sms_message   = "YÖNESİST kullanıcı adınız {username}, geçici şifreniz {####}"
+    }
   }
 
   password_policy {
@@ -218,4 +226,10 @@ resource "aws_lambda_permission" "cognito_pre_token" {
   function_name = aws_lambda_function.pre_token.function_name
   principal     = "cognito-idp.amazonaws.com"
   source_arn    = aws_cognito_user_pool.main.arn
+}
+
+# Adim 8-2: davet e-postasi (yonetici / ekip / e-postali sakin davetleri). Web adresi yoksa baglanti yazilmaz.
+locals {
+  cognito_invite_kvkk  = local.web_app_url != "" ? "<br><br>Kişisel verilerinizin işlenmesi hakkında bilgi: <a href=\"${local.web_app_url}/kvkk\">KVKK Aydınlatma Metni</a>. Veri sorumlusu site yönetiminizdir." : "<br><br>Kişisel verilerinizin işlenmesi hakkında bilgi uygulamaya ilk girişinizde gösterilir. Veri sorumlusu site yönetiminizdir."
+  cognito_invite_email = "Merhaba,<br><br>Site yönetiminiz sizin için YÖNESİST'te bir hesap açtı.<br>Kullanıcı adı: {username}<br>Geçici şifre: {####}<br><br>İlk girişte yeni bir şifre belirlemeniz istenir.${local.cognito_invite_kvkk}"
 }

@@ -31,6 +31,8 @@ export const AUDIT_CATEGORIES = [
   { prefix: 'push_device.', label: 'Mobil bildirim cihazları' },
   { prefix: 'notification_suppression.', label: 'E-posta engelleri (platform)' },
   { prefix: 'subscription.', label: 'Abonelik / lisans' },
+  { prefix: 'legal.', label: 'Hukuki metinler (okundu / kabul)' },
+  { prefix: 'privacy.', label: 'KVKK (başvuru, veri indirme, saklama)' },
 ] as const;
 
 const EXACT: Record<string, string> = {
@@ -85,6 +87,12 @@ const EXACT: Record<string, string> = {
   'person.update': 'Kişi güncellendi',
   'person.phone_change': 'Giriş telefonu yönetici tarafından düzeltildi',
   'person.whatsapp_invite': 'Sakinlere WhatsApp daveti gönderildi (yönetici beyanıyla)',
+  'person.anonymized': 'Kişi anonimleştirildi (KVKK saklama süresi / silme başvurusu)',
+  'legal.acknowledged': 'Hukuki metin okundu / kabul edildi',
+  'privacy.export': 'Kişisel veriler indirildi (PDF + JSON)',
+  'privacy.request_created': 'KVKK başvurusu alındı',
+  'privacy.request_responded': 'KVKK başvurusu yanıtlandı',
+  'privacy.retention_run': 'KVKK saklama süresi işi çalıştı (silme / anonimleştirme)',
   'phone_identity.claim': 'Giriş telefonu kişiye bağlandı',
   'site.create': 'Site oluşturuldu',
   'site.setup_started': 'Site kurulumu başlatıldı (platform)',

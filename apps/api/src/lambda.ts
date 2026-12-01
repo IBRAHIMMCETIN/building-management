@@ -2,6 +2,10 @@ import { handle } from '@hono/aws-lambda';
 import { createApp } from './app.js';
 import { createAuthFromEnv } from './auth/authenticators.js';
 import { createEmfEmitterFromEnv } from './observability/metrics.js';
+import { installLogMasking } from './observability/pii.js';
+
+// Adim 8-3: loglarda telefon / e-posta / IBAN / T.C. kimlik no maskelenir.
+installLogMasking();
 
 /**
  * AWS Lambda giris noktasi (API Gateway HTTP API, payload v2.0).

@@ -148,3 +148,21 @@ resource "aws_cloudwatch_metric_alarm" "bank_recon_diff" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
 }
+
+# Adim 8-4 (KVKK m.13): yanitlanmamis veri sahibi basvurusu 30 gunu doldurdu. privacy_retention isi her gun
+# PrivacyRequestsOverdue (30. gun) ve PrivacyRequestsDueSoon (20. gun) metriklerini yayinlar; platform
+# panelinde Hukuki Metinler -> KVKK basvurulari listesi ayni durumu gosterir.
+resource "aws_cloudwatch_metric_alarm" "privacy_requests_overdue" {
+  alarm_name          = "${local.name}-privacy-requests-overdue"
+  alarm_description   = "Yasal 30 gunluk sureyi asan KVKK basvurusu var. Ayrinti: scheduler-worker loglarinda msg=privacy_requests_overdue (apartmentId, requestId). Platform: KVKK Basvurulari ekrani."
+  namespace           = local.metrics_namespace
+  metric_name         = "PrivacyRequestsOverdue"
+  dimensions          = local.metrics_dimensions
+  statistic           = "Maximum"
+  period              = 86400
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+}

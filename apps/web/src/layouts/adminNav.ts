@@ -65,6 +65,8 @@ export const PLATFORM_NAV: readonly NavItem[] = [
   { to: '/admin/users', label: 'Kullanıcılar', icon: UserCog },
   { to: '/admin/email-suppressions', label: 'E-posta Engelleri', icon: MailX },
   { to: '/admin/demo-requests', label: 'Demo Talepleri', icon: Inbox },
+  // Adim 8-1: KVKK ve diger hukuki metinlerin durumu / surumleri.
+  { to: '/admin/legal', label: 'Hukuki Metinler', icon: Scale },
   { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText },
 ];
 

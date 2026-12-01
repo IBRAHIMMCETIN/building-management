@@ -19,7 +19,7 @@ export const DEMO_LIMITS = { fullName: 100, email: 254, phone: 20, organization:
  * ve `KVKK_ACCEPTED_VERSIONS`). Metin degisince yeni surum buraya da eklenir; eski acik sekmelerden
  * gelen talepler icin onceki surum bir sure listede kalabilir.
  */
-export const KVKK_VERSIONS = ['2026-11-28-taslak-2'] as const;
+export const KVKK_VERSIONS = ['2026-12-01-taslak-3', '2026-11-28-taslak-2'] as const;
 
 /** Bal kupu alani: insanlar bos birakir (gorunmez, klavyeyle ulasilmaz, otomatik doldurmaya kapali). */
 export const HONEYPOT_FIELD = 'bmCheck';

@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 
 const tones = {
   info: { icon: Info, className: 'border-border-strong bg-surface-muted/40 text-text-secondary' },
+  warning: { icon: CircleAlert, className: 'border-warning/20 bg-warning/10 text-warning' },
   success: { icon: CircleCheck, className: 'border-success/20 bg-success/10 text-success' },
   danger: { icon: CircleAlert, className: 'border-danger/20 bg-danger/10 text-danger' },
 } as const;

@@ -11,6 +11,7 @@ import { type MfaStatus, fetchMfaStatus } from '@/lib/api/mfa';
 import { MFA_SETUP_PATH } from '@/lib/auth/mfa';
 import { formatDateTime } from '@/lib/dates';
 import { ROLE_LABELS } from '@/types/roles';
+import { MyPrivacyCard } from './MyPrivacyCard';
 import { NotificationPreferencesCard } from './NotificationPreferencesCard';
 import { PhoneNumberCard } from './PhoneNumberCard';
 import { WhatsAppConsentCard } from './WhatsAppConsentCard';
@@ -76,6 +77,9 @@ export function AccountPage() {
 
       {/* Adim 4: sakinin WhatsApp izni (site `channels.whatsapp` acik degilse kart kendini gizler). */}
       {isResident && <WhatsAppConsentCard />}
+
+      {/* Adim 8-5: metinler, verilerimi indir, KVKK basvurusu (platform yoneticisi / destek oturumunda gizli). */}
+      <MyPrivacyCard />
 
       {showMfa && (
         <Card className="flex flex-col gap-3">

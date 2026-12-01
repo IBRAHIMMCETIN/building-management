@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppLockGate } from '@/components/AppLockGate';
 import { BrandMark } from '@/components/Brand';
+import { LegalGate } from '@/components/LegalGate';
 import { NoticeBanner } from '@/components/NoticeBanner';
 import { OFFLINE_BANNER_TEXT } from '@/components/OfflineBanner';
 import { PushPermissionPrompt } from '@/components/PushPermissionPrompt';
@@ -97,6 +98,8 @@ function RootStack() {
         </Stack.Protected>
       </Stack>
       {!locked && <PushPermissionPrompt />}
+      {/* Adim 8-2: ilk oturumda / esasli metin degisikliginde KVKK aydinlatma ozeti (kilit acikken). */}
+      {!locked && <LegalGate />}
       <NoticeBanner />
       {/* Face ID / parmak izi kilidi (Hesabım): yiginin ustunde; acikken izin penceresi gosterilmez. */}
       <AppLockGate />

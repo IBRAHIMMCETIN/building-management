@@ -46,6 +46,7 @@ import {
 } from '../modules/notifications/suppressions.js';
 import { type PlanRequestSnapshot, isRestructureEvent, restructureRecipients } from '../modules/finance/planRequestNotifications.js';
 import { type PlanRequestRepository, planRequestRepository } from '../modules/finance/planRequests.js';
+import { installLogMasking } from '../observability/pii.js';
 
 export type { DeliveryResult, Notification, NotificationTemplate, Notifier } from '../modules/notifications/notifier.js';
 export { createLogNotifier } from '../modules/notifications/notifier.js';
@@ -810,4 +811,6 @@ export function createWorkerEntry(
 }
 
 /** Lambda giris noktasi (Terraform: handler = "notification-worker.handler"). */
+// Adim 8-3: loglarda kisisel veri maskelenir (Lambda giris noktasi).
+installLogMasking();
 export const handler = createWorkerEntry();

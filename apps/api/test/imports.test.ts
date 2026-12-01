@@ -280,7 +280,7 @@ async function seeded() {
 }
 
 async function runAll(t: Awaited<ReturnType<typeof seeded>>, importId = 'imp1') {
-  await t.service.start(t.ctx, { importId, asOfDate: '2026-10-31', fileName: 'veri.xlsx', totals: { units: 3, people: 2, balances: 2 } });
+  await t.service.start(t.ctx, { importId, asOfDate: '2026-10-31', fileName: 'veri.xlsx', totals: { units: 3, people: 2, balances: 2 }, privacyNotice: true });
   await t.service.processRows(t.ctx, importId, { units: unitsSheet });
   await t.service.processRows(t.ctx, importId, { people: peopleSheet });
   await t.service.processRows(t.ctx, importId, { balances: balancesSheet });
@@ -554,5 +554,21 @@ describe('aktarim rotalari', () => {
     expect(list.status).toBe(200);
     expect(((await list.json()) as { items: unknown[] }).items).toHaveLength(1);
     expect((await app('observer').request('/api/imports/yok')).status).toBe(404);
+  });
+});
+
+describe('Adim 8-2 - toplu aktarimda KVKK bilgilendirme beyani', () => {
+  it('kisi iceren aktarim beyan olmadan baslamaz; beyan surumuyle saklanir', async () => {
+    const t = await seeded();
+    await expect(
+      t.service.start(t.ctx, { importId: 'imp-kvkk', asOfDate: '2026-10-31', fileName: 'veri.xlsx', totals: { units: 3, people: 2, balances: 0 } }),
+    ).rejects.toThrow(/KVKK/);
+    await expect(
+      t.service.start(t.ctx, { importId: 'imp-kvkk', asOfDate: '2026-10-31', fileName: 'veri.xlsx', totals: { units: 3, people: 2, balances: 0 }, privacyNotice: 'evet' }),
+    ).rejects.toThrow(/KVKK/);
+    // Kisi yoksa beyan istenmez.
+    await t.service.start(t.ctx, { importId: 'imp-units', asOfDate: '2026-10-31', fileName: 'daireler.xlsx', totals: { units: 3, people: 0, balances: 0 } });
+    const job = await t.service.start(t.ctx, { importId: 'imp-kvkk', asOfDate: '2026-10-31', fileName: 'veri.xlsx', totals: { units: 3, people: 2, balances: 0 }, privacyNotice: true });
+    expect(job).toMatchObject({ privacyNotice: { by: 'mgr', version: expect.any(String) } });
   });
 });

@@ -7,6 +7,10 @@ import { type ImportRow, type ImportSheets, type ReportLine, SHEET_KINDS, type S
  * `state.cursor`dan devam edilir, ayni parca tekrar gitse bile ikinci kez yazilmaz.
  */
 
+/** Adim 8-2: kisi aktarimi KVKK beyani (API `IMPORT_PRIVACY_NOTICE_TEXT` ile ayni metin). */
+export const IMPORT_PRIVACY_NOTICE_TEXT =
+  'Aktarılan kişiler, kişisel verilerinin site yönetimince YÖNESİST üzerinde işleneceği konusunda KVKK aydınlatma metni (uygulama içi ve panoya asılan duyuru) ile bilgilendirildi.';
+
 export type ImportRunApi = {
   start: (input: StartImportInput) => Promise<ImportJob>;
   rows: (id: string, kind: SheetKind, rows: ImportRow[]) => Promise<{ results: ImportRowResult[] }>;
@@ -19,6 +23,8 @@ export type ImportPlan = {
   asOfDate: string;
   fileName: string;
   sheets: ImportSheets;
+  /** Adim 8-2: yoneticinin KVKK beyani (kisi sayfasi doluysa zorunlu). */
+  privacyNotice?: boolean;
   /** Kurus; 0/undefined -> girilmez. */
   cash?: number;
   bank?: number;
@@ -54,7 +60,7 @@ export async function runImport(
   const chunks = toChunks(plan.sheets);
   let state = { ...from };
   const totals = Object.fromEntries(SHEET_KINDS.map((k) => [k, plan.sheets[k].length])) as Record<SheetKind, number>;
-  await api.start({ importId: plan.importId, asOfDate: plan.asOfDate, fileName: plan.fileName, totals });
+  await api.start({ importId: plan.importId, asOfDate: plan.asOfDate, fileName: plan.fileName, totals, ...(plan.privacyNotice ? { privacyNotice: true as const } : {}) });
 
   for (let i = state.cursor; i < chunks.length; i++) {
     const chunk = chunks[i]!;

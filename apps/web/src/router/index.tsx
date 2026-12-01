@@ -70,7 +70,9 @@ const LandingPage = lazyPage(() => import('@/pages/public/landing/LandingPage'),
 const KvkkPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'KvkkPage');
 const PrivacyPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'PrivacyPage');
 const TermsPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'TermsPage');
+const DpaPage = lazyPage(() => import('@/pages/public/legal/LegalPage'), 'DpaPage');
 const DemoRequestsPage = lazyPage(() => import('@/pages/platform/demo-requests/DemoRequestsPage'), 'DemoRequestsPage');
+const PlatformLegalPage = lazyPage(() => import('@/pages/platform/legal/PlatformLegalPage'), 'PlatformLegalPage');
 
 /** Tam sayfa (yerlesimsiz) herkese acik ekranlar: parca inerken ortada yukleniyor. */
 function PublicSuspense({ children }: { children: ReactNode }) {
@@ -97,6 +99,8 @@ export const router = createBrowserRouter([
       { path: 'kvkk', element: <PublicSuspense><KvkkPage /></PublicSuspense> },
       { path: 'gizlilik', element: <PublicSuspense><PrivacyPage /></PublicSuspense> },
       { path: 'kullanim-kosullari', element: <PublicSuspense><TermsPage /></PublicSuspense> },
+      // Adim 8-2: veri isleme sozlesmesi taslagi (mobil ilk oturum ekrani bu sayfayi acar; altbilgide listelenmez).
+      { path: 'veri-isleme-sozlesmesi', element: <PublicSuspense><DpaPage /></PublicSuspense> },
       {
         element: <RedirectIfAuthenticated />,
         children: [
@@ -233,6 +237,7 @@ export const router = createBrowserRouter([
                   { path: 'users', element: <PlatformUsersPage /> },
                   { path: 'email-suppressions', element: <PlatformEmailSuppressionsPage /> },
                   { path: 'demo-requests', element: <DemoRequestsPage /> },
+                  { path: 'legal', element: <PlatformLegalPage /> },
                 ],
               },
             ],

@@ -22,6 +22,11 @@ export type ImportJob = TableKeys &
     asOfDate: IsoDate;
     status: ImportStatus;
     totals: { units: number; people: number; balances: number };
+    /**
+     * Adim 8-2: kisi aktariminda yoneticinin KVKK beyani (sakinler aydinlatma metni / pano duyurusu ile
+     * bilgilendirildi). Kisi sayfasi doluysa zorunludur; denetim kaydinda da tutulur.
+     */
+    privacyNotice?: { version: string; text: string; by: string; at: IsoDateTime };
     counts?: ImportCounts;
     completedAt?: IsoDateTime;
     rolledBackAt?: IsoDateTime;

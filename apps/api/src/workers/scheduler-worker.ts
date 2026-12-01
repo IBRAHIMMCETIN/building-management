@@ -35,6 +35,10 @@ import { expoClientFromEnv, pushChannelMode } from '../modules/notifications/pus
 import { type ReceiptCheckResult, checkPushReceipts, createDynamoReceiptStore } from '../modules/notifications/push-receipts.js';
 import { type WhatsAppChannel, createWhatsAppChannelFromEnv } from '../modules/whatsapp/channel.js';
 import { type SubscriptionService, createSubscriptionService } from '../modules/subscriptions/service.js';
+import { installLogMasking } from '../observability/pii.js';
+import { createPrivacyModuleFromEnv } from '../modules/privacy/factory.js';
+import type { PrivacyRequestService } from '../modules/privacy/requests.js';
+import { type Retention, privacyDeadlineCheck } from '../modules/privacy/retention.js';
 
 /**
  * Zamanlanmis gorev worker'i (SQS tuketicisi).
@@ -81,6 +85,11 @@ import { type SubscriptionService, createSubscriptionService } from '../modules/
  *                  (7 / 1 gun), deneme sonu ilk donem, donem faturasi, vade gecince `past_due`, ek
  *                  sure (`graceDays`) dolunca `suspended`, odeme gelince yeniden acilma. Aboneligi
  *                  olmayan (legacy) site `skipped: legacy`. Gun tekrari degisiklik uretmez.
+ *   privacy_retention her gun 04:40 (Adim 8-4, KVKK): site basina saklama sureleri - ayrilan kisinin
+ *                  iletisim / giris verisi (90 gun, bakiye 0), adi (son mali hareketten 10 yil), 1 yildan eski
+ *                  kapi kayitlari ve davetler (TTL ile), kapanistan 2 yil sonra ariza fotograflari (S3).
+ *                  Pasif ve kurulumdaki sitelerde de calisir. Tur sonunda KVKK basvurularinin yasal suresi:
+ *                  `PrivacyRequestsDueSoon` (20. gun) / `PrivacyRequestsOverdue` (30. gun) metrikleri + alarm.
  *   outbox_sweep   5 dakikada bir: esikten (varsayilan 2 dk) eski, hala bekleyen outbox
  *                  kayitlarini relay cekirdegiyle yeniden yayinlar (apartman dongusu yok; tek tur).
  *   push_receipts  saatte bir (:20): mobil bildirimlerin Expo makbuzlari; kapanisindan 15 dk gecmis
@@ -126,6 +135,8 @@ export const JOBS = [
   'subscriptions',
   // Adim 5a: gunluk WhatsApp kotasini asip ertesi gune kayan mesajlar (whatsapp/quota.ts).
   'whatsapp_deferred',
+  // Adim 8-4: KVKK saklama sureleri (site basina) + basvuru sureleri (platform; metrik / alarm).
+  'privacy_retention',
 ] as const;
 export type Job = (typeof JOBS)[number];
 
@@ -238,6 +249,8 @@ export type SchedulerDeps = {
   payouts: Pick<PayoutService, 'detectReturned' | 'processResends'> | null;
   /** P4: platform komisyon faturasi taslaklari (null: online odeme kapali). */
   invoices: Pick<InvoiceService, 'draftPeriod'> | null;
+  /** Adim 8-4: KVKK saklama isi ve basvuru sure ozeti (verilmezse ortamdan kurulur). */
+  privacy: { retention: Pick<Retention, 'runSite'>; requests: Pick<PrivacyRequestService, 'deadlineSummary'> };
   events: EventPublisher;
   /** Outbox suprucusunun deposu (varsayilan DynamoDB). */
   outbox: Pick<OutboxStore, 'listPendingPage' | 'markPublished'>;
@@ -296,6 +309,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     bulkJobs?: SchedulerDeps['bulkJobs'];
     pushReceipts?: SchedulerDeps['pushReceipts'];
     whatsapp?: SchedulerDeps['whatsapp'];
+    privacy?: SchedulerDeps['privacy'];
   } = {};
   const lazyOps: { outbox?: SchedulerDeps['outbox']; auditor?: SchedulerDeps['auditor']; auditChain?: SchedulerDeps['auditChain']; metrics?: MetricsEmitter; fanout?: JobFanout | null } = {};
   const now = overrides.now ?? (() => new Date());
@@ -329,6 +343,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
   const gate = () => (lazy.gate ??= overrides.gate ?? createGateDepartures({ repo: gateRepository, memberships: membershipRepository, now, metrics: metrics(), log }));
   // Zamanlayicida PDF deposu gerekmez (PDF indirmede API uretir).
   const subscriptions = () => (lazy.subscriptions ??= overrides.subscriptions ?? createSubscriptionService({ now, store: undefined }));
+  const privacy = () => (lazy.privacy ??= overrides.privacy ?? createPrivacyModuleFromEnv());
   /** Odeme servisleri tek yapilandirmadan, ilk kullanimda kurulur. */
   function paymentServices() {
     if (lazy.payments !== undefined && lazy.payouts !== undefined && lazy.invoices !== undefined) return;
@@ -561,6 +576,11 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     const site = await core.getSite(apartmentId);
     // Denetim pasif sitelerde de calisir (defter kapanmis olsa da tutarli kalmali).
     if (job === 'ledger_audit') return site ? runAuditTimed(apartmentId) : { apartmentId, status: 'skipped', reason: 'site_missing' };
+    // Adim 8-4: saklama sureleri pasif ve kurulumdaki sitede de islenir (ayrilan kisilerin verisi beklemez).
+    if (job === 'privacy_retention') {
+      if (!site) return { apartmentId, status: 'skipped', reason: 'site_missing' };
+      return { apartmentId, status: 'done', detail: { ...(await privacy().retention.runSite(apartmentId)) } };
+    }
     if (!site || site.status !== 'active') return { apartmentId, status: 'skipped', reason: 'site_inactive' };
     if (isSiteInSetup(site) && !SETUP_ALLOWED_JOBS.includes(job)) return { apartmentId, status: 'skipped', reason: 'site_in_setup' };
     const settings = site.settings;
@@ -701,7 +721,7 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
         return { apartmentId, status: 'done', detail: { date: day, ...r } };
       }
 
-      // Apartman dongusu disinda islenir (runJob); ledger_audit yukarida ayrilir.
+      // Apartman dongusu disinda islenir (runJob); ledger_audit ve privacy_retention yukarida ayrilir.
       case 'outbox_sweep':
       case 'payout_returns':
       case 'push_receipts':
@@ -736,6 +756,14 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
     }
     // Iadeler apartman durumundan bagimsiz (pasif sitedeki iade de tamamlanmali); tek sefer.
     if (message.job === 'ledger_audit' && !message.apartmentId) outcomes.push(await runPlatformChain());
+    // Adim 8-4: KVKK basvurularinin yasal suresi (20. gun uyari, 30. gun gecikme -> metrik + alarm).
+    if (message.job === 'privacy_retention' && !message.apartmentId) {
+      try {
+        outcomes.push({ apartmentId: '_privacy_requests', status: 'done', detail: await privacyDeadlineCheck(privacy().requests, metrics(), log) });
+      } catch (err) {
+        outcomes.push({ apartmentId: '_privacy_requests', status: 'failed', error: errorText(err) });
+      }
+    }
     if (message.job === 'payment_reconcile' && !message.apartmentId) {
       const service = payments();
       if (service) {
@@ -825,4 +853,6 @@ export function createSchedulerWorker(overrides: Partial<SchedulerDeps> = {}) {
 }
 
 /** Lambda giris noktasi (Terraform: handler = "scheduler-worker.handler"). */
+// Adim 8-3: loglarda kisisel veri maskelenir (Lambda giris noktasi).
+installLogMasking();
 export const handler = createSchedulerWorker();

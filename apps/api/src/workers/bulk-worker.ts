@@ -7,6 +7,7 @@ import { createMeterPostingService } from '../modules/meters/posting.js';
 import { createMeterReversalService } from '../modules/meters/reversal.js';
 import { createOwnershipReader } from '../modules/ownership/reader.js';
 import type { SqsBatchResponse, SqsEvent } from './notification-worker.js';
+import { installLogMasking } from '../observability/pii.js';
 
 /**
  * Arka plan toplu is worker'i (SQS `bulk-jobs` tuketicisi).
@@ -64,4 +65,6 @@ export function createBulkWorker(deps: { service?: BulkJobService; log?: Pick<Co
 }
 
 /** Lambda giris noktasi (Terraform: handler = "bulk-worker.handler"). */
+// Adim 8-3: loglarda kisisel veri maskelenir (Lambda giris noktasi).
+installLogMasking();
 export const handler = createBulkWorker();

@@ -5,6 +5,10 @@ import {
   createVerifyAuthChallengeHandler,
   type CustomAuthDeps,
 } from './auth/customAuth/triggers.js';
+import { installLogMasking } from './observability/pii.js';
+
+// Adim 8-3: loglarda kisisel veri maskelenir (giris numarasi dahil).
+installLogMasking();
 
 /**
  * Adim 5a - Cognito ozel dogrulama tetikleyicileri (Terraform: `infra/auth_otp.tf`).

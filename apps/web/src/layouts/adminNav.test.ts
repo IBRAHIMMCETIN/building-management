@@ -18,6 +18,7 @@ describe('yonetim menusu: platform ve apartman ayrimi', () => {
       '/admin/users',
       '/admin/email-suppressions',
       '/admin/demo-requests',
+      '/admin/legal',
       '/admin/audit',
     ]);
     for (const p of ['/admin', '/admin/units', '/admin/finance', '/admin/announcements', '/admin/import', '/admin/settings']) {

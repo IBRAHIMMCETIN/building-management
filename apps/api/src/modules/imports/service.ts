@@ -53,6 +53,11 @@ import type { ImportCounts, ImportItem, ImportJob, ImportKind, ImportOutcome } f
 
 export type ImportsContext = { apartmentId: string; userId: string; role: Role };
 
+/** Adim 8-2: kisi aktarimi KVKK beyani (web onay kutusu ayni metni gosterir). */
+export const IMPORT_PRIVACY_NOTICE_VERSION = '2026-12-01';
+export const IMPORT_PRIVACY_NOTICE_TEXT =
+  'Aktarılan kişiler, kişisel verilerinin site yönetimince YÖNESİST üzerinde işleneceği konusunda KVKK aydınlatma metni (uygulama içi ve panoya asılan duyuru) ile bilgilendirildi.';
+
 export class ImportError extends Error {
   readonly code: 'not_found' | 'conflict';
   readonly httpStatus: 404 | 409;
@@ -343,6 +348,11 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
     const fileName = optString(o, 'fileName', 200) ?? 'aktarim';
     const totalsRaw = asObject(o.totals ?? {}, 'totals');
     const n = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_ROWS ? v : 0);
+    const totals = { units: n(totalsRaw.units), people: n(totalsRaw.people), balances: n(totalsRaw.balances) };
+    // Adim 8-2: kisi aktariminda KVKK beyani zorunlu (yonetici sakinleri bilgilendirdigini beyan eder).
+    if (totals.people > 0 && o.privacyNotice !== true) {
+      throw new ValidationError('Kişi aktarımı için sakinlerin KVKK aydınlatma metniyle bilgilendirildiğini onaylayın', 'privacyNotice');
+    }
     const existing = await repo.getJob(ctx.apartmentId, importId);
     if (existing) {
       if (existing.asOfDate !== asOfDate) throw new ImportError('conflict', 'Bu aktarim kimligi farkli bir devir tarihiyle baslatilmis');
@@ -357,7 +367,8 @@ export function createImportsService(overrides: Partial<ImportsServiceDeps> & Pi
       fileName,
       asOfDate,
       status: 'in_progress',
-      totals: { units: n(totalsRaw.units), people: n(totalsRaw.people), balances: n(totalsRaw.balances) },
+      totals,
+      ...(totals.people > 0 ? { privacyNotice: { version: IMPORT_PRIVACY_NOTICE_VERSION, text: IMPORT_PRIVACY_NOTICE_TEXT, by: ctx.userId, at: ts } } : {}),
       createdAt: ts,
       createdBy: ctx.userId,
       updatedAt: ts,

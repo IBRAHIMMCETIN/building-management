@@ -60,6 +60,12 @@ locals {
       cron        = "cron(15 6 * * ? *)"
       description = "Her gun 06:15 - abonelik durum makinesi: deneme bitisi, donem faturasi, gecikme ve askiya alma"
     }
+    # Adim 8-4 (KVKK): saklama sureleri (ayrilan kisi iletisim / ad, kapi kayitlari, davetler, ariza fotograflari)
+    # ve basvuru sureleri (20. gun uyari, 30. gun gecikme -> PrivacyRequestsOverdue alarmi, operations.tf).
+    privacy_retention = {
+      cron        = "cron(40 4 * * ? *)"
+      description = "Her gun 04:40 - KVKK saklama sureleri (anonimlestirme, TTL ile silme) ve basvuru sureleri"
+    }
   }
 
   # Mobil bildirim (push_channel = expo): Expo push makbuzlari; olu cihazlar (DeviceNotRegistered)
@@ -273,6 +279,32 @@ data "aws_iam_policy_document" "scheduler_worker" {
       resources = statement.value
     }
   }
+  # Adim 8-4 (privacy_retention): ayrilan kisinin giris hesabini silme. Platform yoneticisi grubundaki
+  # hesaba dokunulmaz (once grup okunur). Yalnizca bu havuz; olusturma / nitelik yazma yok.
+  statement {
+    sid       = "PrivacyLoginErasure"
+    actions   = ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminListGroupsForUser"]
+    resources = [aws_cognito_user_pool.main.arn]
+  }
+
+  # Adim 8-4: kapanistan 2 yil sonra ariza fotograflari (yalnizca talep klasorleri; listeleme onek sinirli).
+  statement {
+    sid       = "PrivacyTicketPhotoPurge"
+    actions   = ["s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.documents.arn}/apartments/*/tickets/*"]
+  }
+
+  statement {
+    sid       = "PrivacyTicketPhotoList"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.documents.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["apartments/*/tickets/*"]
+    }
+  }
+
   # P4: transfer talimati aninda aktarim alicisini COZME (Encrypt yok); yalnizca payment-payee baglamiyla.
   dynamic "statement" {
     for_each = local.payments_enabled ? [local.payee_kms_key_arn] : []
@@ -321,6 +353,9 @@ resource "aws_lambda_function" "scheduler_worker" {
       BULK_JOBS_QUEUE_URL = aws_sqs_queue.bulk_jobs.url
       # Adim 2-2: ledger_audit site basina mesajlarla (fan-out) ayni kuyruga.
       SCHEDULED_JOBS_QUEUE_URL = aws_sqs_queue.jobs.url
+      # Adim 8-4: privacy_retention (giris hesabi silme, ariza fotografi silme).
+      COGNITO_USER_POOL_ID = aws_cognito_user_pool.main.id
+      DOCUMENTS_BUCKET     = aws_s3_bucket.documents.id
     }, local.payments_env, local.push_env, local.whatsapp_env, local.whatsapp_quota_env)
   }
 

@@ -1,6 +1,7 @@
 import { ROLE_LABELS } from '@bm/shared/roles';
 import { useRouter } from 'expo-router';
-import { ArrowLeftRight, BellRing, LogOut, UserRound } from '@/components/icons';
+import { ArrowLeftRight, BellRing, LogOut, ShieldCheck, UserRound } from '@/components/icons';
+import { WebLinkButton } from '@/components/WebLinkButton';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText, Button, Card, CardTitle, Screen } from '@/components/ui';
@@ -75,6 +76,18 @@ export function AccountScreen({ showTitle = true }: { showTitle?: boolean }) {
         <Card>
           <CardTitle icon={<BellRing size={20} color={colors.muted} aria-hidden />}>Bildirimler</CardTitle>
           <PushDeviceStatus />
+        </Card>
+      )}
+
+      {/* Adim 8-5: KVKK - metinler, verilerimi indir, basvuru (web Hesabım'daki "Kişisel verilerim"). */}
+      {user.apartmentId && user.role && (
+        <Card>
+          <CardTitle icon={<ShieldCheck size={20} color={colors.muted} aria-hidden />}>Kişisel verilerim</CardTitle>
+          <AppText variant="small" tone="muted">
+            Okuduğunuz metinler, verilerinizi indirme (PDF + JSON) ve düzeltme / silme başvurusu web uygulamasındaki Hesabım sayfasındadır. Veri
+            sorumlusu site yönetimidir; başvurular en geç 30 günde yanıtlanır.
+          </AppText>
+          <WebLinkButton variant="secondary" label="Kişisel verilerim (web)" path={isResident ? '/app/account#kisisel-verilerim' : '/admin/account#kisisel-verilerim'} />
         </Card>
       )}
 

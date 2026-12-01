@@ -11,6 +11,7 @@ import { PhoneChangeError, type PhoneChangeService } from './phoneChange.js';
 import { PhoneInUseError } from '../identity/phoneIdentity.js';
 import { type SiteFeatureReader, featureAllowed, featureDisabledBody } from '../features/guard.js';
 import type { FeatureKey } from '../features/catalog.js';
+import type { LegalService } from '../privacy/acks.js';
 
 type MeEnv = { Variables: { identity: AuthIdentity } };
 
@@ -30,6 +31,8 @@ export type MeRoutesDeps = {
   features?: SiteFeatureReader;
   /** Adim 5b: kullanicinin kendi giris numarasi degisikligi (WhatsApp koduyla); verilmezse uclar yok. */
   phone?: PhoneChangeService;
+  /** Adim 8-2: ilk oturum / esasli metin degisikligi onaylari; verilmezse uclar yok. */
+  legal?: LegalService;
 };
 
 /**
@@ -39,6 +42,8 @@ export type MeRoutesDeps = {
  * Buradan hicbir apartman verisi donmez; yalnizca kullanicinin kendi yetkileri.
  *
  *   GET /contexts  -> { userId, isPlatformAdmin, active, contexts[] }
+ *   GET  /legal              -> { audience, siteName?, pending[{ key, version, acknowledgement }], acknowledgements[] }
+ *   POST /legal/acknowledge    { documents: [{ key, version }], channel?: web|mobile } (Adim 8-2; 409 legal_version_outdated)
  *   GET /notification-preferences -> { email: { enabled, <kategori>? }, push: { enabled, <kategori>? } }
  *                                   (kayit yoksa varsayilan: hepsi acik)
  *   PUT /notification-preferences   { email?: { enabled?, <kategori>? }, push?: { enabled?, <kategori>? } }
@@ -69,7 +74,7 @@ export type MeRoutesDeps = {
  * ister (yoksa Authorization'daki token denenir). Basarili kurulumdan sonra istemci token'i
  * yenilemelidir (`mfa_enabled` claim'i).
  */
-export function meRoutes({ identify, service, preferences, devices, mfa, features, phone }: MeRoutesDeps) {
+export function meRoutes({ identify, service, preferences, devices, mfa, features, phone, legal }: MeRoutesDeps) {
   const r = new Hono<MeEnv>();
   r.onError((err, c) => {
     if (err instanceof PhoneChangeError) {
@@ -112,6 +117,20 @@ export function meRoutes({ identify, service, preferences, devices, mfa, feature
     c.header('cache-control', 'no-store');
     return c.json(await service.contexts(c.get('identity')));
   });
+
+  // Adim 8-2: aktif baglamda (site + rol) bekleyen aydinlatma okundusu / kosul kabulu. Platform yoneticisi,
+  // destek oturumu ve kurulum yetkisinde bos doner. Onay site bazindadir (veri sorumlusu site yonetimi).
+  if (legal) {
+    r.get('/legal', async (c) => {
+      c.header('cache-control', 'no-store');
+      return c.json(await legal.status(c.get('identity')));
+    });
+    r.post('/legal/acknowledge', async (c) => {
+      const body = await c.req.json().catch(() => undefined);
+      c.header('cache-control', 'no-store');
+      return c.json(await legal.acknowledge(c.get('identity'), body));
+    });
+  }
 
   if (preferences) {
     r.use('/notification-preferences', residentFeature('resident.notificationPrefs'));

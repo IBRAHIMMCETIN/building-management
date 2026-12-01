@@ -5,6 +5,8 @@ import { BrandMark } from '@/components/BrandMark';
 import { ContextSwitchDialog, useCanSwitchContext } from '@/components/context/ContextSwitcher';
 import { MfaGraceBanner } from '@/components/MfaGraceBanner';
 import { FeatureRedirectBanner } from '@/components/features/FeatureDisabledNotice';
+import { LegalDraftBanner } from '@/components/legal/LegalDraftBanner';
+import { LegalGate } from '@/components/legal/LegalGate';
 import { SetupModeBanner } from '@/components/setup/SetupModeBanner';
 import { SupportBanner } from '@/components/support/SupportBanner';
 import { SubscriptionBanner } from '@/components/subscription/SubscriptionBanner';
@@ -68,10 +70,13 @@ const DESKTOP_QUERY = '(min-width: 48rem)';
 
 /** Adim 1: menu, rota ve ekranlar aktif sitenin ozellik anahtarlarini bu saglayicidan okur. */
 export function AdminLayout() {
+  // Adim 8-2: ilk oturumda / esasli metin degisikliginde aydinlatma ve (yoneticide) kosul kabulu.
   return (
-    <SiteFeaturesProvider>
-      <AdminShell />
-    </SiteFeaturesProvider>
+    <LegalGate>
+      <SiteFeaturesProvider>
+        <AdminShell />
+      </SiteFeaturesProvider>
+    </LegalGate>
   );
 }
 
@@ -137,6 +142,7 @@ function AdminShell() {
         </header>
         <SupportBanner />
         <SetupModeBanner />
+        <LegalDraftBanner />
         <MfaGraceBanner />
         <SubscriptionBanner />
         <main className="mx-auto w-full min-w-0 max-w-page flex-1 px-4 py-8 md:px-8">

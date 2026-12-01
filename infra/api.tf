@@ -151,6 +151,14 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_cognito_user_pool.main.arn]
   }
 
+  # Adim 8-4: yoneticinin gerekceli, iki adimli elle anonimlestirmesi (KVKK silme talebi): ayrilan kisinin
+  # giris hesabi (baska sitede yetkisi yoksa; platform yoneticisi grubu asla). Yalnizca bu havuz.
+  statement {
+    sid       = "PrivacyLoginErasure"
+    actions   = ["cognito-idp:AdminDeleteUser"]
+    resources = [aws_cognito_user_pool.main.arn]
+  }
+
   # Online odeme: yalnizca saglayici anahtari secret'ini okuma (yazma/listeleme YOK).
   # AWS yonetimli anahtarla (aws/secretsmanager) sifreli oldugu icin ayrica KMS yetkisi gerekmez.
   dynamic "statement" {

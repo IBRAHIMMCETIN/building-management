@@ -27,9 +27,10 @@ import { INVITE_COOLDOWN_DAYS, type InviteStore, createDynamoInviteStore } from 
  * > sirada (kota nedeniyle ertesi gun) > davet edilmedi.
  */
 
-export const INVITE_ATTESTATION_VERSION = '2026-11-30';
+// Adim 8-2: beyana KVKK aydinlatmasi eklendi (surum yukseldi; eski beyanlar denetimde kendi surumuyle kalir).
+export const INVITE_ATTESTATION_VERSION = '2026-12-01';
 export const INVITE_ATTESTATION_TEXT =
-  'Sakinler YÖNESİST’e geçiş ve WhatsApp ile davet mesajı gönderileceği konusunda bilgilendirildi; WhatsApp ile iletişime onay verdiler.';
+  'Sakinler YÖNESİST’e geçiş, kişisel verilerinin site yönetimince işlenmesi (KVKK aydınlatma metni; panoya asılan duyuru) ve WhatsApp ile davet mesajı gönderileceği konusunda bilgilendirildi; WhatsApp ile iletişime onay verdiler.';
 export const INVITE_BATCH_MAX = 50;
 
 export type InviteStatus = 'logged_in' | 'read' | 'delivered' | 'sent' | 'failed' | 'queued' | 'not_invited' | 'no_phone';
