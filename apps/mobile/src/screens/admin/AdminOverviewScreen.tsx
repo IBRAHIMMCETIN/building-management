@@ -42,7 +42,7 @@ export function AdminOverviewScreen() {
     <Screen title="Özet" refreshing={refreshing} onRefresh={() => void refresh()}>
       {canWrite && (
         <View style={styles.actions}>
-          <Button variant="secondary" icon={Receipt} label="Gider ekle" onPress={() => router.push('/admin/finance')} />
+          <Button variant="secondary" icon={Receipt} label="Gider ekle" onPress={() => router.push('/admin/expense/new')} />
           <Button variant="secondary" icon={Megaphone} label="Duyuru yayınla" onPress={() => router.push('/admin/announcement/new')} />
         </View>
       )}
@@ -171,7 +171,12 @@ function PendingCard({ finance, board, plans }: PendingProps) {
   const items = buildPendingItems({ dashboard: finance.data, board: board.data, planRequestsPending: plans?.data });
   const failed = [finance.isError ? 'finans' : null, board.isError ? 'talepler' : null, plans?.isError ? 'yapılandırma talepleri' : null].filter(Boolean);
 
-  const open = (item: PendingItem) => (item.target.kind === 'tab' ? router.push(item.target.href) : openWeb(item.target.path));
+  const open = (item: PendingItem) => {
+    const t = item.target;
+    if (t.kind === 'web') openWeb(t.path);
+    else if (t.params) router.push({ pathname: t.href, params: t.params });
+    else router.push(t.href);
+  };
 
   return (
     <Card>

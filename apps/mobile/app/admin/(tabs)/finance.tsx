@@ -1,13 +1,10 @@
-import { AdminSectionScreen } from '@/screens/admin/AdminSectionScreen';
+import { useLocalSearchParams } from 'expo-router';
+import { parseFinanceTab } from '@/lib/admin/finance';
+import { AdminFinanceScreen } from '@/screens/admin/finance/AdminFinanceScreen';
 
-// F1-4 / F1-5 ile yerel Finans ekrani (fisli gider, banka satiri ve mahsup talebi onaylari) gelir.
+/** `?tab=approvals`: Özet bekleyen isleri (banka satiri, mahsup talebi) Onaylar bolumunu acar. */
 export default function AdminFinance() {
-  return (
-    <AdminSectionScreen
-      title="Finans"
-      description="Fiş fotoğraflı gider ekleme, banka satırı eşleştirme ve mahsup talebi onayları."
-      webPath="/admin/finance"
-      webLabel="Finansı web'de aç"
-    />
-  );
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const initial = parseFinanceTab(tab);
+  return <AdminFinanceScreen key={initial} initialTab={initial} />;
 }

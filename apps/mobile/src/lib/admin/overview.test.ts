@@ -35,8 +35,8 @@ describe('bekleyen isler', () => {
       board: { overdueCount: 0, urgentOpenCount: 2 },
     });
     const target = (key: string) => items.find((i) => i.key === key)?.target;
-    expect(target('bank_unmatched')).toEqual({ kind: 'tab', href: '/admin/finance' });
-    expect(target('offset_requests_pending')).toEqual({ kind: 'tab', href: '/admin/finance' });
+    expect(target('bank_unmatched')).toEqual({ kind: 'tab', href: '/admin/finance', params: { tab: 'approvals' } });
+    expect(target('offset_requests_pending')).toEqual({ kind: 'tab', href: '/admin/finance', params: { tab: 'approvals' } });
     expect(target('tickets_urgent')).toEqual({ kind: 'tab', href: '/admin/operations' });
     expect(target('periods_unclosed')).toEqual({ kind: 'web', path: '/admin/finance' });
     expect(target('yeni_is')).toEqual({ kind: 'web', path: '/admin/finance' });

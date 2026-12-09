@@ -90,7 +90,7 @@ describe('AdminOverviewScreen', () => {
   it('bekleyen is: mobil sekmeye gider veya web panelini acar', async () => {
     await renderApp(<AdminOverviewScreen />, { email: MANAGER, withUnit: false, routes: routes() });
     await fireEvent.press(await screen.findByRole('button', { name: 'Eşleşmemiş banka satırı' }));
-    expect(mockPush).toHaveBeenCalledWith('/admin/finance');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/admin/finance', params: { tab: 'approvals' } });
     await fireEvent.press(screen.getByRole('link', { name: 'Kapatılmamış geçmiş ay' }));
     expect(openInAppBrowser).toHaveBeenCalledWith('https://web.test/admin/finance');
     await fireEvent.press(screen.getByRole('button', { name: 'Süresi geçen talep' }));

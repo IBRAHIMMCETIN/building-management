@@ -1,12 +1,13 @@
 import { OFFICE_ROLES, type Role } from '@bm/shared/roles';
 import type { DemoHandler } from '../demoApi';
-import { bodyOf, fail, ok } from './types';
+import { bodyOf, demoUploadUrl, fail, ok } from './types';
 
 /*
  * DEMO: mobil yonetim paneli (apartman yoneticisi, yonetim firmasi, denetci). F1-2 Özet kaynaklari
  * (finans genel bakis, talep panosu, bekleyen yapilandirma talepleri); F1-3 talepler (ayrinti, gorevli
  * atama, durum gecisi, yorum) ve duyurular (liste, olustur, duzenle, yayinla, arsivle, WhatsApp
- * ozeti). Yazma uclari denetciye 403 doner (API ile ayni). Gercek veri DEGILDIR. Yonetim rolu
+ * ozeti); F1-4 finans (kasa / banka, gider kalemleri, giderler + fis yukleme, banka satiri
+ * eslestirme, mahsup talepleri). Yazma uclari denetciye 403 doner (API ile ayni). Gercek veri DEGILDIR. Yonetim rolu
  * disindaki istekler sonraki isleyicilere birakilir (gorevlinin /api/tickets uclari: demo/work.ts).
  */
 
@@ -73,9 +74,40 @@ function seedAnnouncements(now: Date): Json[] {
   ];
 }
 
+const FUNDS = [
+  { accountId: 'cash', name: 'Kasa', type: 'cash', balance: 1_250_000 },
+  { accountId: 'bank-1', name: 'Ziraat Bankası', type: 'bank', balance: 48_730_050 },
+];
+const EXPENSE_ACCOUNTS = [
+  { accountId: 'exp-clean', type: 'expense', name: 'Temizlik', status: 'active', balance: 0 },
+  { accountId: 'exp-elevator', type: 'expense', name: 'Asansör bakımı', status: 'active', balance: 0 },
+  { accountId: 'exp-electric', type: 'expense', name: 'Ortak alan elektriği', status: 'active', balance: 0 },
+];
+
+function seedExpenses(now: Date): Json[] {
+  const day = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString().slice(0, 10);
+  return [
+    { expenseId: 'ex-3', expenseAccountId: 'exp-elevator', creditAccountId: 'bank-1', amount: 450_000, date: day(1), description: 'Asansör aylık bakım', supplier: 'Kone', invoice: { fileName: 'fatura.pdf' }, transactionId: 'tx-ex-3', createdAt: now.toISOString(), createdBy: 'demo' },
+    { expenseId: 'ex-2', expenseAccountId: 'exp-clean', creditAccountId: 'cash', amount: 85_000, date: day(3), description: 'Temizlik malzemesi', transactionId: 'tx-ex-2', createdAt: now.toISOString(), createdBy: 'demo' },
+  ];
+}
+
+function seedBankLines(now: Date): Json[] {
+  const day = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString().slice(0, 10);
+  const alloc = (unitLabel: string, amount: number) => ({ accountId: `rcv-${unitLabel}`, unitId: 'u-demo-7', liableParty: 'occupant', amount, unitLabel, partyLabel: 'Kiracı', former: false });
+  return [
+    { lineId: 'ln-1', bankAccountId: 'bank-1', statementId: 'st-1', sourceRow: 4, date: day(2), direction: 'in', amount: 150_000, description: 'AIDAT YNS-7K2Q', counterpartyName: 'AYŞE YILMAZ', status: 'unmatched', version: 1, suggestion: { kind: 'reference', confidence: 1, reasons: ['Ödeme referans kodu: YNS-7K2Q (A Blok · Daire 7)'], allocations: [alloc('A Blok · Daire 7', 150_000)] } },
+    { lineId: 'ln-2', bankAccountId: 'bank-1', statementId: 'st-1', sourceRow: 5, date: day(2), direction: 'in', amount: 300_000, description: 'EFT', counterpartyName: 'MEHMET KAYA', status: 'unmatched', version: 1 },
+    { lineId: 'ln-3', bankAccountId: 'bank-1', statementId: 'st-1', sourceRow: 6, date: day(1), direction: 'out', amount: 450_000, description: 'KONE ASANSOR', status: 'unmatched', version: 1 },
+  ];
+}
+
 export function createAdminDemo(): DemoHandler {
   let tickets: Json[] | null = null;
   let announcements: Json[] | null = null;
+  let expenses: Json[] | null = null;
+  let bankLines: Json[] | null = null;
+  let offsetRequests: Json[] | null = null;
   const timeline: Record<string, Json[]> = {};
   let seq = 0;
 
@@ -104,6 +136,56 @@ export function createAdminDemo(): DemoHandler {
     if (method === 'GET' && path === '/api/finance/plan-requests') {
       if (!write) return denied();
       return ok({ items: [{ requestId: 'pr-1', status: 'pending' }], pendingCount: 1 });
+    }
+
+    // --- Finans (F1-4)
+    expenses ??= seedExpenses(now);
+    bankLines ??= seedBankLines(now);
+    offsetRequests ??= [{ requestId: 'or-1', userId: 'mock-resident', unitId: 'u-demo-7', sourceAccountId: 'rcv-adv', targetAccountId: 'rcv-occ', amount: 75_000, note: 'Fazla ödememi aidata sayın', status: 'pending', createdAt: now.toISOString() }];
+    const es = expenses;
+    const ls = bankLines;
+    const ors = offsetRequests;
+    if (method === 'GET' && path === '/api/finance/summary') {
+      const cash = FUNDS[0]?.balance ?? 0;
+      const bank = FUNDS[1]?.balance ?? 0;
+      return ok({ asOf: now.toISOString().slice(0, 10), cash, bank, totalFunds: cash + bank, receivables: 6_120_000, overdue: 4_275_000, overdueUnitCount: 17, fundsAccounts: FUNDS });
+    }
+    if (method === 'GET' && path === '/api/finance/accounts') return ok({ items: EXPENSE_ACCOUNTS });
+    if (method === 'GET' && path === '/api/finance/expenses') return ok({ items: es, pageTotal: es.reduce((s, e) => s + Number(e.amount), 0) });
+    if (method === 'POST' && path === '/api/documents/invoice-uploads') {
+      if (!write) return denied();
+      const id = `inv-${++seq}`;
+      return { status: 201, body: { uploadId: id, fileName: String(body.fileName ?? 'fis.jpg'), uploadUrl: demoUploadUrl(id), method: 'PUT', headers: { 'Content-Type': String(body.contentType ?? 'image/jpeg') }, maxBytes: 10_485_760, expiresAt: new Date(now.getTime() + 300_000).toISOString() } };
+    }
+    if (method === 'POST' && path === '/api/finance/expenses') {
+      if (!write) return denied();
+      const replay = es.find((e) => e.idempotencyKey === body.idempotencyKey);
+      if (replay) return ok({ replayed: true, expense: replay });
+      const e = { expenseId: `ex-new-${++seq}`, transactionId: `tx-new-${seq}`, idempotencyKey: body.idempotencyKey, expenseAccountId: body.expenseAccountId, creditAccountId: body.creditAccountId, amount: body.amount, date: body.date, description: body.description, ...(body.supplier ? { supplier: body.supplier } : {}), ...(body.invoiceUpload ? { invoice: { fileName: (body.invoiceUpload as Json).fileName } } : {}), createdAt: now.toISOString(), createdBy: claims.sub };
+      es.unshift(e);
+      return { status: 201, body: { replayed: false, expense: e } };
+    }
+    if (/^\/api\/documents\/invoices\/by-transaction\//.test(path)) return fail(404, 'not_found', 'Demo modunda fatura dosyası yok.');
+    if (method === 'GET' && path === '/api/bank/accounts') return ok({ items: [{ accountId: 'bank-1', name: 'Ziraat Bankası', balance: 48_730_050, system: false }] });
+    if (method === 'GET' && path === '/api/bank/queue') return ok({ items: ls.filter((l) => l.status === 'unmatched') });
+    const bl = /^\/api\/bank\/lines\/([^/]+)\/(suggestions|match|ignore)$/.exec(path);
+    if (bl) {
+      const line = ls.find((l) => l.lineId === bl[1]);
+      if (!line) return fail(404, 'not_found', 'Satır bulunamadı.');
+      if (bl[2] === 'suggestions') return ok({ line, suggestions: line.suggestion ? [line.suggestion] : [] });
+      if (!write) return denied();
+      if (Number(body.expectedVersion) !== line.version) return fail(409, 'precondition', 'Satır bu arada değişti; ekranı yenileyin.');
+      Object.assign(line, { status: bl[2] === 'match' ? 'matched' : 'ignored', version: Number(line.version) + 1 });
+      return ok({ replayed: false, line });
+    }
+    if (method === 'GET' && path === '/api/finance/offset-requests') return ok({ items: ors.filter((r) => r.status === 'pending') });
+    const orq = /^\/api\/finance\/offset-requests\/([^/]+)\/(approve|reject)$/.exec(path);
+    if (orq) {
+      if (!write) return denied();
+      const r = ors.find((x) => x.requestId === orq[1]);
+      if (!r || r.status !== 'pending') return fail(409, 'conflict', 'Talep zaten sonuçlandırılmış.');
+      Object.assign(r, { status: orq[2] === 'approve' ? 'approved' : 'rejected', decision: { at: now.toISOString(), by: claims.sub, reason: String(body.reason ?? 'Onaylandı') } });
+      return { status: orq[2] === 'approve' ? 201 : 200, body: { request: r, offset: { offsetId: `of-${++seq}` } } };
     }
 
     // --- Site / bloklar / daireler

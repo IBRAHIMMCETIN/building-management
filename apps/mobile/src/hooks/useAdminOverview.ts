@@ -20,6 +20,13 @@ export const adminKeys = {
   announcement: (apt: string, id: string) => [...adminKeys.announcements(apt), id] as const,
   announcementWhatsApp: (apt: string, id: string) => [...adminKeys.announcements(apt), id, 'whatsapp'] as const,
   blocks: (apt: string) => [...adminKeys.all(apt), 'blocks'] as const,
+  summary: (apt: string) => [...adminKeys.all(apt), 'finance-summary'] as const,
+  accounts: (apt: string, type: string) => [...adminKeys.all(apt), 'accounts', type] as const,
+  expenses: (apt: string) => [...adminKeys.all(apt), 'expenses'] as const,
+  bankAccounts: (apt: string) => [...adminKeys.all(apt), 'bank', 'accounts'] as const,
+  bankQueue: (apt: string, bankAccountId: string) => [...adminKeys.all(apt), 'bank', 'queue', bankAccountId] as const,
+  bankLine: (apt: string, bankAccountId: string, lineId: string) => [...adminKeys.all(apt), 'bank', 'line', bankAccountId, lineId] as const,
+  offsetRequests: (apt: string) => [...adminKeys.all(apt), 'offset-requests', 'pending'] as const,
 };
 
 export function useAdminScope() {

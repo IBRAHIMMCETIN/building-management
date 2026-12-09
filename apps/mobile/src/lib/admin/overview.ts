@@ -26,17 +26,21 @@ export const meterPct = (value: number): number => Math.min(100, Math.max(0, Mat
 
 export type PendingTone = 'danger' | 'warning' | 'info';
 /** Bekleyen isin acildigi yer: mobil sekme veya web paneli sayfasi. */
-export type PendingTarget = { kind: 'tab'; href: '/admin/finance' | '/admin/operations' } | { kind: 'web'; path: string };
+export type PendingTarget =
+  | { kind: 'tab'; href: '/admin/finance' | '/admin/operations'; params?: Record<string, string> }
+  | { kind: 'web'; path: string };
+
+const APPROVALS: PendingTarget = { kind: 'tab', href: '/admin/finance', params: { tab: 'approvals' } };
 export type PendingItem = { key: string; label: string; count: number; tone: PendingTone; target: PendingTarget };
 
 /**
- * Finans `pending` kodlari: banka satiri ve mahsup talebi mobil Finans sekmesinde (F1-5) onaylanir;
+ * Finans `pending` kodlari: banka satiri ve mahsup talebi mobil Finans > Onaylar'da onaylanir;
  * online odeme incelemesi, sayac donemi ve donem kapanisi web panelindedir. Bilinmeyen kod (API'ye
  * yeni is turu eklenirse) genel finans satiri olur, dusurulmez.
  */
 const FINANCE_PENDING: Record<string, { tone: PendingTone; target: PendingTarget }> = {
-  bank_unmatched: { tone: 'warning', target: { kind: 'tab', href: '/admin/finance' } },
-  offset_requests_pending: { tone: 'warning', target: { kind: 'tab', href: '/admin/finance' } },
+  bank_unmatched: { tone: 'warning', target: APPROVALS },
+  offset_requests_pending: { tone: 'warning', target: APPROVALS },
   payment_review: { tone: 'warning', target: { kind: 'web', path: '/admin/finance' } },
   meter_pending: { tone: 'info', target: { kind: 'web', path: '/admin/meters' } },
   periods_unclosed: { tone: 'info', target: { kind: 'web', path: '/admin/finance' } },
