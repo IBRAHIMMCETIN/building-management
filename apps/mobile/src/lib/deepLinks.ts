@@ -49,10 +49,11 @@ export function deepLinkTarget(path: string, area: RoleArea | null): DeepLinkTar
   // Gorevliye atanan / guncellenen talep: dogrudan ayrintisi; digerleri İşlerim.
   if (area === 'staff') return root === 'talepler' && id ? { pathname: '/staff/ticket/[id]', params: { id } } : '/staff';
   if (area === 'panel') return '/panel';
-  // Yonetim (F1-1): ilgili sekme; talep / duyuru ayrinti ekranlari F1-3 ile eklenecek.
+  // Yonetim: talep / duyuru bildirimi dogrudan ayrintiyi acar (F1-3); liste yollari İşlemler bolumu.
   if (area === 'admin') {
     if (root === 'borclar') return '/admin/finance';
-    if (root === 'talepler' || root === 'duyurular') return '/admin/operations';
+    if (root === 'talepler') return id ? { pathname: '/admin/ticket/[id]', params: { id } } : '/admin/operations';
+    if (root === 'duyurular') return id ? { pathname: '/admin/announcement/[id]', params: { id } } : { pathname: '/admin/operations', params: { tab: 'announcements' } };
     return '/admin';
   }
 

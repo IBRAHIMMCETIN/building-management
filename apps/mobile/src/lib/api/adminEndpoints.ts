@@ -324,6 +324,7 @@ export const adminEndpoints = {
   // Duyurular
   announcements: (api: ApiClient, status: AnnouncementStatusFilter, signal?: AbortSignal) =>
     api.get('/api/announcements', { signal, query: { status }, schema: z.object({ items: z.array(announcementSchema) }) }),
+  announcement: (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/api/announcements/${enc(id)}`, { signal, schema: announcementSchema }),
   createAnnouncement: (api: ApiClient, input: CreateAnnouncementInput) => api.post('/api/announcements', input, { schema: announcementSchema }),
   updateAnnouncement: (api: ApiClient, id: string, input: UpdateAnnouncementInput) => api.patch(`/api/announcements/${enc(id)}`, input, { schema: announcementSchema }),
   approveAnnouncement: (api: ApiClient, id: string, version: number) => api.post(`/api/announcements/${enc(id)}/approve`, { version }, { schema: announcementSchema }),

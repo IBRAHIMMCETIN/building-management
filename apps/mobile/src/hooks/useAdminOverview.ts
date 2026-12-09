@@ -16,6 +16,10 @@ export const adminKeys = {
   dashboard: (apt: string) => [...adminKeys.all(apt), 'finance-dashboard'] as const,
   board: (apt: string) => [...adminKeys.all(apt), 'ticket-board'] as const,
   planRequests: (apt: string) => [...adminKeys.all(apt), 'plan-requests', 'pending'] as const,
+  announcements: (apt: string) => [...adminKeys.all(apt), 'announcements'] as const,
+  announcement: (apt: string, id: string) => [...adminKeys.announcements(apt), id] as const,
+  announcementWhatsApp: (apt: string, id: string) => [...adminKeys.announcements(apt), id, 'whatsapp'] as const,
+  blocks: (apt: string) => [...adminKeys.all(apt), 'blocks'] as const,
 };
 
 export function useAdminScope() {

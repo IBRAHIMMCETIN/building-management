@@ -6,6 +6,7 @@
 export type { LucideIcon } from 'lucide-react-native';
 
 export { default as AlarmClock } from 'lucide-react-native/icons/alarm-clock';
+export { default as Archive } from 'lucide-react-native/icons/archive';
 export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
 export { default as ArrowLeftRight } from 'lucide-react-native/icons/arrow-left-right';
 export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
@@ -66,6 +67,7 @@ export { default as QrCode } from 'lucide-react-native/icons/qr-code';
 export { default as Receipt } from 'lucide-react-native/icons/receipt';
 export { default as ReceiptText } from 'lucide-react-native/icons/receipt-text';
 export { default as Scale } from 'lucide-react-native/icons/scale';
+export { default as Save } from 'lucide-react-native/icons/save';
 export { default as ScanFace } from 'lucide-react-native/icons/scan-face';
 export { default as ScanLine } from 'lucide-react-native/icons/scan-line';
 export { default as Search } from 'lucide-react-native/icons/search';

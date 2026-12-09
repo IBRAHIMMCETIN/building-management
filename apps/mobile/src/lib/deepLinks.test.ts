@@ -28,9 +28,12 @@ describe('bildirim baglantilari (push data.url)', () => {
     expect(deepLinkTarget('/talepler/tk-1', 'panel')).toBe('/panel');
   });
 
-  it('yonetim: ilgili sekmeye gider', () => {
-    expect(deepLinkTarget('/talepler/tk-1', 'admin')).toBe('/admin/operations');
-    expect(deepLinkTarget('/duyurular', 'admin')).toBe('/admin/operations');
+  it('yonetim: talep / duyuru ayrintisi dogrudan; listeler ve digerleri ilgili sekme', () => {
+    expect(deepLinkTarget('/talepler/tk-1', 'admin')).toEqual({ pathname: '/admin/ticket/[id]', params: { id: 'tk-1' } });
+    expect(deepLinkTarget('/talepler', 'admin')).toBe('/admin/operations');
+    expect(deepLinkTarget('/duyurular/an%201', 'admin')).toEqual({ pathname: '/admin/announcement/[id]', params: { id: 'an 1' } });
+    expect(deepLinkTarget('/duyurular', 'admin')).toEqual({ pathname: '/admin/operations', params: { tab: 'announcements' } });
+    expect(deepLinkTarget('/duyurular/%E0%A4%A', 'admin')).toEqual({ pathname: '/admin/operations', params: { tab: 'announcements' } });
     expect(deepLinkTarget('/borclar', 'admin')).toBe('/admin/finance');
     expect(deepLinkTarget('/oylamalar/p-1', 'admin')).toBe('/admin');
     for (const root of DEEP_LINK_ROOTS) expect(deepLinkTarget(`/${root}`, 'admin')).not.toBeNull();

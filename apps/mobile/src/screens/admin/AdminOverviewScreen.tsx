@@ -43,7 +43,7 @@ export function AdminOverviewScreen() {
       {canWrite && (
         <View style={styles.actions}>
           <Button variant="secondary" icon={Receipt} label="Gider ekle" onPress={() => router.push('/admin/finance')} />
-          <Button variant="secondary" icon={Megaphone} label="Duyuru yayınla" onPress={() => router.push('/admin/operations')} />
+          <Button variant="secondary" icon={Megaphone} label="Duyuru yayınla" onPress={() => router.push('/admin/announcement/new')} />
         </View>
       )}
       <FinanceCards q={finance} />

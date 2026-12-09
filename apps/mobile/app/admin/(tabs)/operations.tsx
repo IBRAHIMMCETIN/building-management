@@ -1,13 +1,10 @@
-import { AdminSectionScreen } from '@/screens/admin/AdminSectionScreen';
+import { useLocalSearchParams } from 'expo-router';
+import { parseOperationsTab } from '@/lib/admin/operations';
+import { AdminOperationsScreen } from '@/screens/admin/AdminOperationsScreen';
 
-// F1-3 ile yerel İşlemler ekrani (talepler, gorevli atama, duyuru yayinlama) gelir.
+/** `?tab=announcements`: duyuru bildirimi / Özet hizli islemi Duyurular bolumunu acar. */
 export default function AdminOperations() {
-  return (
-    <AdminSectionScreen
-      title="İşlemler"
-      description="Arıza / talep takibi, görevliye atama ve duyuru yayınlama."
-      webPath="/admin/tickets"
-      webLabel="Talepleri web'de aç"
-    />
-  );
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const initial = parseOperationsTab(tab);
+  return <AdminOperationsScreen key={initial} initialTab={initial} />;
 }

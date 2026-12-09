@@ -102,7 +102,11 @@ describe('korumali ekranlar ve bildirim baglantilari', () => {
     expect(screen.queryByText('Salt okunur')).toBeNull();
 
     await act(() => router.push('/talepler/tk-41'));
-    await expectPath(result, '/admin/operations');
+    await expectPath(result, '/admin/ticket/tk-41');
+    expect(await screen.findByText('B Blok asansörü katlar arasında duruyor', {}, { timeout: 5000 })).toBeTruthy();
+    await act(() => router.push('/duyurular/an-adm-1'));
+    await expectPath(result, '/admin/announcement/an-adm-1');
+    expect(await screen.findByText('Su kesintisi', {}, { timeout: 5000 })).toBeTruthy();
     await act(() => router.push('/borclar'));
     await expectPath(result, '/admin/finance');
 

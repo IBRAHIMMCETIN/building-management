@@ -7,7 +7,7 @@ export const unstable_settings = { initialRouteName: '(tabs)' };
 
 /**
  * Yonetim paneli (apartman yoneticisi, yonetim firmasi, denetci): sekmeler + ustune acilan ayrinti
- * ekranlari (talep / duyuru / gider / onay ayrintilari F1-3...F1-5 ile eklenir).
+ * ekranlari (F1-3: talep ve duyuru ayrintilari, duyuru formu; gider / onay F1-4 / F1-5).
  */
 export default function AdminLayout() {
   const { colors } = useTheme();
@@ -15,6 +15,10 @@ export default function AdminLayout() {
     <Stack screenOptions={{ ...headerOptions(colors), contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="account" options={{ title: 'Hesabım' }} />
+      <Stack.Screen name="ticket/[id]" options={{ title: 'Talep' }} />
+      <Stack.Screen name="announcement/new" options={{ title: 'Yeni duyuru' }} />
+      <Stack.Screen name="announcement/[id]/index" options={{ title: 'Duyuru' }} />
+      <Stack.Screen name="announcement/[id]/edit" options={{ title: 'Duyuruyu düzenle' }} />
     </Stack>
   );
 }

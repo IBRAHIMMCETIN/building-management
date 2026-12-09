@@ -1,6 +1,7 @@
 import type { ReadingItemInput } from '@bm/shared/api/meterReadings';
 import type { EstimateInput } from '@bm/shared/api/tickets';
 import type { CompleteTaskInput } from '@bm/shared/api/work';
+import { OFFICE_ROLES, type Role } from '@bm/shared/roles';
 import type { TicketPriority, TransitionAction } from '@bm/shared/tickets/model';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -28,11 +29,17 @@ export const readingKeys = {
   sheet: (apt: string, periodId: string) => [...readingKeys.all(apt), 'sheet', periodId] as const,
 };
 
+/**
+ * Talep uclarini kullanan roller: bina gorevlisi ve (F1-3) yonetim paneli (apartman yoneticisi,
+ * yonetim firmasi, denetci). Yetki ve gecisleri API belirler (`actions`, `canAssign`, `canEstimate`).
+ */
+const canUseWork = (role: Role | undefined) => role === 'building_staff' || (!!role && (OFFICE_ROLES as readonly Role[]).includes(role));
+
 function useStaff() {
   const { user } = useAuth();
   const { api, rawFetch } = useServices();
   const apt = user?.apartmentId ?? '';
-  return { api, rawFetch, apt, userId: user?.sub ?? '', enabled: !!apt && user?.role === 'building_staff' };
+  return { api, rawFetch, apt, userId: user?.sub ?? '', enabled: !!apt && canUseWork(user?.role) };
 }
 
 export function useStaffTickets(q: TicketListQuery) {
@@ -55,10 +62,15 @@ export function useStaffTask(id: string) {
   return useQuery({ queryKey: workKeys.task(apt, id), queryFn: ({ signal }) => workEndpoints.task(api, id, signal).then((r) => r.task), enabled: enabled && !!id });
 }
 
+/** Atanabilir gorevliler (yonetici atama listesi; ad esleme de ayni sorgudan). */
+export function useAssignees() {
+  const { api, apt, enabled } = useStaff();
+  return useQuery({ queryKey: workKeys.assignees(apt), queryFn: ({ signal }) => workEndpoints.assignees(api, signal).then((r) => r.items), enabled, staleTime: 5 * 60_000, retry: false });
+}
+
 /** Gorevli adlari (zaman cizelgesi ve tahmin notunda "kim"). Hata sessiz: ad yerine "Görevli". */
 export function useAssigneeNames() {
-  const { api, apt, enabled } = useStaff();
-  const q = useQuery({ queryKey: workKeys.assignees(apt), queryFn: ({ signal }) => workEndpoints.assignees(api, signal).then((r) => r.items), enabled, staleTime: 5 * 60_000, retry: false });
+  const q = useAssignees();
   const map = new Map((q.data ?? []).map((a) => [a.userId, a.name]));
   return (userId: string | undefined) => (userId ? map.get(userId) : undefined);
 }
@@ -101,9 +113,14 @@ export function useTicketActions(id: string) {
   const { api, apt, userId } = useStaff();
   const qc = useQueryClient();
   const upload = usePhotoUpload('ticket');
-  const opts = { onSettled: () => qc.invalidateQueries({ queryKey: workKeys.all(apt) }) };
+  // Yonetim paneli panosu / Özet (`['apartment', apt, 'admin']`) de tazelenir.
+  const opts = {
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: workKeys.all(apt) }), qc.invalidateQueries({ queryKey: ['apartment', apt, 'admin'] })]),
+  };
   return {
     claim: useMutation({ mutationFn: (version: number) => workEndpoints.assignTicket(api, id, { version, assigneeId: userId }), ...opts }),
+    /** Yonetici: belirli gorevliye ata / atamayi kaldir (`null`). */
+    assign: useMutation({ mutationFn: (v: { version: number; assigneeId: string | null }) => workEndpoints.assignTicket(api, id, v), ...opts }),
     transition: useMutation({
       mutationFn: async (v: { version: number; action: TransitionAction; note?: string; photos?: readonly PreparedPhoto[] }) => {
         const photos = v.photos?.length ? await upload(v.photos) : [];
