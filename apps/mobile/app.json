@@ -4,7 +4,7 @@
     "slug": "yonesist",
     "scheme": "yonesist",
     "version": "0.1.0",
-    "description": "Bina ve toplu konut yönetim sistemi: sakin, bina görevlisi ve güvenlik uygulaması.",
+    "description": "Bina ve toplu konut yönetim sistemi: yönetici, denetçi, sakin, bina görevlisi ve güvenlik uygulaması.",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -57,7 +57,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Kapıda misafir geçiş QR kodunu okutmak ve arıza, bakım ve sayaç okumasına fotoğraf eklemek için kamera kullanılır.",
+          "cameraPermission": "Kapıda misafir geçiş QR kodunu okutmak; arıza, bakım, sayaç okuması ve gider fişine fotoğraf eklemek için kamera kullanılır.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
@@ -66,8 +66,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Kapıda misafir geçiş QR kodunu okutmak ve arıza, bakım ve sayaç okumasına fotoğraf eklemek için kamera kullanılır.",
-          "photosPermission": "Arıza, bakım ve sayaç okumasına galeriden fotoğraf eklemek için kullanılır.",
+          "cameraPermission": "Kapıda misafir geçiş QR kodunu okutmak; arıza, bakım, sayaç okuması ve gider fişine fotoğraf eklemek için kamera kullanılır.",
+          "photosPermission": "Arıza, bakım, sayaç okuması ve gider fişine galeriden fotoğraf eklemek için kullanılır.",
           "microphonePermission": false
         }
       ],

@@ -103,7 +103,7 @@ describe('AdminResidentsScreen', () => {
 
 describe('UnitResidentsScreen', () => {
   it('borc ozeti ve kisiler; telefonla ara, kopyala, e-posta yaz', async () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     await renderApp(<UnitResidentsScreen unitId="u7" />, { email: MANAGER, withUnit: false, routes: routes() });
     expect(await screen.findByText('A Blok · Daire 7')).toBeTruthy();
     expect(screen.getByLabelText(`Gecikmiş: ${formatTRY(150_000)}`)).toBeTruthy();

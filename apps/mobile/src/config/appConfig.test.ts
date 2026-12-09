@@ -2,6 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 import appJson from '../../app.json';
 import { appVariant, buildConfig } from '../../app.config';
 import eas from '../../eas.json';
+import { parseEnv } from './env';
 
 const base = appJson.expo as unknown as ExpoConfig;
 
@@ -71,7 +72,19 @@ describe('app.config.ts', () => {
     expect(b.development).toMatchObject({ developmentClient: true, distribution: 'internal', env: { APP_VARIANT: 'development' } });
     expect(b.preview).toMatchObject({ distribution: 'internal', environment: 'preview', env: { APP_VARIANT: 'preview', EXPO_PUBLIC_AUTH_MODE: 'cognito' } });
     expect(b.production).toMatchObject({ environment: 'production', env: { APP_VARIANT: 'production', EXPO_PUBLIC_AUTH_MODE: 'cognito', EXPO_PUBLIC_API_MODE: 'live' } });
-    // Profillerde gizli bilgi yok: yalnizca EXPO_PUBLIC_* ve APP_VARIANT.
-    for (const p of Object.values(b)) for (const k of Object.keys(p.env ?? {})) expect(k).toMatch(/^(APP_VARIANT|EXPO_PUBLIC_(AUTH|API)_MODE)$/);
+    // Profillerde gizli bilgi yok: yalnizca APP_VARIANT ve pakete zaten gomulen (gizli olmayan) EXPO_PUBLIC_*.
+    for (const p of Object.values(b)) for (const k of Object.keys(p.env ?? {})) expect(k).toMatch(/^(APP_VARIANT|EXPO_PUBLIC_[A-Z_]+)$/);
+  });
+
+  it('preview APK: magaza hesabi gerektirmeyen dahili kurulum ve dev API yapilandirmasi eksiksiz', () => {
+    const preview = (eas.build as Record<string, { android?: { buildType?: string }; env?: Record<string, string> }>).preview;
+    expect(preview?.android?.buildType).toBe('apk');
+    const result = parseEnv(preview?.env ?? {}, { dev: false });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.env.authMode).toBe('cognito');
+      expect(result.env.apiUrl).toMatch(/^https:\/\//);
+      expect(result.env.webUrl).toMatch(/^https:\/\//);
+    }
   });
 });

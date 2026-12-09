@@ -24,10 +24,17 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "autoIncrement": true,
       "env": {
         "APP_VARIANT": "preview",
         "EXPO_PUBLIC_AUTH_MODE": "cognito",
-        "EXPO_PUBLIC_API_MODE": "live"
+        "EXPO_PUBLIC_API_MODE": "live",
+        "EXPO_PUBLIC_API_URL": "https://n0hdg16nw5.execute-api.eu-north-1.amazonaws.com",
+        "EXPO_PUBLIC_COGNITO_REGION": "eu-north-1",
+        "EXPO_PUBLIC_COGNITO_USER_POOL_ID": "eu-north-1_L5AeyzsNw",
+        "EXPO_PUBLIC_COGNITO_USER_POOL_CLIENT": "67j0bulcdjtnk0udajd86p1u5f",
+        "EXPO_PUBLIC_COGNITO_TOKEN_USE": "id",
+        "EXPO_PUBLIC_WEB_URL": "https://building-management-apx.pages.dev"
       },
       "android": {
         "buildType": "apk"
