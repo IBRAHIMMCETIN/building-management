@@ -7,6 +7,11 @@ const own = (name) => path.join(__dirname, 'node_modules', name);
 module.exports = {
   preset: 'jest-expo',
   setupFiles: ['<rootDir>/jest.setup.ts'],
+  // Windows'ta paralel worker yukunde ekran testleri (renderRouter, demo API gecikmesi) varsayilan
+  // 5 sn'ye takiliyordu: test basina 20 sn. Worker sayisi cekirdeklerin yarisiyla sinirli (yerelde
+  // makine kilitlenmez); CI'da 2 (GitHub runner 2-4 cekirdek). `--maxWorkers` bayragi yine onceliklidir.
+  testTimeout: 20_000,
+  maxWorkers: process.env.CI ? 2 : '50%',
   testMatch: ['**/src/**/*.test.ts?(x)'],
   moduleNameMapper: {
     // React tek kopya (metro.config.js ile ayni sebep): kokteki kutuphaneler de mobilin React'ini kullanir.

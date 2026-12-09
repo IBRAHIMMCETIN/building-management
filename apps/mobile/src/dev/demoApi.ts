@@ -2,6 +2,7 @@ import type { NotificationPreferences } from '@bm/shared/api/notificationPrefere
 import { mockContextsFor } from '@bm/shared/auth/mockScenarios';
 import { type SessionClaims, decodeClaims } from '@bm/shared/auth/session';
 import { FEATURE_KEYS } from '@bm/shared/features/catalog';
+import { createAdminDemo } from './demo/admin';
 import { createGateDemo } from './demo/gate';
 import { createGateDeskDemo } from './demo/gateDesk';
 import { createHomeDemo } from './demo/home';
@@ -155,6 +156,8 @@ export function createDemoFetch({ now = () => new Date() }: DemoFetchOptions = {
     createConsumptionDemo(),
     createTendersDemo(),
     createPlanRequestsDemo(),
+    // Yonetim paneli (F1): yonetim rolleri; gorevlinin /api/tickets uclarindan once (rol kontrolu).
+    createAdminDemo(),
     // Saha rolleri (M3): guvenlik kapisi ve bina gorevlisi.
     createGateDeskDemo(),
     createWorkDemo(),

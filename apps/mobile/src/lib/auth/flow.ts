@@ -1,4 +1,4 @@
-import type { Role } from '@bm/shared/roles';
+import { OFFICE_ROLES, type Role } from '@bm/shared/roles';
 import type { SessionClaims, SignInStep } from '@bm/shared/auth/session';
 
 /*
@@ -70,17 +70,22 @@ export function routeForStep(step: SignInStep): '/new-password' | '/mfa' | '/for
   }
 }
 
-/** Mobil uygulamada role gore alan: sakin, guvenlik, gorevli; digerleri "panel web'de" ekrani. */
-export type RoleArea = 'resident' | 'guard' | 'staff' | 'panel';
+/**
+ * Mobil uygulamada role gore alan: sakin, guvenlik, gorevli, yonetim (apartman yoneticisi, yonetim
+ * firmasi, denetci: web `OFFICE_ROLES`) ve "panel web'de" ekrani (yalnizca platform yoneticisi;
+ * apartman baglami tasimaz).
+ */
+export type RoleArea = 'resident' | 'guard' | 'staff' | 'admin' | 'panel';
 
 export function areaForRole(role: Role): RoleArea {
   if (role === 'resident') return 'resident';
   if (role === 'security_guard') return 'guard';
   if (role === 'building_staff') return 'staff';
+  if ((OFFICE_ROLES as readonly Role[]).includes(role)) return 'admin';
   return 'panel';
 }
 
-export type SessionRoute = '/login' | '/select-context' | '/resident' | '/guard' | '/staff' | '/panel';
+export type SessionRoute = '/login' | '/select-context' | '/resident' | '/guard' | '/staff' | '/admin' | '/panel';
 
 /** Oturuma gore acilis ekrani: oturum yok -> giris, rol yok -> baglam secimi, rol -> alani. */
 export function homeRouteFor(claims: SessionClaims | null | undefined): SessionRoute {

@@ -23,6 +23,9 @@ const MOCK_ACCOUNTS = [
   { email: 'security_guard@dev.local', label: ROLE_LABELS.security_guard },
   { email: 'building_staff@dev.local', label: ROLE_LABELS.building_staff },
   { email: 'apartment_manager@dev.local', label: ROLE_LABELS.apartment_manager },
+  { email: 'management_company@dev.local', label: ROLE_LABELS.management_company },
+  { email: 'observer@dev.local', label: ROLE_LABELS.observer },
+  { email: 'platform_admin@dev.local', label: ROLE_LABELS.platform_admin },
   { email: 'multi@dev.local', label: 'Çoklu apartman' },
 ];
 

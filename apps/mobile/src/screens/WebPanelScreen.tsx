@@ -11,8 +11,9 @@ import { radii, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 /**
- * Yonetim rolleri (apartman yoneticisi, yonetim firmasi, denetci, platform yoneticisi): yonetim
- * paneli web'dedir. Uygulama ici tarayicida acma, baglam degistirme ve cikis.
+ * Platform yoneticisi (apartman baglami tasimaz): platform paneli web'dedir. Apartman yonetim
+ * rolleri (yonetici, yonetim firmasi, denetci) mobil yonetim paneline gider (app/admin). Uygulama
+ * ici tarayicida acma, baglam degistirme ve cikis.
  */
 export function WebPanelScreen() {
   const { user, signOut } = useAuth();
@@ -38,7 +39,7 @@ export function WebPanelScreen() {
           {`${user?.role ? ROLE_LABELS[user.role] : 'Bu rol'}${apartmentName ? ` · ${apartmentName}` : ''}`}
         </AppText>
         <AppText variant="small" tone="secondary" style={styles.center}>
-          Mobil uygulama sakinler, bina görevlileri ve güvenlik içindir. Yönetim ekranlarını web uygulamasından kullanabilirsiniz.
+          Platform yönetimi ekranları web uygulamasındadır. Siteleri yönetmek için bir apartman bağlamı seçebilir veya paneli web'de açabilirsiniz.
         </AppText>
         <WebLinkButton path="/admin" label="Paneli web'de aç" align="center" />
         {canSwitch && <Button variant="secondary" icon={ArrowLeftRight} label="Apartman / rol değiştir" align="center" onPress={() => router.push('/select-context')} />}

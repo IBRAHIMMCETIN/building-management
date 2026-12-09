@@ -90,6 +90,9 @@ function RootStack() {
         <Stack.Protected guard={area === 'staff'}>
           <Stack.Screen name="staff" />
         </Stack.Protected>
+        <Stack.Protected guard={area === 'admin'}>
+          <Stack.Screen name="admin" />
+        </Stack.Protected>
         <Stack.Protected guard={area === 'panel'}>
           <Stack.Screen name="panel" />
         </Stack.Protected>

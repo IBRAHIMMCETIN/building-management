@@ -91,12 +91,67 @@ describe('korumali ekranlar ve bildirim baglantilari', () => {
     expect((await screen.findAllByText(/Salon peteği/, {}, { timeout: 5000 })).length).toBeGreaterThan(0);
   });
 
-  it('yonetim rolu: panel web\'de ekrani; cikis girise doner', async () => {
+  it('apartman yoneticisi: 5 sekmeli yonetim paneli; sakin ekranlari kapali, baglantilar sekmeye', async () => {
     const result = await renderRouter(APP_DIR, { initialUrl: '/' });
     await signInAs('Apartman Yöneticisi');
+    await expectPath(result, '/admin');
+    for (const tab of ['Özet', 'Finans', 'Sakinler', 'İşlemler', 'Diğer']) {
+      // Sekme dugmesi rolu platforma gore (iOS: button, digerleri: tab); erisilebilir adla aranir.
+      expect((await screen.findAllByLabelText(tab, {}, { timeout: 5000 })).length).toBeGreaterThan(0);
+    }
+    expect(screen.queryByText('Salt okunur')).toBeNull();
+
+    await act(() => router.push('/talepler/tk-41'));
+    await expectPath(result, '/admin/operations');
+    await act(() => router.push('/borclar'));
+    await expectPath(result, '/admin/finance');
+
+    await act(() => router.push('/resident/dues'));
+    await waitFor(() => expect(result.getPathname()).not.toBe('/resident/dues'), { timeout: 5000 });
+    expect(result.getPathname().startsWith('/resident')).toBe(false);
+
+    await act(() => router.push('/admin/more'));
+    expect(await screen.findByText('Site ayarları', {}, { timeout: 5000 })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Hesabım/ }));
+    await expectPath(result, '/admin/account');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Çıkış yap' }, { timeout: 5000 }));
+    await expectPath(result, '/login');
+  });
+
+  it('denetci: ayni yonetim paneli, salt okunur rozeti; yazma gerektiren baglanti yok', async () => {
+    const result = await renderRouter(APP_DIR, { initialUrl: '/' });
+    await signInAs('Denetçi');
+    await expectPath(result, '/admin');
+    expect(await screen.findByText('Salt okunur', {}, { timeout: 5000 })).toBeTruthy();
+    await act(() => router.push('/admin/more'));
+    expect(await screen.findByText('Daireler ve sakinler', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText('Site ayarları')).toBeNull();
+  });
+
+  it('yonetim firmasi: yonetim paneline girer', async () => {
+    const result = await renderRouter(APP_DIR, { initialUrl: '/' });
+    await signInAs('Yönetim Firması');
+    await expectPath(result, '/admin');
+  });
+
+  it('platform yoneticisi: panel web\'de ekrani; yonetim paneli kapali; cikis girise doner', async () => {
+    const result = await renderRouter(APP_DIR, { initialUrl: '/' });
+    await signInAs('Platform Yöneticisi');
     await expectPath(result, '/panel');
     expect(await screen.findByText("Yönetim paneli web'de", {}, { timeout: 5000 })).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Çıkış yap' }));
+    await act(() => router.push('/admin'));
+    await waitFor(() => expect(result.getPathname()).not.toBe('/admin'), { timeout: 5000 });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Çıkış yap' }, { timeout: 5000 }));
     await expectPath(result, '/login');
+  });
+
+  it('coklu apartman: baglam seciminden yonetici rolu yonetim paneline, ust cubukta rol degistirici', async () => {
+    const result = await renderRouter(APP_DIR, { initialUrl: '/' });
+    await signInAs('Çoklu apartman');
+    await expectPath(result, '/select-context');
+    await fireEvent.press(await screen.findByRole('button', { name: /^Apartman Yöneticisi/ }, { timeout: 5000 }));
+    await expectPath(result, '/admin');
+    await fireEvent.press(await screen.findByRole('button', { name: /^Apartman \/ rol değiştir/ }, { timeout: 5000 }));
+    await expectPath(result, '/select-context');
   });
 });

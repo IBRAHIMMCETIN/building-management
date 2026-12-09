@@ -28,6 +28,14 @@ describe('bildirim baglantilari (push data.url)', () => {
     expect(deepLinkTarget('/talepler/tk-1', 'panel')).toBe('/panel');
   });
 
+  it('yonetim: ilgili sekmeye gider', () => {
+    expect(deepLinkTarget('/talepler/tk-1', 'admin')).toBe('/admin/operations');
+    expect(deepLinkTarget('/duyurular', 'admin')).toBe('/admin/operations');
+    expect(deepLinkTarget('/borclar', 'admin')).toBe('/admin/finance');
+    expect(deepLinkTarget('/oylamalar/p-1', 'admin')).toBe('/admin');
+    for (const root of DEEP_LINK_ROOTS) expect(deepLinkTarget(`/${root}`, 'admin')).not.toBeNull();
+  });
+
   it('bozuk kacis dizili kimlik: hata yerine liste ekrani', () => {
     expect(deepLinkTarget('/duyurular/%E0%A4%A', 'resident')).toBe('/resident/announcements');
     expect(deepLinkTarget('/ihaleler/%ZZ', 'resident')).toBe('/resident/tenders');

@@ -49,11 +49,12 @@ describe('yonlendirme', () => {
     expect(routeForStep({ type: 'done', session: session('resident@dev.local') })).toBeNull();
   });
 
-  it('role gore alan: sakin, guvenlik, gorevli; yonetim rolleri web paneli', () => {
+  it('role gore alan: sakin, guvenlik, gorevli, yonetim; yalnizca platform yoneticisi web paneli', () => {
     expect(areaForRole('resident')).toBe('resident');
     expect(areaForRole('security_guard')).toBe('guard');
     expect(areaForRole('building_staff')).toBe('staff');
-    for (const role of ['apartment_manager', 'management_company', 'observer', 'platform_admin'] as const) expect(areaForRole(role)).toBe('panel');
+    for (const role of ['apartment_manager', 'management_company', 'observer'] as const) expect(areaForRole(role)).toBe('admin');
+    expect(areaForRole('platform_admin')).toBe('panel');
   });
 
   it('oturuma gore acilis ekrani', () => {
@@ -61,6 +62,9 @@ describe('yonlendirme', () => {
     expect(homeRouteFor(session('multi@dev.local').claims)).toBe('/select-context');
     expect(homeRouteFor(session('resident@dev.local').claims)).toBe('/resident');
     expect(homeRouteFor(session('security_guard@dev.local').claims)).toBe('/guard');
-    expect(homeRouteFor(session('apartment_manager@dev.local').claims)).toBe('/panel');
+    expect(homeRouteFor(session('apartment_manager@dev.local').claims)).toBe('/admin');
+    expect(homeRouteFor(session('management_company@dev.local').claims)).toBe('/admin');
+    expect(homeRouteFor(session('observer@dev.local').claims)).toBe('/admin');
+    expect(homeRouteFor(session('platform_admin@dev.local').claims)).toBe('/panel');
   });
 });
