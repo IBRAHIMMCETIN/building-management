@@ -27,6 +27,9 @@ export const adminKeys = {
   bankQueue: (apt: string, bankAccountId: string) => [...adminKeys.all(apt), 'bank', 'queue', bankAccountId] as const,
   bankLine: (apt: string, bankAccountId: string, lineId: string) => [...adminKeys.all(apt), 'bank', 'line', bankAccountId, lineId] as const,
   offsetRequests: (apt: string) => [...adminKeys.all(apt), 'offset-requests', 'pending'] as const,
+  duesStatus: (apt: string) => [...adminKeys.all(apt), 'dues-status'] as const,
+  people: (apt: string) => [...adminKeys.all(apt), 'people'] as const,
+  memberships: (apt: string) => [...adminKeys.all(apt), 'memberships'] as const,
 };
 
 export function useAdminScope() {

@@ -253,6 +253,18 @@ export const unitSchema = z.object({ unitId: z.string(), blockId: z.string(), nu
 export const personSchema = z.object({ userId: z.string(), fullName: z.string(), email: z.string().optional(), phone: z.string().optional() });
 export type Person = z.infer<typeof personSchema>;
 
+/** Guncel daire uyelikleri (`current=true`): kisi - daire iliskisi (malik / kiraci). */
+export const membershipSchema = z.object({
+  userId: z.string(),
+  unitId: z.string(),
+  relation: z.enum(['owner', 'tenant']),
+  residesInUnit: z.boolean().default(false),
+  startDate: z.string().optional(),
+  status: z.enum(['active', 'inactive']),
+  isCurrent: z.boolean().default(true),
+}).loose();
+export type Membership = z.infer<typeof membershipSchema>;
+
 const partyDues = z.object({ balance: kurus, overdue: kurus }).loose();
 export const DUES_STATUSES = ['overdue', 'pending', 'paid', 'advance', 'none'] as const;
 export const duesStatusSchema = z.object({
@@ -334,6 +346,8 @@ export const adminEndpoints = {
   // Sakinler
   blocks: (api: ApiClient, apartmentId: string, signal?: AbortSignal) => api.get(`/api/sites/${enc(apartmentId)}/blocks`, { signal, schema: z.object({ items: z.array(blockSchema) }) }),
   units: (api: ApiClient, apartmentId: string, signal?: AbortSignal) => api.get(`/api/sites/${enc(apartmentId)}/units`, { signal, schema: z.object({ items: z.array(unitSchema) }).loose() }),
+  memberships: (api: ApiClient, signal?: AbortSignal) =>
+    api.get('/api/memberships', { signal, query: { current: 'true' }, schema: z.object({ items: z.array(membershipSchema) }) }),
   residents: (api: ApiClient, signal?: AbortSignal) => api.get('/api/residents', { signal, schema: z.object({ items: z.array(personSchema) }) }),
   duesStatus: (api: ApiClient, signal?: AbortSignal) => api.get('/api/finance/dues-status', { signal, schema: duesStatusSchema }),
   unitBalance: (api: ApiClient, unitId: string, signal?: AbortSignal) => api.get(`/api/finance/balance/${enc(unitId)}`, { signal, schema: unitBalanceSchema }),

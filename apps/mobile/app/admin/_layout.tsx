@@ -8,7 +8,7 @@ export const unstable_settings = { initialRouteName: '(tabs)' };
 /**
  * Yonetim paneli (apartman yoneticisi, yonetim firmasi, denetci): sekmeler + ustune acilan ayrinti
  * ekranlari (F1-3: talep ve duyuru ayrintilari, duyuru formu; F1-4: gider formu, banka satiri,
- * mahsup talebi).
+ * mahsup talebi; F1-6: daire ayrintisi).
  */
 export default function AdminLayout() {
   const { colors } = useTheme();
@@ -23,6 +23,7 @@ export default function AdminLayout() {
       <Stack.Screen name="expense/new" options={{ title: 'Gider ekle' }} />
       <Stack.Screen name="bank-line/[id]" options={{ title: 'Banka satırı' }} />
       <Stack.Screen name="offset-request/[id]" options={{ title: 'Mahsup talebi' }} />
+      <Stack.Screen name="unit/[id]" options={{ title: 'Daire' }} />
     </Stack>
   );
 }

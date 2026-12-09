@@ -7,7 +7,8 @@ import { bodyOf, demoUploadUrl, fail, ok } from './types';
  * (finans genel bakis, talep panosu, bekleyen yapilandirma talepleri); F1-3 talepler (ayrinti, gorevli
  * atama, durum gecisi, yorum) ve duyurular (liste, olustur, duzenle, yayinla, arsivle, WhatsApp
  * ozeti); F1-4 finans (kasa / banka, gider kalemleri, giderler + fis yukleme, banka satiri
- * eslestirme, mahsup talepleri). Yazma uclari denetciye 403 doner (API ile ayni). Gercek veri DEGILDIR. Yonetim rolu
+ * eslestirme, mahsup talepleri); F1-6 sakinler (daire borclari, guncel uyelikler, kisi rehberi;
+ * denetcide telefon maskeli). Yazma uclari denetciye 403 doner (API ile ayni). Gercek veri DEGILDIR. Yonetim rolu
  * disindaki istekler sonraki isleyicilere birakilir (gorevlinin /api/tickets uclari: demo/work.ts).
  */
 
@@ -186,6 +187,33 @@ export function createAdminDemo(): DemoHandler {
       if (!r || r.status !== 'pending') return fail(409, 'conflict', 'Talep zaten sonuçlandırılmış.');
       Object.assign(r, { status: orq[2] === 'approve' ? 'approved' : 'rejected', decision: { at: now.toISOString(), by: claims.sub, reason: String(body.reason ?? 'Onaylandı') } });
       return { status: orq[2] === 'approve' ? 201 : 200, body: { request: r, offset: { offsetId: `of-${++seq}` } } };
+    }
+
+    // --- Sakinler (F1-6)
+    if (method === 'GET' && path === '/api/finance/dues-status') {
+      const party = (balance: number, overdue: number) => ({ charged: balance, paid: 0, balance, overdue });
+      return ok({
+        asOf: now.toISOString().slice(0, 10),
+        items: [
+          { unitId: 'u-demo-7', unitNumber: '7', blockId: 'blk-a', owner: party(0, 0), occupant: party(300_000, 150_000), balance: 300_000, overdue: 150_000, lateFee: 4_500, daysOverdue: 38, status: 'overdue', lastPaymentDate: '2026-10-05' },
+          { unitId: 'u-a-1', unitNumber: '1', blockId: 'blk-a', owner: party(0, 0), occupant: party(0, 0), balance: 0, overdue: 0, lateFee: 0, daysOverdue: 0, status: 'paid', lastPaymentDate: '2026-12-02' },
+          { unitId: 'u-b-2', unitNumber: '2', blockId: 'blk-b', owner: party(150_000, 0), occupant: party(0, 0), balance: 150_000, overdue: 0, lateFee: 0, daysOverdue: 0, status: 'pending' },
+        ],
+      });
+    }
+    if (method === 'GET' && path === '/api/residents') {
+      const phone = (p: string) => (write ? p : `${p.slice(0, 6)}***${p.slice(-4)}`);
+      return ok({
+        items: [
+          { userId: 'p-ayse', fullName: 'Ayşe Yılmaz', phone: phone('+905551112233'), ...(write ? { email: 'ayse@example.com' } : {}) },
+          { userId: 'p-mehmet', fullName: 'Mehmet Kaya', phone: phone('+905554445566') },
+          { userId: 'p-sule', fullName: 'Şule Demir', ...(write ? { email: 'sule@example.com' } : {}) },
+        ],
+      });
+    }
+    if (method === 'GET' && path === '/api/memberships') {
+      const m = (userId: string, unitId: string, relation: string, residesInUnit: boolean) => ({ userId, unitId, relation, residesInUnit, status: 'active', isCurrent: true });
+      return ok({ items: [m('p-mehmet', 'u-demo-7', 'owner', false), m('p-ayse', 'u-demo-7', 'tenant', true), m('p-sule', 'u-a-1', 'owner', true)] });
     }
 
     // --- Site / bloklar / daireler

@@ -1,13 +1,3 @@
-import { AdminSectionScreen } from '@/screens/admin/AdminSectionScreen';
+import { AdminResidentsScreen } from '@/screens/admin/residents/AdminResidentsScreen';
 
-// F1-6 ile yerel salt-okunur daire borc ve kisi listesi gelir.
-export default function AdminResidents() {
-  return (
-    <AdminSectionScreen
-      title="Sakinler"
-      description="Daire borçları ve kişi listesi."
-      webPath="/admin/units"
-      webLabel="Daireleri web'de aç"
-    />
-  );
-}
+export default AdminResidentsScreen;
