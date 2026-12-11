@@ -17,23 +17,24 @@ environment = "prod"
 production_guardrails = true
 
 # --- Alan adi -----------------------------------------------------------------
-# Alan adi alindi (yonesist.com, DNS Cloudflare'de). app.yonesist.com CORS'a eklenir ve
+# Alan adi alindi (yonesist.com, DNS Cloudflare'de). Tanitim sayfasi ve uygulama dogrudan kok
+# adreste (https://yonesist.com; www -> kok yonlendirmesi Cloudflare'de). Adres CORS'a eklenir ve
 # web_app_url (odeme donusu, e-posta baglantilari) bu adres olur.
 # Ilk prod dagitimindan HEMEN SONRA (ilk kullanici davetinden once) Cloudflare Pages prod
-# projesine ozel alan adi (app.yonesist.com) baglanmali; aksi halde e-posta / odeme donus
+# projesine ozel alan adi (yonesist.com) baglanmali; aksi halde e-posta / odeme donus
 # baglantilari bos adrese gider. Pages projesinin VITE_* degerleri prod API'nin frontend_env
 # ciktisindan geldigi icin proje ancak ilk prod dagitimindan sonra acilabilir.
 custom_domain = "yonesist.com"
-web_subdomain = "app"
+web_subdomain = ""
 
 # Alan adi baglanana kadar prod web uygulamasinin adresi (Cloudflare Pages prod projesi).
 # YER TUTUCU: prod Pages projesi olusturulunca gercek *.pages.dev adresiyle degistirin
 # (ayni deger asagidaki CORS listesinde de). custom_domain acik oldugu icin web_app_url yerini
-# otomatik olarak https://app.yonesist.com alir; pages.dev yalnizca gecis surecinde CORS'ta kalir.
+# otomatik olarak https://yonesist.com alir; pages.dev yalnizca gecis surecinde CORS'ta kalir.
 web_app_url = "https://yonesist.pages.dev"
 
 # API Gateway + belge bucket CORS. Yalnizca https; localhost / preview adresleri YOK.
-# custom_domain acildiginda app.<alan adi> otomatik eklenir; gecis bitince pages.dev silinir.
+# custom_domain acik oldugu icin https://yonesist.com otomatik eklenir; gecis bitince pages.dev silinir.
 cors_allow_origins = [
   "https://yonesist.pages.dev",
 ]

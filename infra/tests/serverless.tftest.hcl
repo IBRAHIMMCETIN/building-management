@@ -1818,6 +1818,30 @@ run "prod_guardrails_and_custom_domain" {
   }
 }
 
+run "prod_custom_domain_at_root" {
+  command = plan
+
+  # prod.tfvars: web_subdomain = "" -> tanitim sayfasi ve uygulama dogrudan kok alan adinda.
+  variables {
+    production_guardrails = true
+    mfa_enforcement_mode  = "enforce"
+    alert_email           = "ops@example.com"
+    cors_allow_origins    = ["https://yonesist.pages.dev"]
+    web_app_url           = "https://yonesist.pages.dev"
+    custom_domain         = "yonesist.com"
+    web_subdomain         = ""
+  }
+
+  assert {
+    condition     = toset(output.cors_allow_origins) == toset(["https://yonesist.pages.dev", "https://yonesist.com"])
+    error_message = "web_subdomain bos iken kok alan adi CORS listesine eklenmeli"
+  }
+  assert {
+    condition     = output.web_app_url == "https://yonesist.com"
+    error_message = "web_subdomain bos iken web_app_url kok alan adi olmali"
+  }
+}
+
 run "prod_without_alert_email_only_warns" {
   command = plan
 

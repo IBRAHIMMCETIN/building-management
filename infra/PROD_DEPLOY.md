@@ -35,10 +35,10 @@ CI sırası: typecheck/test/`build:lambda` → `terraform fmt/validate/test` →
 
 ## 3. Alan adı (`yonesist.com`, DNS Cloudflare'de)
 
-`infra/prod.tfvars` → `custom_domain = "yonesist.com"` **açık**: `https://app.yonesist.com` CORS'a eklenir, `web_app_url` (ödeme dönüşü, e-posta bağlantıları) bu adres olur. Sağlık kontrolü yeni adresin CORS'unu da doğrular. Web SEO adresleri (`SITE_URL`, `index.html`, `robots.txt`, `sitemap.xml`) da `https://app.yonesist.com`.
+`infra/prod.tfvars` → `custom_domain = "yonesist.com"` **açık** ve `web_subdomain = ""`: tanıtım sayfası ve uygulama doğrudan `https://yonesist.com`'da. Adres CORS'a eklenir, `web_app_url` (ödeme dönüşü, e-posta bağlantıları) bu adres olur. Sağlık kontrolü yeni adresin CORS'unu da doğrular. Web SEO adresleri (`SITE_URL`, `index.html`, `robots.txt`, `sitemap.xml`) da `https://yonesist.com`.
 
 1. Cloudflare DNS'te alan adı alınırken içeri aktarılan park kayıtları (`/lander`'a yönlendiren A kayıtları) silinir.
-2. **İlk prod dağıtımından hemen sonra (ilk kullanıcı davetinden önce)** Cloudflare Pages prod projesi açılır (`VITE_*` değerleri `terraform output frontend_env`'den) ve `app.yonesist.com` özel alan adı bağlanır. Kök `yonesist.com` ve `www` → `app.yonesist.com` yönlendirmesi Cloudflare *Redirect Rules* ile yapılır.
+2. **İlk prod dağıtımından hemen sonra (ilk kullanıcı davetinden önce)** Cloudflare Pages prod projesi açılır (`VITE_*` değerleri `terraform output frontend_env`'den) ve `yonesist.com` özel alan adı bağlanır. `www.yonesist.com` → `yonesist.com` yönlendirmesi Cloudflare *Redirect Rules* ile yapılır (kökteki yer tutucu `A 192.0.2.1` kaydı Pages bağlanmadan önce silinir).
 3. Dev Pages projesine (`building-management-apx`) `dev.yonesist.com` bağlanabilir; `infra/dev.tfvars` CORS listesinde hazır.
 4. Geçiş bitince `cors_allow_origins` içindeki `pages.dev` adresi silinir.
 
