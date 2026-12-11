@@ -13,6 +13,8 @@ cors_allow_origins = [
   "http://localhost:5173",
   "https://building-management-apx.pages.dev",
   "https://feature-adim-7-web-ekranlari.building-management-apx.pages.dev",
+  # Dev Pages projesine bagli ozel alan adi (prod: app.yonesist.com, prod.tfvars).
+  "https://dev.yonesist.com",
 ]
 
 # Online odeme (Adim 8b): iyzico sandbox. Anahtar Terraform disinda Secrets Manager'a girilir

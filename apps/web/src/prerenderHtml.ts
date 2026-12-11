@@ -12,8 +12,8 @@ import { BRAND_NAME } from '@bm/shared/brand';
  * etiketlerini kaldirir (kanonik yalnizca kendi adresinde).
  */
 
-/** Yayindaki adres (alan adi alininca degisir; index.html, robots.txt ve sitemap.xml ile ayni). */
-export const SITE_URL = 'https://building-management-apx.pages.dev';
+/** Yayindaki adres (prod: app.yonesist.com; index.html, robots.txt ve sitemap.xml ile ayni). */
+export const SITE_URL = 'https://app.yonesist.com';
 
 export type PrerenderKey = 'landing' | `legal:${LegalDocumentKey}`;
 

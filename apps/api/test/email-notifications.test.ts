@@ -207,9 +207,9 @@ describe('SES gonderici', () => {
 
   it('gonderen adres: ASCII disi gorunen ad MIME encoded-word ile kodlanir', () => {
     const enc = encodeFromAddress(DEFAULT_FROM_ADDRESS);
-    expect(DEFAULT_FROM_ADDRESS).toBe('YÖNESİST <bildirim@yonetimsistemim.com>');
-    expect(enc.address).toBe('bildirim@yonetimsistemim.com');
-    expect(enc.header).toBe(`=?UTF-8?B?${Buffer.from('YÖNESİST', 'utf8').toString('base64')}?= <bildirim@yonetimsistemim.com>`);
+    expect(DEFAULT_FROM_ADDRESS).toBe('YÖNESİST <bildirim@yonesist.com>');
+    expect(enc.address).toBe('bildirim@yonesist.com');
+    expect(enc.header).toBe(`=?UTF-8?B?${Buffer.from('YÖNESİST', 'utf8').toString('base64')}?= <bildirim@yonesist.com>`);
     expect(encodeFromAddress('Bina Yonetim <no-reply@ornek.com>').header).toBe('"Bina Yonetim" <no-reply@ornek.com>');
     expect(encodeFromAddress('no-reply@ornek.com').header).toBe('no-reply@ornek.com');
     expect(() => encodeFromAddress('gecersiz')).toThrow();

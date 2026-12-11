@@ -367,7 +367,7 @@ run "prod_plan" {
   assert {
     condition = (
       aws_lambda_function.notification_worker.environment[0].variables.NOTIFICATION_CHANNEL == "log" &&
-      aws_lambda_function.notification_worker.environment[0].variables.SES_FROM_ADDRESS == "YÖNESİST <bildirim@yonetimsistemim.com>" &&
+      aws_lambda_function.notification_worker.environment[0].variables.SES_FROM_ADDRESS == "YÖNESİST <bildirim@yonesist.com>" &&
       !contains(keys(aws_lambda_function.notification_worker.environment[0].variables), "SES_CONFIGURATION_SET")
     )
     error_message = "Varsayilan bildirim kanali log, gonderen YÖNESİST adresi olmali"
@@ -1532,28 +1532,28 @@ run "notifications_ses" {
 
   variables {
     notification_channel  = "ses"
-    ses_identity_arn      = "arn:aws:ses:eu-central-1:123456789012:identity/yonetimsistemim.com"
-    ses_from_address      = "YÖNESİST <bildirim@yonetimsistemim.com>"
+    ses_identity_arn      = "arn:aws:ses:eu-central-1:123456789012:identity/yonesist.com"
+    ses_from_address      = "YÖNESİST <bildirim@yonesist.com>"
     ses_configuration_set = "bm-events"
-    web_app_url           = "https://app.yonetimsistemim.com"
+    web_app_url           = "https://app.yonesist.com"
   }
 
   assert {
     condition = (
       aws_lambda_function.notification_worker.environment[0].variables.NOTIFICATION_CHANNEL == "ses" &&
       aws_lambda_function.notification_worker.environment[0].variables.SES_CONFIGURATION_SET == "bm-events" &&
-      aws_lambda_function.notification_worker.environment[0].variables.WEB_APP_URL == "https://app.yonetimsistemim.com"
+      aws_lambda_function.notification_worker.environment[0].variables.WEB_APP_URL == "https://app.yonesist.com"
     )
     error_message = "SES kanali ortam degiskenleri eksik"
   }
   assert {
-    condition     = [for st in data.aws_iam_policy_document.notification_worker.statement : { actions = toset(st.actions), resources = toset(st.resources) } if st.sid == "SendNotificationEmail"] == [{ actions = toset(["ses:SendEmail", "ses:SendRawEmail"]), resources = toset(["arn:aws:ses:eu-central-1:123456789012:identity/yonetimsistemim.com", "arn:aws:ses:eu-central-1:123456789012:configuration-set/bm-events"]) }]
+    condition     = [for st in data.aws_iam_policy_document.notification_worker.statement : { actions = toset(st.actions), resources = toset(st.resources) } if st.sid == "SendNotificationEmail"] == [{ actions = toset(["ses:SendEmail", "ses:SendRawEmail"]), resources = toset(["arn:aws:ses:eu-central-1:123456789012:identity/yonesist.com", "arn:aws:ses:eu-central-1:123456789012:configuration-set/bm-events"]) }]
     error_message = "Worker yalnizca dogrulanmis kimlik ve yapilandirma seti uzerinden e-posta gonderebilmeli"
   }
   assert {
     condition = anytrue([
       for c in one([for st in data.aws_iam_policy_document.notification_worker.statement : st.condition if st.sid == "SendNotificationEmail"]) :
-      c.test == "StringEqualsIgnoreCase" && c.variable == "ses:FromAddress" && tolist(c.values) == tolist(["bildirim@yonetimsistemim.com"])
+      c.test == "StringEqualsIgnoreCase" && c.variable == "ses:FromAddress" && tolist(c.values) == tolist(["bildirim@yonesist.com"])
     ])
     error_message = "Gonderim yalnizca yapilandirilmis gonderen adresle sinirli olmali"
   }
@@ -1795,9 +1795,9 @@ run "prod_guardrails_and_custom_domain" {
     production_guardrails = true
     mfa_enforcement_mode  = "enforce"
     alert_email           = "ops@example.com"
-    cors_allow_origins    = ["https://yonetimsistemim.pages.dev"]
-    web_app_url           = "https://yonetimsistemim.pages.dev"
-    custom_domain         = "yonetimsistemim.com"
+    cors_allow_origins    = ["https://yonesist.pages.dev"]
+    web_app_url           = "https://yonesist.pages.dev"
+    custom_domain         = "yonesist.com"
   }
 
   assert {
@@ -1805,28 +1805,53 @@ run "prod_guardrails_and_custom_domain" {
     error_message = "Korkuluk prod.tfvars ile etkin olmali"
   }
   assert {
-    condition     = toset(output.cors_allow_origins) == toset(["https://yonetimsistemim.pages.dev", "https://app.yonetimsistemim.com"])
+    condition     = toset(output.cors_allow_origins) == toset(["https://yonesist.pages.dev", "https://app.yonesist.com"])
     error_message = "custom_domain web adresini CORS listesine eklemeli (pages.dev gecis icin kalir)"
   }
   assert {
-    condition     = output.web_app_url == "https://app.yonetimsistemim.com" && aws_lambda_function.notification_worker.environment[0].variables.WEB_APP_URL == "https://app.yonetimsistemim.com"
+    condition     = output.web_app_url == "https://app.yonesist.com" && aws_lambda_function.notification_worker.environment[0].variables.WEB_APP_URL == "https://app.yonesist.com"
     error_message = "custom_domain acilinca web_app_url ozel alan adi olmali"
   }
   assert {
-    condition     = contains(aws_apigatewayv2_api.http.cors_configuration[0].allow_origins, "https://app.yonetimsistemim.com")
+    condition     = contains(aws_apigatewayv2_api.http.cors_configuration[0].allow_origins, "https://app.yonesist.com")
     error_message = "API Gateway CORS ozel alan adini icermeli"
+  }
+}
+
+run "prod_without_alert_email_only_warns" {
+  command = plan
+
+  # Alarm e-postasi prod'da opsiyonel: korkuluk plani durdurmaz, yalnizca check uyarisi verir.
+  variables {
+    production_guardrails = true
+    mfa_enforcement_mode  = "enforce"
+    alert_email           = ""
+    cors_allow_origins    = ["https://yonesist.pages.dev"]
+    web_app_url           = "https://yonesist.pages.dev"
+    custom_domain         = "yonesist.com"
+  }
+
+  expect_failures = [check.prod_alert_email]
+
+  assert {
+    condition     = length(terraform_data.production_guardrails) == 1
+    error_message = "ALERT_EMAIL bos iken de prod plani korkuluklardan gecmeli"
+  }
+  assert {
+    condition     = length(aws_sns_topic_subscription.alerts_email) == 0
+    error_message = "alert_email bos iken e-posta aboneligi olusmamali"
   }
 }
 
 run "prod_guardrails_block_unsafe_defaults" {
   command = plan
 
-  # MFA warn, alarm e-postasi yok, localhost CORS: prod plani baslamamali.
+  # MFA warn, localhost CORS: prod plani baslamamali (alarm e-postasi yok: yalnizca uyari).
   variables {
     production_guardrails = true
   }
 
-  expect_failures = [terraform_data.production_guardrails]
+  expect_failures = [terraform_data.production_guardrails, check.prod_alert_email]
 }
 
 run "prod_guardrails_block_live_payments_without_domain" {
@@ -1836,8 +1861,8 @@ run "prod_guardrails_block_live_payments_without_domain" {
     production_guardrails = true
     mfa_enforcement_mode  = "enforce"
     alert_email           = "ops@example.com"
-    cors_allow_origins    = ["https://yonetimsistemim.pages.dev"]
-    web_app_url           = "https://yonetimsistemim.pages.dev"
+    cors_allow_origins    = ["https://yonesist.pages.dev"]
+    web_app_url           = "https://yonesist.pages.dev"
     payments_providers    = ["iyzico"]
     iyzico_base_url       = "https://api.iyzipay.com"
     payments_pos_rate_bps = 249
@@ -1850,7 +1875,7 @@ run "rejects_invalid_custom_domain" {
   command = plan
 
   variables {
-    custom_domain = "https://yonetimsistemim.com/"
+    custom_domain = "https://yonesist.com/"
   }
 
   expect_failures = [var.custom_domain]
