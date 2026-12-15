@@ -177,7 +177,7 @@ function LatestAnnouncementsCard({ className }: { className?: string }) {
 export function ResidentHomePage() {
   return (
     <div className="flex flex-col gap-6 lg:gap-4">
-      <h1 className="text-title font-bold">Hoş geldiniz</h1>
+      <h1 className="text-title font-bold tracking-tight">Hoş geldiniz</h1>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-4">
         <div className="flex flex-col gap-6 lg:gap-4 lg:only:col-span-2">
           <DebtCard />

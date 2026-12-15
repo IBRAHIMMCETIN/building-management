@@ -243,7 +243,7 @@ export function AuditPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-title font-bold">Denetim Günlüğü</h1>
+        <h1 className="text-title font-bold tracking-tight">Denetim Günlüğü</h1>
         <p className="text-small text-muted">
           {scope === 'platform'
             ? 'Platform zinciri: iki adımlı doğrulama, platform yöneticisi sıfırlamaları ve kullanıcı tercihleri. Apartman günlüklerine yalnızca gerekçeli destek oturumuyla erişilir.'
@@ -323,7 +323,7 @@ export function AuditPage() {
               <button
                 type="button"
                 onClick={() => setSelected(e)}
-                className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface/60 p-3 text-left shadow-sm hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent"
+                className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left shadow-sm hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <CheckIcon check={page?.bySeq.get(e.seq)} />
                 <span className="w-12 shrink-0 font-mono text-xs text-muted">#{e.seq}</span>

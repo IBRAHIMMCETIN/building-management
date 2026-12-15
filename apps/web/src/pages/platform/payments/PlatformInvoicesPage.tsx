@@ -179,7 +179,7 @@ export function PlatformInvoicesPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="inline-flex items-center gap-2 text-title font-bold">
+          <h1 className="inline-flex items-center gap-2 text-title font-bold tracking-tight">
             <FileText className="size-5" aria-hidden="true" />
             Komisyon faturaları
           </h1>

@@ -52,7 +52,7 @@ function SummaryCard() {
             {s.unitLabel} · {s.relationLabel}
           </p>
           <p className="text-small text-muted">Güncel borç</p>
-          <p className={cn('text-title font-bold tabular-nums', s.debt === 0 && 'text-success')}>{formatTRY(s.debt)}</p>
+          <p className={cn('text-title font-bold tracking-tight tabular-nums', s.debt === 0 && 'text-success')}>{formatTRY(s.debt)}</p>
           {/* Adim 4b: guncel borcun hemen altinda son odeme gunu one cikar. */}
           {s.debt > 0 && s.nextDue && (
             <p className="mt-1 text-base font-semibold" data-testid="dues-next-due">
@@ -192,7 +192,7 @@ function Movements() {
       )}
       {rows.length === 0 && <p className="text-small text-muted">Gösterilecek hareket yok.</p>}
 
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
         <table className="w-full text-left text-small">
           <caption className="sr-only">Hesap hareketleri, en yeni önce</caption>
           <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
@@ -231,7 +231,7 @@ function Movements() {
 
       <ul className="flex flex-col gap-2 md:hidden" aria-label="Hesap hareketleri">
         {rows.map((r) => (
-          <li key={`${r.transactionId}-${r.liableParty}`} className={cn('rounded-xl border border-border bg-surface/60 p-4 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong', r.reversed && 'opacity-70')}>
+          <li key={`${r.transactionId}-${r.liableParty}`} className={cn('rounded-xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-border-strong', r.reversed && 'opacity-70')}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className={cn('font-medium', r.reversed && 'line-through')}>{r.description}</p>
@@ -263,7 +263,7 @@ export function DuesPage() {
   const offsetOn = residentOffsetOn && managerOffsetOn;
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-title font-bold">Borçlarım</h1>
+      <h1 className="text-title font-bold tracking-tight">Borçlarım</h1>
       <SummaryCard />
       {restructureOn && <InstallmentPlanCard />}
       {restructureOn && <RestructureRequestCard />}

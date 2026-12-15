@@ -344,7 +344,7 @@ export function PlatformPayoutsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="inline-flex items-center gap-2 text-title font-bold">
+        <h1 className="inline-flex items-center gap-2 text-title font-bold tracking-tight">
           <ArrowLeftRight className="size-5" aria-hidden="true" />
           Aktarımlar
         </h1>

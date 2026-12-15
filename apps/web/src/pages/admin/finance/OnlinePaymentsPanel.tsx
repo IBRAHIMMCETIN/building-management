@@ -200,7 +200,7 @@ export function OnlinePaymentsPanel() {
   } else {
     list = (
       <>
-        <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm md:block">
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
           <table className="w-full text-left text-small">
             <caption className="sr-only">Online ödemeler</caption>
             <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
@@ -240,7 +240,7 @@ export function OnlinePaymentsPanel() {
             <li
               key={it.intentId}
               className={cn(
-                'flex flex-col gap-1 rounded-xl border border-border bg-surface/60 p-4 shadow-sm',
+                'flex flex-col gap-1 rounded-xl border border-border bg-surface p-4 shadow-sm',
                 it.status === 'NEEDS_REVIEW' && 'border-warning/40 bg-warning/5',
               )}
             >

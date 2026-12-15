@@ -55,7 +55,7 @@ export function UnitsPage() {
   if (!canReadUnits) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Daireler</h1>
+        <h1 className="text-title font-bold tracking-tight">Daireler</h1>
         <Alert>Bu rol daire listesini görüntüleyemez.</Alert>
       </div>
     );
@@ -70,7 +70,7 @@ export function UnitsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Daireler</h1>
+          <h1 className="text-title font-bold tracking-tight">Daireler</h1>
           <p className="text-small text-muted">Bağımsız bölümler, malikler ve kiracılar.</p>
         </div>
         {canManage && !isEmpty && (
@@ -91,15 +91,15 @@ export function UnitsPage() {
 
       {summary && rows.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong">
+          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong">
             <dt className="text-small text-muted">Aktif bölüm</dt>
             <dd className="text-heading font-semibold tabular-nums">{summary.activeUnitCount}</dd>
           </div>
-          <div className="rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong">
+          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong">
             <dt className="text-small text-muted">Toplam brüt alan</dt>
             <dd className="text-heading font-semibold tabular-nums">{m2(summary.totalGrossAreaTenthsM2)} m²</dd>
           </div>
-          <div className="col-span-2 rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong sm:col-span-1">
+          <div className="col-span-2 rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong sm:col-span-1">
             <dt className="text-small text-muted">Arsa payı toplamı</dt>
             <dd className="flex items-center gap-2 text-heading font-semibold tabular-nums">
               {summary.landShare.numerator}/{summary.landShare.denominator}

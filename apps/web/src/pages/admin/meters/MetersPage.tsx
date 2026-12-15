@@ -28,7 +28,7 @@ export function MetersPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Sayaç Dağıtımı</h1>
+        <h1 className="text-title font-bold tracking-tight">Sayaç Dağıtımı</h1>
         <Alert>Bu rol sayaç dağıtım kayıtlarını görüntüleyemez.</Alert>
       </div>
     );
@@ -41,7 +41,7 @@ export function MetersPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Sayaç Dağıtımı</h1>
+          <h1 className="text-title font-bold tracking-tight">Sayaç Dağıtımı</h1>
           <p className="text-small text-muted">Isınma ve su giderinin ortak pay + tüketim esasına göre dağıtımı: okuma, önizleme, onay ve geri alma.</p>
         </div>
         {canWriteReadings && (

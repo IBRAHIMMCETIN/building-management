@@ -1,5 +1,8 @@
 import type { Block, Membership, Person, Unit } from '@/lib/api/units';
 
+/** Adi kayitli olmayan kisi (eski kayitlar): tabloda soluk gosterilir, gercek adlardan ayrilsin. */
+export const MISSING_NAME = 'Adı kayıtlı değil';
+
 export type RowParty = { userId: string; name: string; share?: string };
 
 export type UnitRow = {
@@ -32,7 +35,7 @@ export function buildUnitRows(
   const party = (m: Membership): RowParty => ({
     userId: m.userId,
     // Davet ucu disinda (eski kayitlar) eklenmis kisilerin adi olmayabilir.
-    name: names.get(m.userId) ?? 'Adı kayıtlı değil',
+    name: names.get(m.userId) ?? MISSING_NAME,
     share: m.ownershipShare ? `${m.ownershipShare.numerator}/${m.ownershipShare.denominator}` : undefined,
   });
 

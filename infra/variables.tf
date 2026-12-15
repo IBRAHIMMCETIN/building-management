@@ -160,7 +160,7 @@ variable "mfa_grace_period_days" {
 
 variable "notification_from_address" {
   type        = string
-  default     = "YÖNESİST <bildirim@yonetimsistemim.com>"
+  default     = "YÖNESİST <bildirim@yonesist.com>"
   description = "Bildirim e-postalarinin gondereni (SES_FROM_ADDRESS). Gorunen addaki ASCII disi karakterleri uygulama MIME ile kodlar."
 
   validation {

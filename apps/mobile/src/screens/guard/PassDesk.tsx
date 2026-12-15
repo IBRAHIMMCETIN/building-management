@@ -119,7 +119,7 @@ export function PassDesk({ active = true, wide = false }: { active?: boolean; wi
               setInputError(undefined);
             }}
             code
-            placeholder="K7M2-PQ4X"
+            placeholder="Örn. K7M2-PQ4X"
             autoCapitalize="characters"
             autoComplete="off"
             autoCorrect={false}

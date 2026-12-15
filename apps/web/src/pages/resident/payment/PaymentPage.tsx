@@ -311,7 +311,7 @@ function PaymentForm({ quote }: { quote: PaymentQuote }) {
       <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-small text-muted">Ödenecek tutar</p>
-          <p className="text-title font-bold tabular-nums">{formatTRY(amount)}</p>
+          <p className="text-title font-bold tracking-tight tabular-nums">{formatTRY(amount)}</p>
           {receipts > 1 && <p className="text-small text-muted">Malik ve sakin carileri için iki ayrı makbuz düzenlenir.</p>}
         </div>
         <Button size="md" disabled={amount < 1} loading={create.isPending} onClick={() => void submit()}>
@@ -361,7 +361,7 @@ export function PaymentPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-title font-bold">Online ödeme</h1>
+        <h1 className="text-title font-bold tracking-tight">Online ödeme</h1>
         <Link to="/app/dues" className="text-small text-accent underline-offset-4 hover:underline">
           ← Borçlarım
         </Link>

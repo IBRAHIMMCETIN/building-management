@@ -14,7 +14,7 @@ export function TenderCard({ tender: t, to }: { tender: TenderSummary; to: strin
     <Link
       to={to}
       className={cn(
-        'flex h-full flex-col gap-2 rounded-xl border border-border bg-surface/60 p-4 shadow-sm transition-colors hover:border-border-strong',
+        'flex h-full flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-border-strong',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
       )}
     >

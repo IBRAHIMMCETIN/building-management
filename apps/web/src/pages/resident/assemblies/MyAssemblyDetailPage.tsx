@@ -67,7 +67,7 @@ function Detail({ assembly: a }: { assembly: PortalAssembly }) {
         </Alert>
       )}
       <div className="flex flex-col gap-2">
-        <h1 className="text-title font-bold break-words">
+        <h1 className="text-title font-bold tracking-tight break-words">
           {KIND_LABELS[a.kind]}
           {a.secondMeeting ? ' (ikinci toplantı)' : ''}
         </h1>

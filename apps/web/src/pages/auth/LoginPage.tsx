@@ -80,7 +80,7 @@ export function LoginPage() {
   };
 
   return (
-    <Card className="flex flex-col gap-6">
+    <Card className="flex flex-col gap-6 rounded-2xl p-6 shadow-lg md:p-8">
       {stage === 'credentials' && (
         <>
           <div className="flex flex-col gap-1">

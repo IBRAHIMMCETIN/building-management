@@ -8,8 +8,8 @@ export function Input({ className, invalid, ...props }: InputProps) {
     <input
       aria-invalid={invalid || undefined}
       className={cn(
-        'h-10 w-full rounded-md border border-border-strong bg-surface/80 px-3 text-small text-text shadow-xs transition-colors',
-        'placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20',
+        'h-11 w-full rounded-md border border-border-strong bg-surface px-3.5 text-body text-text shadow-xs transition-colors',
+        'placeholder:text-muted focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15',
         'aria-invalid:border-danger aria-invalid:focus:ring-danger/20',
         'disabled:opacity-60',
         className,

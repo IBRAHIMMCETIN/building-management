@@ -23,7 +23,8 @@ type Props = {
 
 /**
  * Web uygulamasindaki bir sayfayi uygulama ici tarayicida acar. Web adresi yapilandirilmamissa
- * (EXPO_PUBLIC_WEB_URL bos) dugme yerine aciklama gosterilir.
+ * (EXPO_PUBLIC_WEB_URL bos) dugme gizlenir; aciklama yalnizca gelistirme derlemesinde gorunur (sakin
+ * yapilandirma adi gormez, ekrandaki diger yollar - ornegin Havale / EFT karti - kullanilir).
  */
 export function WebLinkButton({ path, label, icon = ExternalLink, variant = 'primary', block, align, onClosed }: Props) {
   const { env } = useServices();
@@ -31,6 +32,7 @@ export function WebLinkButton({ path, label, icon = ExternalLink, variant = 'pri
   const url = webAppUrl(env.webUrl, path);
 
   if (!url) {
+    if (!__DEV__) return null;
     return (
       <AppText variant="small" tone="muted">
         Web uygulamasının adresi yapılandırılmadı (EXPO_PUBLIC_WEB_URL).

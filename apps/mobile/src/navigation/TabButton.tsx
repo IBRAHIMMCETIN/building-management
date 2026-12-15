@@ -1,6 +1,7 @@
 import type { BottomTabBarButtonProps } from 'expo-router/js-tabs';
 import { Platform, Pressable } from 'react-native';
-import { MIN_TOUCH } from '@/theme/tokens';
+/** Sekme cubugu yuksekligi react-navigation'da sabit: dugme 44 pt (Apple HIG) ile etiket sigar. */
+const TAB_MIN_TOUCH = 44;
 
 /**
  * Alt sekme dugmesi: ekran okuyucuya "sekme" rolu ve secili durumu acikca verilir. react-navigation'in
@@ -19,7 +20,7 @@ export function TabButton({ children, style, onPress, onLongPress, testID, 'aria
       onPress={onPress}
       onLongPress={onLongPress}
       testID={testID}
-      style={[{ minHeight: MIN_TOUCH }, style]}
+      style={[{ minHeight: TAB_MIN_TOUCH }, style]}
     >
       {children}
     </Pressable>

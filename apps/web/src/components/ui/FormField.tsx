@@ -21,7 +21,7 @@ export function FormField({ label, error, hint, children }: FormFieldProps) {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-small font-medium text-text">
+      <label htmlFor={id} className="text-small font-semibold text-text">
         {label}
       </label>
       {cloneElement(children, {

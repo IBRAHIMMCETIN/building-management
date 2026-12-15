@@ -3,7 +3,7 @@ import { radii, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { AppText } from './AppText';
 
-/** Web Card: yuzey zemin, ince kenarlik, genis yaricap. */
+/** Web Card: beyaz yuzey, ince sicak kenarlik, hafif golge, genis (20 pt) yaricap. */
 export function Card({ style, ...props }: ViewProps) {
   const { colors } = useTheme();
   return <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, style]} {...props} />;
@@ -25,8 +25,14 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: radii.xl,
     borderWidth: StyleSheet.hairlineWidth * 2,
-    padding: space(4),
+    padding: space(5),
     gap: space(3),
+    // Sicak, yumusak golge (web shadow-sm karsiligi).
+    shadowColor: '#282622',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
 });

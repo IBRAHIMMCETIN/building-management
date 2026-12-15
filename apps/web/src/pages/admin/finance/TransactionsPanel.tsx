@@ -258,7 +258,7 @@ export function TransactionsPanel() {
         </p>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
             <table className="w-full text-left text-small">
               <caption className="sr-only">Defter hareketleri</caption>
               <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
@@ -304,7 +304,7 @@ export function TransactionsPanel() {
 
           <ul className="flex flex-col gap-2 md:hidden" aria-label="Defter hareketleri">
             {visible.map((tx) => (
-              <li key={tx.transactionId} className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface/60 p-4 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong">
+              <li key={tx.transactionId} className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-border-strong">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{describe(tx, labels, linkOf(tx))}</p>
                   <p className="text-small text-muted">

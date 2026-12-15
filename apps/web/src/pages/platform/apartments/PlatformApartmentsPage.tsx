@@ -26,7 +26,7 @@ function Stat({ label, value, to }: { label: string; value: number | string; to?
   const body = (
     <>
       <p className="text-small text-muted">{label}</p>
-      <p className="text-title font-bold tabular-nums">{value}</p>
+      <p className="text-title font-bold tracking-tight tabular-nums">{value}</p>
     </>
   );
   return to ? (
@@ -106,7 +106,7 @@ export function PlatformApartmentsPage() {
           return (
             <li
               key={s.siteId}
-              className="flex flex-col gap-2 rounded-xl border border-border bg-surface/60 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -182,7 +182,7 @@ export function PlatformApartmentsPage() {
       <SiteSetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} onOpenFeatures={setFeaturesFor} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-title font-bold">Apartmanlar</h1>
+          <h1 className="text-title font-bold tracking-tight">Apartmanlar</h1>
           <p className="text-small text-muted">
             Platformdaki tüm apartman ve siteler. Apartman içi veriler (daire, kişi, finans) yalnızca o apartmanın yöneticilerine ve kurulum aşamasında
             platformun geçici kurulum yetkisine açıktır.

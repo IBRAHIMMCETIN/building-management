@@ -60,7 +60,7 @@ export function PortfolioPage() {
   if (!roleAllowed) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Portföy</h1>
+        <h1 className="text-title font-bold tracking-tight">Portföy</h1>
         <Alert>{support ? 'Destek oturumunda yönetim portföyü açılamaz; destek erişimi tek apartmanla sınırlıdır.' : 'Bu rol yönetim portföyünü görüntüleyemez.'}</Alert>
       </div>
     );
@@ -68,7 +68,7 @@ export function PortfolioPage() {
 
   const header = (
     <div>
-      <h1 className="text-title font-bold">Portföy</h1>
+      <h1 className="text-title font-bold tracking-tight">Portföy</h1>
       <p className="text-small text-muted">Yönettiğiniz ve denetlediğiniz apartmanların özeti. Bir apartmanın ekranına geçmek için satırdaki bağlantıları kullanın.</p>
     </div>
   );
@@ -358,7 +358,7 @@ function ApartmentList({ items, ...p }: ListProps) {
   const rows = items.map((c) => ({ c, x: cells(c, { ...p, align: 'left' }), m: cells(c, { ...p, align: 'right' }) }));
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
         <table className="w-full text-left text-small">
           <caption className="sr-only">Apartman bazlı portföy özeti</caption>
           <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
@@ -403,7 +403,7 @@ function ApartmentList({ items, ...p }: ListProps) {
 
       <ul className="flex flex-col gap-3 md:hidden" aria-label="Portföydeki apartmanlar">
         {rows.map(({ c, m }) => (
-          <li key={c.apartmentId} className="rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong">
+          <li key={c.apartmentId} className="rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong">
             <div className="flex items-start justify-between gap-3">
               <p className="font-semibold">{c.apartmentName}</p>
               <CardMarks card={c} end />

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/api/client', () => ({ apiClient: {} }));
 import type { Assembly, AssemblyUnit, Quorum } from '@/lib/api/assemblyModel';
 
@@ -194,6 +194,13 @@ describe('cok adayli secim', () => {
 });
 
 describe('erteleme / yer degisikligi', () => {
+  // Toplanti tarihleri sabit (2026-12-15); gercek saat o tarihi gecince form "gecmis tarih" diye kaydetmez.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T09:00:00.000Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   const called = { ...base, calls: [{ seq: 1, calledAt: '2026-11-27T09:00:00.000Z', recipients: 5, ownersWithoutAccount: 0, daysBefore: 18, lateNotice: false, resend: false }] };
   const check = { daysBefore: 17, lateNotice: false, recipients: 5, ownersWithoutAccount: 0, warnings: [] };
 

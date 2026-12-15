@@ -35,7 +35,7 @@ export function AssembliesPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Genel Kurul</h1>
+        <h1 className="text-title font-bold tracking-tight">Genel Kurul</h1>
         <Alert>Bu rol genel kurul kayıtlarını görüntüleyemez.</Alert>
       </div>
     );
@@ -45,7 +45,7 @@ export function AssembliesPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Genel Kurul</h1>
+          <h1 className="text-title font-bold tracking-tight">Genel Kurul</h1>
           <p className="text-small text-muted">Kat malikleri kurulu toplantısını yönetin: çağrı, hazirun cetveli, katılım, yeter sayı, kararlar ve tutanak.</p>
         </div>
         <div className="flex flex-wrap gap-2">

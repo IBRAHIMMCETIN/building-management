@@ -43,7 +43,7 @@ function Detail({ ticket, events }: { ticket: Ticket; events: Parameters<typeof 
         <span className="text-xs text-muted">
           <span className="font-mono">{ticket.number}</span> · {CATEGORY_LABELS[ticket.category]} · {formatDateTime(ticket.createdAt)}
         </span>
-        <h1 className="text-title font-bold">{ticket.title}</h1>
+        <h1 className="text-title font-bold tracking-tight">{ticket.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <TicketStatusBadge status={ticket.status} />
           {ticket.location.kind === 'common' ? <span className="text-small text-muted">Ortak alan · {ticket.location.area}</span> : <span className="text-small text-muted">Daire içi</span>}

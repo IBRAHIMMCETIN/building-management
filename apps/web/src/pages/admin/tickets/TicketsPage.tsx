@@ -37,7 +37,7 @@ export function TicketsPage() {
   if (!p.canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Arıza & Bakım</h1>
+        <h1 className="text-title font-bold tracking-tight">Arıza & Bakım</h1>
         <Alert>Bu rol arıza kayıtlarını görüntüleyemez.</Alert>
       </div>
     );
@@ -58,7 +58,7 @@ export function TicketsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Arıza & Bakım</h1>
+          <h1 className="text-title font-bold tracking-tight">Arıza & Bakım</h1>
           <p className="text-small text-muted">Arıza talepleri, SLA takibi, periyodik bakım takvimi ve masraflar.</p>
         </div>
         {p.canCreate && (
@@ -91,7 +91,7 @@ export function TicketsPage() {
           ))}
         </div>
         <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {tab === 'board' && <TicketBoard onOpen={openTicket} />}
+          {tab === 'board' && <TicketBoard onOpen={openTicket} {...(p.canCreate ? { onCreate: () => setCreating(true) } : {})} />}
           {tab === 'list' && <TicketList onOpen={openTicket} />}
           {tab === 'calendar' && <MaintenanceCalendar onOpen={openTask} />}
           {tab === 'templates' && <MaintenanceTemplatesPanel onOpenTask={openTask} />}

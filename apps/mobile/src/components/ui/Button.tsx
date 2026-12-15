@@ -19,14 +19,14 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   size?: 'default' | 'large';
 };
 
-/** Web Button karsiligi: birincil (dolu lacivert), ikincil (kenarlikli), sessiz, tehlike. En az 44 pt. */
+/** Web Button karsiligi: birincil (dolu turkuaz), ikincil (beyaz, ince kenarlik), sessiz, tehlike. En az 48 pt. */
 export function Button({ label, variant = 'primary', icon: Icon, loading = false, block = false, align = 'start', size = 'default', disabled, accessibilityLabel, ...props }: ButtonProps) {
   const large = size === 'large';
   const { colors } = useTheme();
   const inactive = disabled || loading;
   const look = {
     primary: { bg: colors.primary, pressed: colors.primaryHover, fg: colors.onPrimary, border: 'transparent' },
-    secondary: { bg: colors.surface, pressed: colors.surfaceMuted, fg: colors.text, border: colors.borderStrong },
+    secondary: { bg: colors.surface, pressed: colors.surfaceMuted, fg: colors.text, border: colors.border },
     ghost: { bg: 'transparent', pressed: colors.surfaceMuted, fg: colors.accent, border: 'transparent' },
     danger: { bg: colors.danger, pressed: colors.danger, fg: '#ffffff', border: 'transparent' },
   }[variant];
@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth * 2,
-    paddingHorizontal: space(4),
+    paddingHorizontal: space(5),
     justifyContent: 'center',
   },
   block: { alignSelf: 'stretch' },

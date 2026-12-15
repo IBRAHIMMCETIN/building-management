@@ -56,7 +56,7 @@ export function PassShareDialog({ pass, onClose }: { pass: MyPass | undefined; o
               {qr ? <img src={qr} alt="Geçiş QR kodu" className="size-60 rounded-lg bg-white p-2" /> : <Skeleton className="size-60" />}
               <p className="flex flex-col gap-1">
                 <span className="text-small text-muted">Kısa kod</span>
-                <span className="font-mono text-title font-bold tracking-widest">{code}</span>
+                <span className="font-mono text-title font-bold tracking-tight tracking-widest">{code}</span>
               </p>
               <div className="grid w-full gap-2">
                 {canShare && (

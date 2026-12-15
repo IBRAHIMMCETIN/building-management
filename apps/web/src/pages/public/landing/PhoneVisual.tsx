@@ -178,7 +178,7 @@ function ResidentAppScreen() {
             Bekliyor
           </Badge>
         </div>
-        <p className="text-title font-bold text-text tabular-nums">₺1.500,50</p>
+        <p className="text-title font-bold tracking-tight text-text tabular-nums">₺1.500,50</p>
         <p className="text-small text-muted">
           Aylık aidat · son ödeme <strong className="text-text">ayın 10’u</strong>
         </p>

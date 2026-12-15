@@ -32,7 +32,7 @@ export function ListRow({ title, subtitle, icon: Icon, onPress, external, access
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        { borderColor: selected ? colors.accent : colors.border, backgroundColor: pressed || selected ? colors.surfaceMuted : colors.surface },
+        { borderColor: selected ? colors.accent : colors.border, backgroundColor: selected ? colors.surfaceAccent : pressed ? colors.surfaceMuted : colors.surface },
       ]}
     >
       {Icon && <Icon size={20} color={selected ? colors.accent : colors.muted} aria-hidden />}

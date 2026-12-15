@@ -12,3 +12,4 @@ export { Skeleton } from './Skeleton';
 export { FilterChips } from './FilterChips';
 export { Kpi } from './Kpi';
 export { Textarea, type TextareaProps } from './Textarea';
+export { ActionMenu, type ActionMenuItem } from './ActionMenu';

@@ -6,12 +6,12 @@ type CardProps = ComponentProps<'section'> & {
   interactive?: boolean;
 };
 
-/** Hafif derinlikli yuzey: yari saydam zemin + bulaniklik + ince kenarlik. */
+/** Yumusak yuzey: beyaz zemin, ince sicak kenarlik, hafif golge, genis koseler. */
 export function Card({ className, interactive, ...props }: CardProps) {
   return (
     <section
       className={cn(
-        'rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm md:p-6',
+        'rounded-xl border border-border bg-surface p-5 shadow-sm md:p-6',
         interactive && 'transition-colors hover:border-border-strong',
         className,
       )}
@@ -21,5 +21,5 @@ export function Card({ className, interactive, ...props }: CardProps) {
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<'h2'>) {
-  return <h2 className={cn('text-base font-semibold text-text md:text-lg', className)} {...props} />;
+  return <h2 className={cn('text-base font-semibold text-text md:text-heading', className)} {...props} />;
 }

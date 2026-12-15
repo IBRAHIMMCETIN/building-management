@@ -71,7 +71,7 @@ function Row({
   const acc = a.account;
   const warnings = accountWarnings(a);
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-border bg-surface/60 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-medium">{a.name}</p>
@@ -202,7 +202,7 @@ export function PlatformPaymentsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-title font-bold">Online ödeme hesapları</h1>
+          <h1 className="text-title font-bold tracking-tight">Online ödeme hesapları</h1>
           <p className="text-small text-muted">
             Apartmanların ödeme sağlayıcısındaki alt üye işyeri kayıtları
             {list.data && ` · ${counts.active}/${counts.total} aktif`}

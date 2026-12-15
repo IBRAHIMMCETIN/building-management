@@ -19,6 +19,8 @@ export type NavItem = {
   portfolioOnly?: boolean;
   /** Adim 1: verilirse yalnizca bu site ozelligi acikken gorunur (rota da `RequireFeature` ile korunur). */
   feature?: FeatureKey;
+  /** Yan menu grup basligi (ardisik ogeler ayni grupta toplanir; sira degismez). */
+  group?: string;
 };
 
 /**
@@ -33,41 +35,41 @@ export const APARTMENT_NAV: readonly NavItem[] = [
   { to: '/admin/portfolio', label: 'Portföy', icon: Briefcase, roles: PORTFOLIO_ROLES, portfolioOnly: true, feature: 'modules.portfolio' },
   { to: '/admin', label: 'Genel Bakış', icon: LayoutDashboard, end: true },
   { to: '/admin/my-tasks', label: 'İşlerim', icon: ListChecks, roles: MY_TASKS_ROLES },
-  { to: '/admin/gate', label: 'Güvenlik Kapısı', icon: DoorOpen, roles: GATE_ROLES, feature: 'modules.gate' },
-  { to: '/admin/units', label: 'Daireler', icon: Users, roles: OFFICE_ROLES },
-  { to: '/admin/finance', label: 'Finans', icon: Wallet, roles: OFFICE_ROLES },
-  { to: '/admin/tickets', label: 'Arıza & Bakım', icon: Wrench, roles: TICKET_ROLES },
-  { to: '/admin/equipment', label: 'Ekipman', icon: Tag, roles: EQUIPMENT_ROLES, feature: 'modules.equipment' },
-  { to: '/admin/reservations', label: 'Rezervasyonlar', icon: CalendarDays, roles: OFFICE_ROLES, feature: 'modules.reservations' },
-  { to: '/admin/tenders', label: 'İhaleler', icon: Scale, roles: OFFICE_ROLES, feature: 'modules.tenders' },
-  { to: '/admin/meters', label: 'Sayaç Dağıtımı', icon: Gauge, roles: METER_ROLES, feature: 'modules.meters' },
-  { to: '/admin/meter-readings', label: 'Sayaç Okuma', icon: ClipboardPen, roles: METER_READING_ROLES, feature: 'modules.meters' },
-  { to: '/admin/team', label: 'Ekip', icon: Contact, roles: TEAM_ROLES, feature: 'modules.staff' },
-  { to: '/admin/announcements', label: 'Duyurular', icon: Megaphone, roles: OFFICE_ROLES },
-  { to: '/admin/polls', label: 'Oylamalar', icon: Vote, roles: OFFICE_ROLES, feature: 'modules.pollsAssemblies' },
-  { to: '/admin/assemblies', label: 'Genel Kurul', icon: Landmark, roles: OFFICE_ROLES, feature: 'modules.pollsAssemblies' },
-  { to: '/admin/import', label: 'Toplu Aktarım', icon: FileUp, roles: OFFICE_ROLES, feature: 'modules.bulkImport' },
-  { to: '/admin/settings', label: 'Ayarlar', icon: Settings, roles: OFFICE_ROLES },
-  { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText, roles: AUDIT_ROLES, feature: 'modules.auditLog' },
-  { to: '/admin/security', label: 'Güvenlik', icon: ShieldCheck, roles: SECURITY_ROLES, feature: 'modules.securityCenter' },
+  { to: '/admin/gate', label: 'Güvenlik Kapısı', icon: DoorOpen, roles: GATE_ROLES, feature: 'modules.gate', group: 'Operasyon' },
+  { to: '/admin/units', label: 'Daireler', icon: Users, roles: OFFICE_ROLES, group: 'Operasyon' },
+  { to: '/admin/finance', label: 'Finans', icon: Wallet, roles: OFFICE_ROLES, group: 'Operasyon' },
+  { to: '/admin/tickets', label: 'Arıza & Bakım', icon: Wrench, roles: TICKET_ROLES, group: 'Operasyon' },
+  { to: '/admin/equipment', label: 'Ekipman', icon: Tag, roles: EQUIPMENT_ROLES, feature: 'modules.equipment', group: 'Operasyon' },
+  { to: '/admin/reservations', label: 'Rezervasyonlar', icon: CalendarDays, roles: OFFICE_ROLES, feature: 'modules.reservations', group: 'Operasyon' },
+  { to: '/admin/tenders', label: 'İhaleler', icon: Scale, roles: OFFICE_ROLES, feature: 'modules.tenders', group: 'Operasyon' },
+  { to: '/admin/meters', label: 'Sayaç Dağıtımı', icon: Gauge, roles: METER_ROLES, feature: 'modules.meters', group: 'Operasyon' },
+  { to: '/admin/meter-readings', label: 'Sayaç Okuma', icon: ClipboardPen, roles: METER_READING_ROLES, feature: 'modules.meters', group: 'Operasyon' },
+  { to: '/admin/team', label: 'Ekip', icon: Contact, roles: TEAM_ROLES, feature: 'modules.staff', group: 'Operasyon' },
+  { to: '/admin/announcements', label: 'Duyurular', icon: Megaphone, roles: OFFICE_ROLES, group: 'İletişim' },
+  { to: '/admin/polls', label: 'Oylamalar', icon: Vote, roles: OFFICE_ROLES, feature: 'modules.pollsAssemblies', group: 'İletişim' },
+  { to: '/admin/assemblies', label: 'Genel Kurul', icon: Landmark, roles: OFFICE_ROLES, feature: 'modules.pollsAssemblies', group: 'İletişim' },
+  { to: '/admin/import', label: 'Toplu Aktarım', icon: FileUp, roles: OFFICE_ROLES, feature: 'modules.bulkImport', group: 'Yönetim' },
+  { to: '/admin/settings', label: 'Ayarlar', icon: Settings, roles: OFFICE_ROLES, group: 'Yönetim' },
+  { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText, roles: AUDIT_ROLES, feature: 'modules.auditLog', group: 'Yönetim' },
+  { to: '/admin/security', label: 'Güvenlik', icon: ShieldCheck, roles: SECURITY_ROLES, feature: 'modules.securityCenter', group: 'Yönetim' },
 ];
 
 /** Platform geneli menu: apartman ici ekran yoktur (API de platform rolune apartman verisi acmaz). */
 export const PLATFORM_NAV: readonly NavItem[] = [
   { to: '/admin/apartments', label: 'Apartmanlar', icon: Building },
-  { to: '/admin/payments', label: 'Ödeme Hesapları', icon: CreditCard, end: true },
-  { to: '/admin/payments/transfers', label: 'Aktarımlar', icon: ArrowLeftRight },
-  { to: '/admin/payments/invoices', label: 'Komisyon Faturaları', icon: FileText },
+  { to: '/admin/payments', label: 'Ödeme Hesapları', icon: CreditCard, end: true, group: 'Ödemeler' },
+  { to: '/admin/payments/transfers', label: 'Aktarımlar', icon: ArrowLeftRight, group: 'Ödemeler' },
+  { to: '/admin/payments/invoices', label: 'Komisyon Faturaları', icon: FileText, group: 'Ödemeler' },
   // Abonelik / lisans: apartman abonelikleri, plan katalogu, kullanim bedeli faturalari.
-  { to: '/admin/billing/subscriptions', label: 'Abonelikler', icon: BadgeCheck },
-  { to: '/admin/billing/plans', label: 'Abonelik Planları', icon: Layers },
-  { to: '/admin/billing/invoices', label: 'Abonelik Faturaları', icon: Receipt },
-  { to: '/admin/users', label: 'Kullanıcılar', icon: UserCog },
-  { to: '/admin/email-suppressions', label: 'E-posta Engelleri', icon: MailX },
-  { to: '/admin/demo-requests', label: 'Demo Talepleri', icon: Inbox },
+  { to: '/admin/billing/subscriptions', label: 'Abonelikler', icon: BadgeCheck, group: 'Abonelik' },
+  { to: '/admin/billing/plans', label: 'Abonelik Planları', icon: Layers, group: 'Abonelik' },
+  { to: '/admin/billing/invoices', label: 'Abonelik Faturaları', icon: Receipt, group: 'Abonelik' },
+  { to: '/admin/users', label: 'Kullanıcılar', icon: UserCog, group: 'Platform' },
+  { to: '/admin/email-suppressions', label: 'E-posta Engelleri', icon: MailX, group: 'Platform' },
+  { to: '/admin/demo-requests', label: 'Demo Talepleri', icon: Inbox, group: 'Platform' },
   // Adim 8-1: KVKK ve diger hukuki metinlerin durumu / surumleri.
-  { to: '/admin/legal', label: 'Hukuki Metinler', icon: Scale },
-  { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText },
+  { to: '/admin/legal', label: 'Hukuki Metinler', icon: Scale, group: 'Platform' },
+  { to: '/admin/audit', label: 'Denetim Günlüğü', icon: ScrollText, group: 'Platform' },
 ];
 
 /** Adim 6-2: kurulum asamasindaki sitede yonetici / yonetim firmasina gorunen kontrol listesi. */

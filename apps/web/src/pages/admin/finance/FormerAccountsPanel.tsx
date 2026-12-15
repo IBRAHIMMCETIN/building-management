@@ -153,7 +153,7 @@ export function FormerAccountsPanel({ canWrite, onCollect }: Props) {
         </p>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
             <table className="w-full text-left text-small">
               <caption className="sr-only">Ayrılan sakin carileri ({accounts.data.asOf} itibarıyla)</caption>
               <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
@@ -199,7 +199,7 @@ export function FormerAccountsPanel({ canWrite, onCollect }: Props) {
 
           <ul className="flex flex-col gap-3 md:hidden" aria-label="Ayrılan sakin carileri">
             {visible.map((a) => (
-              <li key={a.accountId} className="rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm">
+              <li key={a.accountId} className="rounded-xl border border-border bg-surface p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-semibold">{unitLabel(a)}</p>
