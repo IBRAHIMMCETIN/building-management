@@ -13,6 +13,7 @@ import { BRAND_NAME } from '@/lib/brand';
 import { cn } from '@/lib/cn';
 import type { NavItem } from './adminNav';
 import { isMoreActive, residentNavFor, splitResidentNav } from './residentNav';
+import { SideNav } from './SideNav';
 import { UserMenu } from './UserMenu';
 import { PageSuspense } from '@/router/lazyPage';
 
@@ -24,7 +25,7 @@ export function PortalBrand() {
   const siteName = useActiveApartmentName();
   return (
     <div className="flex min-w-0 items-center gap-2" title={siteName ? `${siteName} · ${BRAND_NAME}` : BRAND_NAME}>
-      <BrandMark className="size-7" />
+      <BrandMark className="size-8" small />
       <span className="truncate font-semibold">{siteName ?? BRAND_NAME}</span>
     </div>
   );
@@ -32,30 +33,10 @@ export function PortalBrand() {
 
 /** Masaustu yan menu ve mobil "Diğer" cekmecesi ayni listeyi kullanir (AdminLayout'taki AdminNav gibi). */
 function ResidentNavList({ items, label, onNavigate }: { items: readonly NavItem[]; label: string; onNavigate?: () => void }) {
-  return (
-    <nav aria-label={label} className="flex flex-col gap-1">
-      {items.map(({ to, label: itemLabel, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              'flex items-center gap-3 rounded-md px-3 py-2.5 text-small text-muted hover:bg-surface-muted hover:text-text md:py-2',
-              isActive && 'bg-surface-muted font-medium text-text [&>svg]:text-accent',
-            )
-          }
-        >
-          <Icon className="size-4" aria-hidden="true" />
-          {itemLabel}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return <SideNav items={items} label={label} onNavigate={onNavigate} />;
 }
 
-const tabClass = 'flex min-w-0 flex-col items-center gap-1 px-0.5 py-2 text-xs text-muted sm:text-small';
+const tabClass = 'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-2 text-xs font-medium text-muted sm:text-small';
 
 /** md (768px) ve ustu: kalici yan menu (yonetim paneliyle ayni). Alti: ust bar + alt sekme cubugu. */
 const DESKTOP_QUERY = '(min-width: 48rem)';
@@ -103,8 +84,8 @@ function ResidentShell() {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-surface px-3 pb-4 md:flex">
-        <div className="flex h-16 items-center px-3">
+      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col gap-2 overflow-y-auto border-r border-border bg-surface px-3 pb-6 md:flex">
+        <div className="flex h-16 shrink-0 items-center px-2">
           <PortalBrand />
         </div>
         <ResidentNavList items={items} label="Sakin menüsü" />
@@ -112,14 +93,14 @@ function ResidentShell() {
 
       {/* Icerik sutunu: min-w-0 + overflow-x-clip -> genis icerik ust bari ve sutunu genisletemez. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-        <header className="sticky top-0 z-10 flex h-14 w-full min-w-0 items-center justify-between gap-3 overflow-x-hidden border-b border-border bg-surface px-4 md:h-16 md:justify-end md:px-6 lg:px-8">
+        <header className="sticky top-0 z-10 flex h-14 w-full min-w-0 items-center justify-between gap-3 overflow-x-hidden border-b border-border bg-bg/85 px-4 backdrop-blur-md md:h-16 md:justify-end md:px-6 lg:px-8">
           <div className="min-w-0 md:hidden">
             <PortalBrand />
           </div>
           <UserMenu sidebar />
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-page flex-1 px-4 pt-6 pb-24 md:px-8 md:py-8">
+        <main className="mx-auto w-full min-w-0 max-w-page flex-1 px-4 pt-6 pb-28 md:px-8 md:py-10">
           <PortalUnitProvider>
             <FeatureRedirectBanner />
             <PageSuspense>
@@ -131,10 +112,10 @@ function ResidentShell() {
 
       <nav
         aria-label="Sakin menüsü"
-        className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         {primary.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(tabClass, isActive && 'text-accent')}>
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(tabClass, isActive && 'font-semibold text-accent')}>
             <Icon className="size-5" aria-hidden="true" />
             {/* Sekmeler dar telefonda da tek satir: uzun etiket kirpilir. */}
             <span className="max-w-full truncate">{label}</span>

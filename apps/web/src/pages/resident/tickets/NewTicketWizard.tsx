@@ -72,7 +72,7 @@ export function NewTicketWizard() {
         <ArrowLeft className="size-4" aria-hidden="true" />
         {step === 0 ? 'Taleplerim' : 'Geri'}
       </button>
-      <h1 className="text-title font-bold">Yeni talep</h1>
+      <h1 className="text-title font-bold tracking-tight">Yeni talep</h1>
       <ol className="flex gap-2 text-xs" aria-label="Adımlar">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? 'step' : undefined} className={cn('flex-1 rounded-full border px-2 py-1 text-center', i === step ? 'border-accent bg-accent/10 font-semibold text-accent' : i < step ? 'border-success/30 text-success' : 'border-border text-muted')}>

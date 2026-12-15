@@ -1,7 +1,8 @@
 import type { BottomTabBarButtonProps } from 'expo-router/js-tabs';
-import type { ColorValue } from 'react-native';
+import { type ColorValue, Platform } from 'react-native';
 import type { LucideIcon } from '@/components/icons';
 import type { Palette } from '@/theme/tokens';
+import { FONT_FAMILIES } from '@/components/ui/AppText';
 import { typeScale } from '@/theme/tokens';
 import { TabButton } from './TabButton';
 
@@ -10,7 +11,7 @@ export function headerOptions(colors: Palette) {
   return {
     headerStyle: { backgroundColor: colors.surface },
     headerTintColor: colors.text,
-    headerTitleStyle: { fontWeight: '600' as const, fontSize: 17 },
+    headerTitleStyle: { fontFamily: FONT_FAMILIES.semibold, fontSize: 18 },
     headerShadowVisible: true,
     headerBackTitle: 'Geri',
   };
@@ -22,8 +23,10 @@ export function tabBarOptions(colors: Palette) {
     ...headerOptions(colors),
     tabBarActiveTintColor: colors.accent,
     tabBarInactiveTintColor: colors.muted,
-    tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-    tabBarLabelStyle: { fontSize: typeScale.caption.fontSize, fontWeight: '500' as const },
+    // Web onizlemede (react-native-web) cubuk yuksekligi 48'de kaliyor ve etiket kesiliyordu; yerelde
+    // yukseklik guvenli alanla birlikte react-navigation tarafindan hesaplanir.
+    tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, ...(Platform.OS === 'web' ? { height: 62 } : {}) },
+    tabBarLabelStyle: { fontSize: typeScale.caption.fontSize, fontFamily: FONT_FAMILIES.semibold },
     tabBarButton: (props: BottomTabBarButtonProps) => <TabButton {...props} />,
     sceneStyle: { backgroundColor: colors.bg },
   };

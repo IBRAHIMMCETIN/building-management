@@ -46,7 +46,7 @@ export function ConsumptionPage() {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-title font-bold">Tüketimim</h1>
+          <h1 className="text-title font-bold tracking-tight">Tüketimim</h1>
           <p className="text-small text-muted">Isınma ve su giderinin sayacınıza göre dağıtımı.</p>
         </div>
         <ChangeUnitLink />
@@ -96,7 +96,7 @@ function ComparisonCards({ period: p }: { period: PortalPeriod }) {
     <section aria-label={`${p.name} karşılaştırma`} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <Card className="col-span-2 p-4 sm:col-span-1 md:p-4">
         <p className="text-small text-muted">Sizin tüketiminiz · {p.name}</p>
-        <p className="text-title font-bold tabular-nums">{p.hasMeter ? formatConsumption(p.consumption) : '—'}</p>
+        <p className="text-title font-bold tracking-tight tabular-nums">{p.hasMeter ? formatConsumption(p.consumption) : '—'}</p>
         {p.previous && (
           <p className={cn('text-small', p.previous.diff > 0 ? 'text-warning' : 'text-success')}>
             Önceki döneme göre {p.previous.percent !== undefined ? formatPercentChange(p.previous.percent) : formatConsumption(p.previous.diff)}

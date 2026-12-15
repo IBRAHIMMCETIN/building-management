@@ -86,7 +86,7 @@ export function ChipGroup<T extends string>({ label, value, options, onChange, s
               large ? styles.large : compact ? styles.compact : styles.chip,
               basis ? { flexBasis: basis as `${number}%`, flexGrow: 1 } : null,
               {
-                borderColor: selected ? withAlpha(tint, 0.3) : colors.borderStrong,
+                borderColor: selected ? withAlpha(tint, 0.4) : colors.border,
                 backgroundColor: selected ? withAlpha(tint, 0.1) : pressed ? colors.surfaceMuted : colors.surface,
               },
               disabled && styles.disabled,

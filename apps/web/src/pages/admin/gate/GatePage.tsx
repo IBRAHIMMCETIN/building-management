@@ -48,7 +48,7 @@ export function GatePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <h1 className="text-title font-bold">Güvenlik Kapısı</h1>
+      <h1 className="text-title font-bold tracking-tight">Güvenlik Kapısı</h1>
       {/* Buyuk dokunma alanli sekmeler (eldivenle / tek elle kullanim). */}
       <div role="group" aria-label="Kapı işlemleri" className={cn('grid gap-2', p.canManage ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4')}>
         {options.map((o) => (

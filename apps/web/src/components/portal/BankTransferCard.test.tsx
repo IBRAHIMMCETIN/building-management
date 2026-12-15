@@ -72,8 +72,8 @@ describe('Havale / EFT karti', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     render();
     const copyIban = container.querySelector('button[aria-label="IBAN kopyala"]') as HTMLButtonElement;
-    // Dusuk teknoloji kullanicisi icin buyuk dokunma alani (h-10), kucuk "xs" degil.
-    expect(copyIban.className).toContain('h-10');
+    // Dusuk teknoloji kullanicisi icin buyuk dokunma alani (h-11, 44 px), kucuk "xs" degil.
+    expect(copyIban.className).toContain('h-11');
     await act(async () => copyIban.click());
     const status = copyIban.parentElement?.querySelector('[role="status"]') as HTMLElement;
     expect(status.textContent).toBe('IBAN kopyalandı');

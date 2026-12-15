@@ -35,7 +35,7 @@ export function PollsPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Oylamalar</h1>
+        <h1 className="text-title font-bold tracking-tight">Oylamalar</h1>
         <Alert>Bu rol oylamaları görüntüleyemez.</Alert>
       </div>
     );
@@ -45,7 +45,7 @@ export function PollsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Oylamalar</h1>
+          <h1 className="text-title font-bold tracking-tight">Oylamalar</h1>
           <p className="text-small text-muted">Kat malikleri veya sakinler için anket ve oylama düzenleyin; sonuçları bölüm ve arsa payına göre izleyin.</p>
         </div>
         {canWrite && (

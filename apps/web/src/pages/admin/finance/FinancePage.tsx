@@ -44,7 +44,7 @@ export function FinancePage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Finans</h1>
+        <h1 className="text-title font-bold tracking-tight">Finans</h1>
         <Alert>Bu rol finans kayıtlarını görüntüleyemez.</Alert>
       </div>
     );
@@ -60,7 +60,7 @@ export function FinancePage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Finans</h1>
+          <h1 className="text-title font-bold tracking-tight">Finans</h1>
           <p className="text-small text-muted">Kasa, banka, aidat ve gider takibi.</p>
         </div>
         {canWrite && (

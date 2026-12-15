@@ -55,7 +55,7 @@ export function SecurityPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-title font-bold">Güvenlik</h1>
+        <h1 className="text-title font-bold tracking-tight">Güvenlik</h1>
         <p className="text-small text-muted">
           Yönetici ve denetçiler için iki adımlı doğrulama zorunludur. Telefonunu kaybeden bir kullanıcının doğrulayıcısını
           gerekçe yazarak sıfırlayabilirsiniz; işlem denetim günlüğüne yazılır ve kullanıcının tüm oturumları kapanır.
@@ -89,7 +89,7 @@ export function SecurityPage() {
           {items.map((p) => (
             <li
               key={p.userId}
-              className="flex flex-col gap-2 rounded-xl border border-border bg-surface/60 p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <p className="truncate font-medium">{p.name}</p>

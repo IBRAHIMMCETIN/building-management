@@ -53,7 +53,7 @@ export function AnnouncementsPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Duyurular</h1>
+        <h1 className="text-title font-bold tracking-tight">Duyurular</h1>
         <Alert>Bu rol duyuruları görüntüleyemez.</Alert>
       </div>
     );
@@ -63,7 +63,7 @@ export function AnnouncementsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Duyurular</h1>
+          <h1 className="text-title font-bold tracking-tight">Duyurular</h1>
           <p className="text-small text-muted">Taslak hazırlayın, yayınlayın veya ileri tarihe planlayın.</p>
         </div>
         {canWrite && (
@@ -74,12 +74,15 @@ export function AnnouncementsPage() {
         )}
       </div>
 
-      <FilterChips<Filter>
-        label="Duruma göre filtrele"
-        value={filter}
-        onChange={setFilter}
-        options={FILTERS.map((f) => ({ ...f, count: list.data ? items.filter((a) => matches(f.value, a)).length : undefined }))}
-      />
+      {/* Ilk kullanimda (hic duyuru yok) sifirli filtreler gosterilmez. */}
+      {!(list.data && items.length === 0) && (
+        <FilterChips<Filter>
+          label="Duruma göre filtrele"
+          value={filter}
+          onChange={setFilter}
+          options={FILTERS.map((f) => ({ ...f, count: list.data ? items.filter((a) => matches(f.value, a)).length : undefined }))}
+        />
+      )}
 
       {list.isPending ? (
         <div role="status" aria-label="Duyurular yükleniyor" className="flex flex-col gap-3">
@@ -100,10 +103,11 @@ export function AnnouncementsPage() {
         </Card>
       ) : visible.length === 0 ? (
         <Card className="flex flex-col items-center gap-3 py-10 text-center">
-          <div className="grid size-12 place-items-center rounded-full bg-surface-muted text-accent">
+          <div className="grid size-12 place-items-center rounded-full bg-surface-accent text-accent">
             <Megaphone className="size-6" aria-hidden="true" />
           </div>
           <p className="font-semibold">{items.length === 0 ? 'Henüz duyuru yok' : 'Bu filtrede duyuru yok'}</p>
+          {items.length === 0 && <p className="max-w-md text-small text-muted">Duyuruyu önce taslak olarak hazırlayabilir, hemen yayınlayabilir veya ileri bir tarihe planlayabilirsiniz.</p>}
           {items.length === 0 && canWrite && (
             <Button variant="secondary" onClick={() => setEditor({})}>
               İlk duyuruyu oluşturun

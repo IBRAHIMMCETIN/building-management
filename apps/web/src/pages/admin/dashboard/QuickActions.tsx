@@ -34,12 +34,12 @@ export function QuickActions() {
     <div className="flex flex-wrap gap-2" role="group" aria-label="Hızlı işlemler">
       {finance.canWrite && (
         <>
-          <Button variant="secondary" onClick={() => setModal('charge')}>
+          <Button variant="ghost" onClick={() => setModal('charge')}>
             <FilePlus2 className="size-4" aria-hidden="true" />
             Aidat oluştur
           </Button>
           {bankOn && (
-            <Link to="/admin/finance?tab=bank" className={buttonClasses('secondary')}>
+            <Link to="/admin/finance?tab=bank" className={buttonClasses('ghost')}>
               <FileUp className="size-4" aria-hidden="true" />
               Banka ekstresi yükle
             </Link>
@@ -47,13 +47,13 @@ export function QuickActions() {
         </>
       )}
       {announcements.canWrite && (
-        <Button variant="secondary" onClick={() => setModal('announcement')}>
+        <Button variant="ghost" onClick={() => setModal('announcement')}>
           <Megaphone className="size-4" aria-hidden="true" />
           Duyuru yayınla
         </Button>
       )}
       {tickets.canCreate && (
-        <Button variant={finance.canWrite ? 'secondary' : 'primary'} onClick={() => setModal('ticket')}>
+        <Button variant={finance.canWrite ? 'ghost' : 'primary'} onClick={() => setModal('ticket')}>
           <Wrench className="size-4" aria-hidden="true" />
           Arıza talebi aç
         </Button>

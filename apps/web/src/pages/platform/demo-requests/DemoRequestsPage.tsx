@@ -101,7 +101,7 @@ export function DemoRequestsPage() {
     body = (
       <ul className="flex flex-col gap-2" aria-label="Demo talepleri">
         {items.map((r) => (
-          <li key={r.requestId} className="flex flex-col gap-3 rounded-xl border border-border bg-surface/60 p-4 shadow-sm">
+          <li key={r.requestId} className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -151,7 +151,7 @@ export function DemoRequestsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="inline-flex items-center gap-2 text-title font-bold">
+        <h1 className="inline-flex items-center gap-2 text-title font-bold tracking-tight">
           <Inbox className="size-5" aria-hidden="true" />
           Demo talepleri
         </h1>

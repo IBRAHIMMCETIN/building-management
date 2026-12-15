@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/source-sans-3';
 @import './styles/theme.css';
 
 @layer base {

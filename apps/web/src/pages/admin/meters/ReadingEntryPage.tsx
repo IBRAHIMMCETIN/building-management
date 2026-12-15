@@ -53,7 +53,7 @@ export function ReadingEntryPage() {
   if (!canWriteReadings) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-title font-bold">Sayaç Okuma</h1>
+        <h1 className="text-title font-bold tracking-tight">Sayaç Okuma</h1>
         <Alert>Bu rol sayaç okuması giremez.</Alert>
       </div>
     );
@@ -62,7 +62,7 @@ export function ReadingEntryPage() {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold">Sayaç Okuma</h1>
+        <h1 className="text-title font-bold tracking-tight">Sayaç Okuma</h1>
         <p className="text-small text-muted">Endeksi sayaçta göründüğü gibi girin; fotoğraf eklemek okumayı kanıtlar.</p>
       </div>
 

@@ -145,7 +145,7 @@ export function SetupPage() {
   if (data.mode === 'live') {
     return (
       <div className="flex max-w-3xl flex-col gap-4">
-        <h1 className="text-title font-bold">Kurulum</h1>
+        <h1 className="text-title font-bold tracking-tight">Kurulum</h1>
         <Alert tone="success">Bu sitenin kurulumu tamamlandı; site kullanımda.</Alert>
       </div>
     );
@@ -168,7 +168,7 @@ export function SetupPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div>
-        <h1 className="text-title font-bold">Kurulum</h1>
+        <h1 className="text-title font-bold tracking-tight">Kurulum</h1>
         <p className="text-small text-muted">
           Site kurulum aşamasında: otomatik aidat, hatırlatmalar, gecikme tazminatı ve sakin bildirimleri kurulum tamamlanana kadar çalışmaz.{' '}
           {doneCount}/{data.steps.length} adım tamam.

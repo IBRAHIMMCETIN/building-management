@@ -5,7 +5,7 @@ function ErrorShell({ code, title, children }: { code: string; title: string; ch
   return (
     <main className="grid min-h-dvh place-items-center px-4">
       <div className="flex max-w-content flex-col items-center gap-3 text-center">
-        <p className="text-title font-bold text-accent">{code}</p>
+        <p className="text-title font-bold tracking-tight text-accent">{code}</p>
         <h1 className="text-heading font-semibold">{title}</h1>
         {children}
         <Link to="/" className="text-accent underline-offset-4 hover:underline">

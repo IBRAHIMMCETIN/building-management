@@ -1,13 +1,16 @@
 /*
  * Mobil tema: web'in tek tema kaynaginin (apps/web/src/styles/theme.css) birebir karsiligi.
- * Bilesenler ham renk/olcu yazmaz; yalnizca bu token'lari kullanir. Marka: lacivert #122a4e,
- * turkuaz #00aeb4, turuncu #fc7200 (metin tonlari AA icin koyulastirilmis; kontrastlar theme.css'te).
+ * Bilesenler ham renk/olcu yazmaz; yalnizca bu token'lari kullanir. Yon: "sicak ve sade" (sicak gri
+ * notrler, turkuaz birincil, yumusak koseler). Marka: lacivert #122a4e, turkuaz #00aeb4, turuncu #fc7200
+ * (metin tonlari AA icin koyulastirilmis; kontrastlar theme.css'te).
  */
 
 export type Palette = {
   bg: string;
   surface: string;
   surfaceMuted: string;
+  /** Secili oge / vurgu yuzeyi (turkuazin cok acik tonu). */
+  surfaceAccent: string;
   text: string;
   textSecondary: string;
   muted: string;
@@ -42,76 +45,78 @@ export type Palette = {
 
 export const palettes: Record<'light' | 'dark', Palette> = {
   light: {
-    bg: '#fafafa',
+    bg: '#faf8f5',
     surface: '#ffffff',
-    surfaceMuted: '#f4f4f5',
-    text: '#18181b',
-    textSecondary: '#3f3f46',
-    muted: '#71717a',
-    border: '#e4e4e7',
-    borderStrong: '#d4d4d8',
-    accent: '#007a80',
-    accentHover: '#00646a',
-    primary: '#122a4e',
-    primaryHover: '#1c3a66',
+    surfaceMuted: '#f3f0ea',
+    surfaceAccent: '#e6f3f2',
+    text: '#282622',
+    textSecondary: '#514d46',
+    muted: '#68635c',
+    border: '#e7e3dc',
+    borderStrong: '#8f887e',
+    accent: '#00757a',
+    accentHover: '#005c60',
+    primary: '#006d70',
+    primaryHover: '#005a5c',
     brandInk: '#122a4e',
     brandOrange: '#d95f00',
     onPrimary: '#ffffff',
     onAccent: '#ffffff',
-    success: '#047857',
-    warning: '#b45309',
-    danger: '#dc2626',
-    scrim: 'rgba(9, 9, 11, 0.5)',
-    series1: '#257de0',
-    series2: '#f47230',
-    series3: '#00b894',
+    success: '#246746',
+    warning: '#855000',
+    danger: '#aa382c',
+    scrim: 'rgba(40, 38, 34, 0.5)',
+    series1: '#0e8f95',
+    series2: '#e8702a',
+    series3: '#3b7dd8',
     series4: '#e09c00',
     series5: '#ee7fac',
     series6: '#008a17',
     series7: '#6a4ce2',
-    seriesOther: '#8a8a8a',
+    seriesOther: '#b3aca2',
   },
   dark: {
-    bg: '#09090b',
-    surface: '#18181b',
-    surfaceMuted: '#27272a',
-    text: '#f4f4f5',
-    textSecondary: '#d4d4d8',
-    muted: '#a1a1aa',
-    border: '#27272a',
-    borderStrong: '#3f3f46',
-    accent: '#3fd0d6',
-    accentHover: '#6bdde1',
-    primary: '#2ec4cb',
-    primaryHover: '#5fd6db',
-    brandInk: '#f4f4f5',
+    bg: '#1b1a17',
+    surface: '#252420',
+    surfaceMuted: '#302e29',
+    surfaceAccent: '#17393a',
+    text: '#f8f5ef',
+    textSecondary: '#ddd7ce',
+    muted: '#bdb6aa',
+    border: '#3a3833',
+    borderStrong: '#6f6a61',
+    accent: '#59d8d4',
+    accentHover: '#86e4e1',
+    primary: '#59d8d4',
+    primaryHover: '#86e4e1',
+    brandInk: '#f8f5ef',
     brandOrange: '#fc7200',
-    onPrimary: '#09090b',
-    onAccent: '#09090b',
-    success: '#34d399',
-    warning: '#fbbf24',
-    danger: '#f87171',
+    onPrimary: '#092c2c',
+    onAccent: '#092c2c',
+    success: '#83d8a8',
+    warning: '#ffc477',
+    danger: '#ff9a89',
     scrim: 'rgba(0, 0, 0, 0.65)',
-    series1: '#338ced',
+    series1: '#2fb8be',
     series2: '#e76624',
-    series3: '#00a888',
+    series3: '#4b8ff0',
     series4: '#c48404',
     series5: '#e24d8b',
     series6: '#0aac23',
     series7: '#8a76e8',
-    seriesOther: '#8a8a8a',
+    seriesOther: '#6f6a61',
   },
 };
 
 /** theme.css --radius-* (rem -> pt: 1rem = 16). */
-export const radii = { sm: 6, md: 8, lg: 12, xl: 14, full: 999 } as const;
+export const radii = { sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, full: 999 } as const;
 
 /** theme.css --text-* (boyut / satir yuksekligi carpani). */
 export const typeScale = {
-  small: { fontSize: 14, lineHeight: 20 },
-  body: { fontSize: 16, lineHeight: 24 },
-  heading: { fontSize: 20, lineHeight: 26 },
-  title: { fontSize: 32, lineHeight: 38 },
+  small: { fontSize: 15, lineHeight: 21 },
+  body: { fontSize: 17, lineHeight: 25 },
+  heading: { fontSize: 21, lineHeight: 27 },
+  title: { fontSize: 30, lineHeight: 37 },
   caption: { fontSize: 12, lineHeight: 16 },
   /** Ana sayfa "Borcunuz" tutari (web telefonda `text-4xl`, 2.25rem / 2.5rem): tek bakista okunan en buyuk rakam. */
   display: { fontSize: 36, lineHeight: 40 },
@@ -121,7 +126,7 @@ export const typeScale = {
 export const space = (n: number) => n * 4;
 
 /** Erisilebilir en kucuk dokunma alani (Apple HIG 44 pt; Android 48 dp onerisi). */
-export const MIN_TOUCH = 44;
+export const MIN_TOUCH = 48;
 
 /**
  * Genis ekranda (iPad / tablet) icerik genisligi: telefon ekranlari tablette uzayip satirlar okunmaz

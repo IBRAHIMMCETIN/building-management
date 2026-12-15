@@ -38,7 +38,7 @@ function Detail({ tender: t }: { tender: Tender }) {
           {TENDER_CATEGORY_LABELS[t.category]}
           {t.publishedAt ? ` · Paylaşıldı: ${formatDateTime(t.publishedAt)}` : ''}
         </span>
-        <h1 className="text-title font-bold break-words">{t.title}</h1>
+        <h1 className="text-title font-bold tracking-tight break-words">{t.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={TENDER_STATUS_TONES[t.status]}>{TENDER_STATUS_LABELS[t.status]}</Badge>
           <span className="text-small text-muted">

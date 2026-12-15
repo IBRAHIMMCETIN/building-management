@@ -11,7 +11,7 @@ export function ResidentAnnouncementsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-title font-bold">Duyurular</h1>
+        <h1 className="text-title font-bold tracking-tight">Duyurular</h1>
         <ChangeUnitLink />
       </div>
 

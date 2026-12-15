@@ -10,6 +10,7 @@ import { errorMessage } from '@/lib/api/errors';
 import { formatDate } from '@/lib/dates';
 import { ROLE_LABELS } from '@/types/roles';
 import { KpiStrip } from './dashboard/KpiStrip';
+import { DuesReminder } from './dashboard/DuesReminder';
 import { CHART_BLOCK_HEIGHT } from './dashboard/MonthlyBarsChart';
 import { MonthBreakdownCard } from './dashboard/MonthBreakdownCard';
 import { PendingCard } from './dashboard/PendingCard';
@@ -31,8 +32,8 @@ export function DashboardPage({ now = new Date() }: { now?: Date }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-bold">Genel Bakış</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-title font-bold tracking-tight">Genel Bakış</h1>
           <p className="text-small text-muted">
             {formatDate(istanbulToday(now))} itibarıyla {canRead ? 'aidat, kasa ve bekleyen işler.' : 'bekleyen işleriniz.'}
           </p>
@@ -55,9 +56,10 @@ function ManagerOverview({ now }: { now: Date }) {
   const auditOn = isEnabled('modules.auditLog');
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      {finance.data && <DuesReminder thisMonth={finance.data.thisMonth} />}
       <KpiStrip finance={finance} {...(canSeeBoard ? { board } : {})} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {finance.isPending ? (
           <Card className="flex flex-col gap-4">
             <CardTitle className="flex items-center gap-2">
@@ -85,7 +87,7 @@ function ManagerOverview({ now }: { now: Date }) {
         )}
         <PendingCard items={pending.items} isPending={pending.isPending} isLoadingMore={pending.isLoadingMore} failed={pending.failed} lockedThrough={pending.lockedThrough} />
       </div>
-      <div className={auditOn ? 'grid gap-4 lg:grid-cols-2' : 'grid gap-4'}>
+      <div className={auditOn ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
         <MonthBreakdownCard {...(budget ? { budget } : {})} now={now} />
         {auditOn && <RecentActivityCard />}
       </div>

@@ -41,7 +41,7 @@ function Detail({ poll: p }: { poll: PortalPoll }) {
   return (
     <>
       <div className="flex flex-col gap-2">
-        <h1 className="text-title font-bold break-words">{p.title}</h1>
+        <h1 className="text-title font-bold tracking-tight break-words">{p.title}</h1>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge tone={PHASE_TONES[p.phase]}>{PHASE_LABELS[p.phase]}</Badge>
           <span className="inline-flex items-center gap-1.5">

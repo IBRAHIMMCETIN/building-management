@@ -2,61 +2,64 @@
    (var(--color-accent)) hem utility (bg-accent, text-muted...) olarak kullanilabilir.
    Bilesenler ham deger (hex, px) yazmaz; yalnizca bu token'lari kullanir.
    Varsayilan Tailwind paleti (zinc, emerald...) KAPALIDIR: renkler tek yerden yonetilsin ve
-   acik/koyu tema otomatik uyusun diye. Koyu tema degerleri zinc/blue/emerald/amber
-   tonlarina karsilik gelir (yorumlarda).
+   acik/koyu tema otomatik uyusun diye. Yon: "sicak ve sade" (sicak gri notrler, turkuaz
+   birincil, yumusak koseler). Mobil karsiligi: apps/mobile/src/theme/tokens.ts.
    Bosluk: Tailwind'in --spacing tabani 0.25rem (4px) oldugu icin p-4 = 1rem. */
 @theme {
   --color-*: initial;
   --color-white: #ffffff;
 
-  /* Acik tema */
-  --color-bg: #fafafa;
+  /* Acik tema: "sicak ve sade" — kirik beyaz zemin, sicak gri notr skala, turkuaz birincil renk. */
+  --color-bg: #faf8f5;
   --color-surface: #ffffff;
-  --color-surface-muted: #f4f4f5;
-  --color-text: #18181b;
+  --color-surface-muted: #f3f0ea;
+  /* Secili menu ogesi / vurgu yuzeyi (turkuazin cok acik tonu) */
+  --color-surface-accent: #e6f3f2;
+  --color-text: #282622;
   /* Govde metni: baslik (text) ile meta (muted) arasi */
-  --color-text-secondary: #3f3f46;
-  --color-muted: #71717a;
-  --color-border: #e4e4e7;
-  /* Form alanlari ve hover kenarligi */
-  --color-border-strong: #d4d4d8;
+  --color-text-secondary: #514d46;
+  /* Meta metin: bg uzerinde 5.6:1 */
+  --color-muted: #68635c;
+  --color-border: #e7e3dc;
+  /* Form alanlari ve hover kenarligi: bilesen siniri olarak bg uzerinde 3:1 ustu */
+  --color-border-strong: #8f887e;
   /* Marka (YÖNESİST logosu): lacivert #122a4e, turkuaz #00aeb4, turuncu #fc7200.
      Metin olarak kullanilan tonlar AA icin koyulastirildi (kontrastlar yorumlarda). */
-  /* Metin/ikon vurgusu (baglanti, aktif filtre, odak): marka turkuazi. Kontrast: surface
-     (beyaz) 5.1:1, bg 4.9:1, surface-muted 4.66:1 */
-  --color-accent: #007a80;
-  --color-accent-hover: #00646a;
-  /* Dolu birincil buton zemini: marka laciverti, beyaz metinle 14.3:1 */
-  --color-primary: #122a4e;
-  --color-primary-hover: #1c3a66;
+  /* Metin/ikon vurgusu (baglanti, aktif filtre, odak): koyu turkuaz. surface 5.5:1, bg 5.2:1, surface-accent 4.8:1 */
+  --color-accent: #00757a;
+  --color-accent-hover: #005c60;
+  /* Dolu birincil buton zemini: koyu turkuaz, beyaz metinle 6.1:1 */
+  --color-primary: #006d70;
+  --color-primary-hover: #005a5c;
   /* Kelime marka: "YÖNE" (lacivert) + "SİST" (turuncu; buyuk kalin yazi icin 3.8:1) */
   --color-brand-ink: #122a4e;
   --color-brand-orange: #d95f00;
   --color-on-primary: #ffffff;
   --color-on-accent: #ffffff;
-  /* Vurgu bandi (tanitim sayfasi pilot bolumu): iki temada da marka laciverti + beyaz metin, 14.3:1.
+  /* Vurgu bandi (tanitim sayfasi, yan menu basligi): marka laciverti + beyaz metin, 14.3:1.
      Koyu tema blogunda bilerek karsiligi yok (koyu temada da lacivert kalir). */
   --color-band: #122a4e;
   --color-on-band: #ffffff;
-  --color-success: #047857;
-  --color-warning: #b45309;
-  --color-danger: #dc2626;
+  --color-success: #246746;
+  --color-warning: #855000;
+  --color-danger: #aa382c;
   /* Modal/cekmece arka plan ortusu */
   --color-scrim: rgb(9 9 11 / 0.5);
   /* Grafik serileri (kategorik; durum renklerinden ayri). Dogrulandi: CVD ΔE >= 26. */
-  --color-series-1: #257de0;
-  --color-series-2: #f47230;
+  /* series-1: marka turkuazi (tahsilat / gelir), series-2: turuncu (gider) */
+  --color-series-1: #0e8f95;
+  --color-series-2: #e8702a;
   /* Adim 3: sakin gider halka grafigi (8 sabit kategori; 7 renk + notr "Diger"). Dogrulandi
      (validate_palette, acik): komsu CVD ΔE 11.7, normal 19.6, aydinlik bandi icinde; 4 renk 3:1 alti ->
      gorunur etiket listesi. series-4 #f2a600 -> #e09c00 (bandin ustundeydi, beyazda soluk). Mobil: tokens.ts. */
-  --color-series-3: #00b894;
+  --color-series-3: #3b7dd8;
   --color-series-4: #e09c00;
   --color-series-5: #ee7fac;
   --color-series-6: #008a17;
   --color-series-7: #6a4ce2;
-  --color-series-other: #8a8a8a;
+  --color-series-other: #b3aca2;
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Source Sans 3 Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-small: 0.875rem;
@@ -66,51 +69,63 @@
   --text-heading: 1.25rem;
   --text-heading--line-height: 1.3;
   --text-title: 2rem;
-  --text-title--line-height: 1.2;
+  --text-title--line-height: 1.25;
+  /* Buyuk tutar (KPI, sakin borc karti) */
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.15;
 
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 0.875rem;
+  /* Yumusak koseler: alan ve dugme 12px, kart 20px, diyalog 24px */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+
+  /* Sicak, yumusak golgeler (metin renginin seffaf tonu) */
+  --shadow-xs: 0 1px 2px rgb(40 38 34 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(40 38 34 / 0.04), 0 2px 8px rgb(40 38 34 / 0.04);
+  --shadow-lg: 0 8px 24px rgb(40 38 34 / 0.08);
+  --shadow-2xl: 0 24px 48px rgb(40 38 34 / 0.16);
 
   --container-content: 40rem;
   --container-page: 72rem;
-  --width-sidebar: 16rem;
+  --width-sidebar: 15rem;
 }
 
 @layer base {
   @media (prefers-color-scheme: dark) {
     :root {
-      --color-bg: #09090b; /* zinc-950 */
-      --color-surface: #18181b; /* zinc-900 */
-      --color-surface-muted: #27272a; /* zinc-800 */
-      --color-text: #f4f4f5; /* zinc-100 */
-      --color-text-secondary: #d4d4d8; /* zinc-300 */
-      --color-muted: #a1a1aa; /* zinc-400 */
-      --color-border: #27272a; /* zinc-800 */
-      --color-border-strong: #3f3f46; /* zinc-700 */
-      --color-accent: #3fd0d6; /* marka turkuazi, acik ton: zinc-950 uzerinde 10.6:1 */
-      --color-accent-hover: #6bdde1;
-      --color-primary: #2ec4cb; /* marka turkuazi: koyu metinle 9.4:1 */
-      --color-primary-hover: #5fd6db;
-      --color-on-primary: #09090b;
-      --color-on-accent: #09090b;
-      --color-brand-ink: #f4f4f5;
-      --color-brand-orange: #fc7200; /* logodaki turuncu: zinc-950 uzerinde 7.2:1 */
-      --color-success: #34d399; /* emerald-400 */
-      --color-warning: #fbbf24; /* amber-400 */
-      --color-danger: #f87171; /* red-400 */
+      --color-bg: #1b1a17;
+      --color-surface: #252420;
+      --color-surface-muted: #302e29;
+      --color-surface-accent: #17393a;
+      --color-text: #f8f5ef;
+      --color-text-secondary: #ddd7ce;
+      --color-muted: #bdb6aa;
+      --color-border: #3a3833;
+      --color-border-strong: #6f6a61;
+      --color-accent: #59d8d4; /* marka turkuazi, acik ton: bg uzerinde 10.5:1 */
+      --color-accent-hover: #86e4e1;
+      --color-primary: #59d8d4; /* koyu metinle 9.6:1 */
+      --color-primary-hover: #86e4e1;
+      --color-on-primary: #092c2c;
+      --color-on-accent: #092c2c;
+      --color-brand-ink: #f8f5ef;
+      --color-brand-orange: #fc7200;
+      --color-success: #83d8a8;
+      --color-warning: #ffc477;
+      --color-danger: #ff9a89;
       --color-scrim: rgb(0 0 0 / 0.65);
-      --color-series-1: #338ced;
+      --color-series-1: #2fb8be;
       --color-series-2: #e76624;
       /* koyu: komsu CVD ΔE 10.1, normal 20.0, hepsi >= 3:1 ve aydinlik bandi icinde
          (series-4 #d28e05 -> #c48404, series-7 #9887ef -> #8a76e8: bandin ustundeydi) */
-      --color-series-3: #00a888;
+      --color-series-3: #4b8ff0;
       --color-series-4: #c48404;
       --color-series-5: #e24d8b;
       --color-series-6: #0aac23;
       --color-series-7: #8a76e8;
-      --color-series-other: #8a8a8a;
+      --color-series-other: #6f6a61;
     }
   }
 }

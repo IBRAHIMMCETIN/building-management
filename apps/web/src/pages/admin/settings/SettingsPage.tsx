@@ -45,7 +45,7 @@ export function SettingsPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Ayarlar</h1>
+        <h1 className="text-title font-bold tracking-tight">Ayarlar</h1>
         <Alert>Bu rol apartman ayarlarını görüntüleyemez.</Alert>
       </div>
     );
@@ -54,7 +54,7 @@ export function SettingsPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div>
-        <h1 className="text-title font-bold">Ayarlar</h1>
+        <h1 className="text-title font-bold tracking-tight">Ayarlar</h1>
         <p className="text-small text-muted">Aidat vadesi, gecikme tazminatı, otomatik aylık aidat, hesap planı, site özellikleri ve abonelik.</p>
       </div>
       {site.isPending ? (

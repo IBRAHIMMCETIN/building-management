@@ -10,8 +10,8 @@ export type BadgeTone = 'neutral' | 'success' | 'warning' | 'accent' | 'danger';
 export function Badge({ label, tone = 'neutral', icon: Icon }: { label: string; tone?: BadgeTone; icon?: LucideIcon }) {
   const { colors } = useTheme();
   const base = { neutral: colors.muted, success: colors.success, warning: colors.warning, accent: colors.accent, danger: colors.danger }[tone];
-  const bg = tone === 'neutral' ? colors.surfaceMuted : withAlpha(base, 0.1);
-  const border = tone === 'neutral' ? colors.borderStrong : withAlpha(base, 0.25);
+  const bg = tone === 'neutral' ? colors.surfaceMuted : tone === 'accent' ? colors.surfaceAccent : withAlpha(base, 0.12);
+  const border = tone === 'neutral' ? colors.border : withAlpha(base, 0.2);
   return (
     <View style={[styles.badge, { backgroundColor: bg, borderColor: border }]}>
       {Icon && <Icon size={14} color={base} aria-hidden />}

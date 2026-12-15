@@ -12,7 +12,7 @@ export function MyAssembliesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-title font-bold">Genel Kurul</h1>
+      <h1 className="text-title font-bold tracking-tight">Genel Kurul</h1>
 
       {list.isPending ? (
         <div role="status" aria-label="Toplantılar yükleniyor" className="flex flex-col gap-3">

@@ -134,7 +134,7 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
             {ticks.map((t) => (
               <g key={t} aria-hidden="true">
                 <line x1={PAD.left} x2={w - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-border)" strokeWidth={1} />
-                <text x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--color-muted)" className="tabular-nums">
+                <text x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={12} fill="var(--color-muted)" className="tabular-nums">
                   {compactTRY(t)}
                 </text>
               </g>
@@ -184,7 +184,7 @@ export function MonthlyBarsChart<K extends string>({ rows, series, label, readou
                     const h = PAD.top + plotH - barTop;
                     return h > 0 ? <path key={s.key} d={roundedTop(x0 + j * (bar + gap), barTop, bar, h, Math.min(4, bar / 2, h))} fill={s.color} /> : null;
                   })}
-                  <text x={PAD.left + i * band + band / 2} y={CHART_HEIGHT - 8} textAnchor="middle" fontSize={11} fill="var(--color-muted)">
+                  <text x={PAD.left + i * band + band / 2} y={CHART_HEIGHT - 8} textAnchor="middle" fontSize={12} fill="var(--color-muted)">
                     {formatPeriodShort(r.period)}
                   </text>
                 </g>

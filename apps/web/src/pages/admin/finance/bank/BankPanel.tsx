@@ -308,7 +308,7 @@ export function BankPanel({ canWrite }: { canWrite: boolean }) {
       ) : rows.length === 0 ? (
         <Card className="py-8 text-center text-small text-muted">Bu filtrede banka hareketi yok.</Card>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm">
+        <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
           <table className="w-full text-left text-small">
             <caption className="sr-only">Banka hareketleri ve eşleştirme önerileri</caption>
             <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
