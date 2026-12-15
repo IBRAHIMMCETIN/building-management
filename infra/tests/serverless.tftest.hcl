@@ -1824,7 +1824,7 @@ run "prod_custom_domain_at_root" {
   # prod.tfvars: web_subdomain = "" -> tanitim sayfasi ve uygulama dogrudan kok alan adinda.
   variables {
     production_guardrails = true
-    mfa_enforcement_mode  = "enforce"
+    mfa_enforcement_mode  = "off"
     alert_email           = "ops@example.com"
     cors_allow_origins    = ["https://yonesist.pages.dev"]
     web_app_url           = "https://yonesist.pages.dev"
@@ -1848,7 +1848,7 @@ run "prod_without_alert_email_only_warns" {
   # Alarm e-postasi prod'da opsiyonel: korkuluk plani durdurmaz, yalnizca check uyarisi verir.
   variables {
     production_guardrails = true
-    mfa_enforcement_mode  = "enforce"
+    mfa_enforcement_mode  = "off"
     alert_email           = ""
     cors_allow_origins    = ["https://yonesist.pages.dev"]
     web_app_url           = "https://yonesist.pages.dev"
