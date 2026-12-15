@@ -8,11 +8,13 @@
  *     (v3: tanitim + hukuki metinler ayri on-render HTML).
  *   - Ana ekrana eklenen uygulama `/login`'den acilir (manifest start_url): giris yapmis kullanici
  *     oradan paneline yonlenir, tanitim sayfasi gorulmez.
- *   - /assets/* (Vite, icerik ozetli adlar): once onbellek; degismeyen dosyalar.
+ *   - /assets/* (Vite, icerik ozetli adlar): once onbellek; degismeyen dosyalar. HTML yanit
+ *     (dagitim aninda eksik dosyaya donen SPA sayfasi) ASLA saklanmaz: saklanirsa o JS adresi
+ *     kalici olarak HTML doner ve uygulama acilmaz (v4: bu yuzden eski onbellekler silinir).
  *   - Diger statik dosyalar (logo, ikon, manifest): onbellek + arka planda yenileme.
  * Surum degisince (CACHE) eski onbellekler silinir.
  */
-const CACHE = 'yonesist-v3';
+const CACHE = 'yonesist-v4';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/brand/mark.png', '/brand/mark-dark.png', '/brand/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -59,7 +61,8 @@ self.addEventListener('fetch', (event) => {
         (hit) =>
           hit ||
           fetch(request).then((res) => {
-            if (res.ok) {
+            const html = (res.headers.get('content-type') || '').toLowerCase().includes('text/html');
+            if (res.ok && !html) {
               const copy = res.clone();
               caches.open(CACHE).then((c) => c.put(request, copy));
             }
