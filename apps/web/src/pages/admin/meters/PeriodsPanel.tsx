@@ -60,7 +60,7 @@ export function PeriodsPanel({ onOpen }: { onOpen: (periodId: string) => void })
             <button
               type="button"
               onClick={() => onOpen(p.periodId)}
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface/60 p-4 text-left transition-colors hover:border-border-strong"
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 text-left transition-colors hover:border-border-strong"
             >
               <PeriodSummary period={p} />
               <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden="true" />

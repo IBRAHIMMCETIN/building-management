@@ -1,3 +1,11 @@
+import {
+  SourceSans3_400Regular,
+  SourceSans3_500Medium,
+  SourceSans3_600SemiBold,
+  SourceSans3_700Bold,
+  SourceSans3_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/source-sans-3';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -111,6 +119,8 @@ function RootStack() {
 }
 
 function App() {
+  // Marka yazi tipi (AppText). Yuklenemezse sistem fontuyla devam edilir (uygulama bloklanmaz).
+  const [fontsLoaded, fontError] = useFonts({ SourceSans3_400Regular, SourceSans3_500Medium, SourceSans3_600SemiBold, SourceSans3_700Bold, SourceSans3_800ExtraBold });
   const [services] = useState(() => createServices(env));
   const [queryClient] = useState(createQueryClient);
   useReactQueryAppState();
@@ -135,9 +145,13 @@ function App() {
       <ServicesProvider services={services}>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider value={navTheme}>
-            <AuthProvider fallback={<BootScreen />}>
-              <RootStack />
-            </AuthProvider>
+            {fontsLoaded || fontError ? (
+              <AuthProvider fallback={<BootScreen />}>
+                <RootStack />
+              </AuthProvider>
+            ) : (
+              <BootScreen />
+            )}
             <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           </ThemeProvider>
         </QueryClientProvider>

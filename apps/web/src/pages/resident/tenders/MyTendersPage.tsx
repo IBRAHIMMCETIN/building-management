@@ -10,7 +10,7 @@ export function MyTendersPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold">İhaleler</h1>
+        <h1 className="text-title font-bold tracking-tight">İhaleler</h1>
         <p className="text-small text-muted">Büyük tadilat ve bakım işleri için alınan teklifler, belgeleri ve yönetimin kararı.</p>
       </div>
       {list.isPending ? (

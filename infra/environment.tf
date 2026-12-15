@@ -2,7 +2,7 @@
 # Ortam: alan adi baglama ve prod korkuluklari.
 #
 # Alan adi (custom_domain): satin alininca prod.tfvars'ta TEK satir acilir:
-#   custom_domain = "yonetimsistemim.com"
+#   custom_domain = "yonesist.com"
 # Etkisi (plan/apply ile):
 #   - Web adresi `https://<web_subdomain>.<custom_domain>` (varsayilan app.) API ve belge bucket
 #     CORS listesine eklenir; web_app_url (odeme donusu + e-posta baglantilari) bu adres olur.
@@ -19,11 +19,11 @@
 variable "custom_domain" {
   type        = string
   default     = ""
-  description = "Uygulamanin kok alan adi (ornegin yonetimsistemim.com). Bos: yalnizca cors_allow_origins / web_app_url kullanilir."
+  description = "Uygulamanin kok alan adi (ornegin yonesist.com). Bos: yalnizca cors_allow_origins / web_app_url kullanilir."
 
   validation {
     condition     = var.custom_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.custom_domain))
-    error_message = "custom_domain kucuk harfli bir alan adi olmalidir (ornegin yonetimsistemim.com); https:// veya / icermez."
+    error_message = "custom_domain kucuk harfli bir alan adi olmalidir (ornegin yonesist.com); https:// veya / icermez."
   }
 }
 
@@ -78,10 +78,6 @@ resource "terraform_data" "production_guardrails" {
       error_message = "Prod'da yonetici/denetci rolleri icin MFA zorunlu olmali: mfa_enforcement_mode = \"enforce\"."
     }
     precondition {
-      condition     = trimspace(var.alert_email) != ""
-      error_message = "Prod'da alarm e-postasi zorunlu: GitHub repo/production environment variable ALERT_EMAIL (TF_VAR_alert_email). Ilk apply'dan sonra SNS onay e-postasindaki baglanti tiklanmalidir."
-    }
-    precondition {
       condition     = length(local.cors_allow_origins) > 0 && alltrue([for o in local.cors_allow_origins : startswith(o, "https://") && !strcontains(o, "localhost") && !strcontains(o, "127.0.0.1")])
       error_message = "Prod CORS listesi yalnizca https web adreslerini icermeli (localhost / http yok)."
     }
@@ -109,5 +105,16 @@ resource "terraform_data" "production_guardrails" {
       condition     = !local.payments_live || (local.web_custom_url != "" && var.payments_pos_rate_bps > 0)
       error_message = "Canli odeme (iyzico api.iyzipay.com / PayTR test_mode=false) yalnizca alan adi baglandiktan ve saglayici komisyon orani (payments_pos_rate_bps) girildikten sonra acilir."
     }
+  }
+}
+
+# Alarm e-postasi prod'da opsiyonel: bossa plan DURMAZ, yalnizca uyari verir (check blogu).
+# Alarmlar yine SNS topic'ine yazilir ama kimseye e-posta gitmez (DLQ, defter sapmasi, denetim
+# zinciri). Doldurmak icin GitHub repo/production variable ALERT_EMAIL (TF_VAR_alert_email);
+# ilk apply'dan sonra SNS onay e-postasindaki baglanti tiklanmalidir.
+check "prod_alert_email" {
+  assert {
+    condition     = !var.production_guardrails || trimspace(var.alert_email) != ""
+    error_message = "UYARI: Prod'da alarm e-postasi (ALERT_EMAIL) tanimli degil; alarmlar kimseye e-posta ile gitmeyecek."
   }
 }

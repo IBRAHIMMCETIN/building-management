@@ -24,7 +24,7 @@ export function PlatformUsersPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-title font-bold">Kullanıcılar</h1>
+        <h1 className="text-title font-bold tracking-tight">Kullanıcılar</h1>
         <p className="text-small text-muted">
           E-postayla kullanıcı bulun, iki adımlı doğrulama durumunu görün ve cihaz kaybında gerekçeyle sıfırlayın. Sıfırlama
           platform denetim zincirine yazılır.

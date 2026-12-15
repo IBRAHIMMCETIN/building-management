@@ -18,7 +18,7 @@ export function MyTicketsPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-title font-bold">Arıza / Talep</h1>
+        <h1 className="text-title font-bold tracking-tight">Arıza / Talep</h1>
         <Link to="/app/talepler/yeni" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-small font-medium text-on-primary shadow-sm hover:bg-primary-hover">
           <Plus className="size-4" aria-hidden="true" />
           Yeni talep

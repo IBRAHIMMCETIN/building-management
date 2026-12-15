@@ -11,8 +11,8 @@ export function Select({ className, invalid, children, ...props }: SelectProps) 
       <select
         aria-invalid={invalid || undefined}
         className={cn(
-          'h-10 w-full appearance-none rounded-md border border-border-strong bg-surface/80 pr-9 pl-3 text-small text-text shadow-xs transition-colors',
-          'focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none',
+          'h-11 w-full appearance-none rounded-md border border-border-strong bg-surface pr-10 pl-3.5 text-body text-text shadow-xs transition-colors',
+          'focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none',
           'aria-invalid:border-danger disabled:opacity-60',
           className,
         )}
@@ -20,7 +20,7 @@ export function Select({ className, invalid, children, ...props }: SelectProps) 
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
     </div>
   );
 }

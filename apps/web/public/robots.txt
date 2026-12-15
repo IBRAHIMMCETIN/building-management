@@ -1,5 +1,5 @@
 # YÖNESİST: tanitim sayfasi ve hukuki metinler taranabilir; uygulama ekranlari ve misafir
-# gecis baglantilari (adreste jeton tasir) taranmaz. Alan adi alininca adres guncellenir.
+# gecis baglantilari (adreste jeton tasir) taranmaz. Adres: prod alan adi (yonesist.com).
 User-agent: *
 Allow: /$
 Allow: /kvkk
@@ -13,4 +13,4 @@ Disallow: /forgot-password
 Disallow: /select-context
 Disallow: /mfa-setup
 
-Sitemap: https://building-management-apx.pages.dev/sitemap.xml
+Sitemap: https://yonesist.com/sitemap.xml

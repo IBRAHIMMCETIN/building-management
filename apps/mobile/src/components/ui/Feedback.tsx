@@ -47,7 +47,7 @@ export function EmptyState({ icon: Icon, title, description }: { icon: LucideIco
   const { colors } = useTheme();
   return (
     <Card style={styles.empty}>
-      <View style={[styles.emptyIcon, { backgroundColor: colors.surfaceMuted }]}>
+      <View style={[styles.emptyIcon, { backgroundColor: colors.surfaceAccent }]}>
         <Icon size={24} color={colors.accent} aria-hidden />
       </View>
       <AppText variant="body" weight="semibold" style={styles.center}>

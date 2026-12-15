@@ -9,12 +9,13 @@ name: Serverless deploy
 #   - v* etiketi       : prod yigini -> serverless state (environment: production).
 #                        git tag v0.1.0 && git push origin v0.1.0
 #   - workflow_dispatch: target=dev | prod (prod yalnizca main veya v* etiketinden).
+#                        plan_only=true: plan + ozet, apply YOK (ilk prod oncesi inceleme).
 #
 # AWS kimlik bilgileri (oncelik sirasiyla):
 #   1. OIDC: repo variable AWS_DEPLOY_ROLE_ARN (bkz. infra/github-oidc) - onerilen
 #   2. Secrets: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
-# Repo variable'lari: AWS_REGION (eu-north-1). ALERT_EMAIL (prod'da ZORUNLU: production
-# environment variable olarak da tanimlanabilir; bos ise prod plan'i korkulukta durur),
+# Repo variable'lari: AWS_REGION (eu-north-1). ALERT_EMAIL (opsiyonel; production
+# environment variable olarak da tanimlanabilir; bos ise prod'da uyari verilir, dagitim surer),
 # SES_IDENTITY_ARN, SES_FROM_ADDRESS (SES dogrulaninca). Ortam ayarlari (CORS, MFA, odeme,
 # alan adi, Cognito katmani) infra/dev.tfvars ve infra/prod.tfvars'tadir; kontrol listesi
 # infra/PROD_DEPLOY.md.
@@ -53,6 +54,10 @@ on:
         type: choice
         options: [dev, prod]
         default: dev
+      plan_only:
+        description: "Yalnizca plan (apply yok): destroy / replace satirlarini incelemek icin"
+        type: boolean
+        default: false
 
 concurrency:
   # PR'lar kendi grubunda (eski calisma iptal edilir). Tum apply'lar (dev ve prod) tek
@@ -252,6 +257,10 @@ jobs:
           name: lambda-dist
           path: apps/api/dist/lambda
 
+      - name: Alarm e-postasi kontrolu
+        if: needs.target.outputs.env == 'prod' && vars.ALERT_EMAIL == ''
+        run: echo "::warning::ALERT_EMAIL tanimli degil; prod alarmlari kimseye e-posta ile gitmeyecek (dagitim devam ediyor)."
+
       - name: Kimlik bilgisi kontrolu
         id: creds
         env:
@@ -304,10 +313,21 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Plan ozeti (destroy / replace)
+        run: |
+          {
+            echo "#### Silinecek / yeniden olusturulacak kaynaklar"
+            echo '```'
+            grep -E '(will be destroyed|must be replaced|will be replaced)' plan.txt || echo "Yok"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: terraform apply
+        if: ${{ !inputs.plan_only }}
         run: terraform -chdir=$TF_DIR apply -auto-approve tfplan
 
       - name: Saglik kontrolu
+        if: ${{ !inputs.plan_only }}
         run: |
           url=$(terraform -chdir=$TF_DIR output -raw api_url)
           url="${url%/}"

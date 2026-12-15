@@ -33,7 +33,7 @@ export function GuestPassPage() {
               {code && (
                 <p className="flex flex-col gap-1">
                   <span className="text-small text-muted">QR okunamazsa kısa kod</span>
-                  <span className="font-mono text-title font-bold tracking-widest">{formatShortCode(code)}</span>
+                  <span className="font-mono text-title font-bold tracking-tight tracking-widest">{formatShortCode(code)}</span>
                 </p>
               )}
               <p className="text-xs text-muted">Bu bağlantıyı başkalarıyla paylaşmayın. Geçerlilik ve giriş hakkı güvenlik tarafından kontrol edilir.</p>

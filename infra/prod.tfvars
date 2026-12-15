@@ -17,22 +17,26 @@ environment = "prod"
 production_guardrails = true
 
 # --- Alan adi -----------------------------------------------------------------
-# Alan adi SATIN ALININCA bu satirin basindaki # kaldirilir (tek satir). app.yonetimsistemim.com
-# CORS'a eklenir ve web_app_url (odeme donusu, e-posta baglantilari) bu adres olur.
-# Once Cloudflare Pages prod projesine ozel alan adi (app.yonetimsistemim.com) baglanmalidir.
-# custom_domain = "yonetimsistemim.com"
-web_subdomain = "app"
+# Alan adi alindi (yonesist.com, DNS Cloudflare'de). Tanitim sayfasi ve uygulama dogrudan kok
+# adreste (https://yonesist.com; www -> kok yonlendirmesi Cloudflare'de). Adres CORS'a eklenir ve
+# web_app_url (odeme donusu, e-posta baglantilari) bu adres olur.
+# Ilk prod dagitimindan HEMEN SONRA (ilk kullanici davetinden once) Cloudflare Pages prod
+# projesine ozel alan adi (yonesist.com) baglanmali; aksi halde e-posta / odeme donus
+# baglantilari bos adrese gider. Pages projesinin VITE_* degerleri prod API'nin frontend_env
+# ciktisindan geldigi icin proje ancak ilk prod dagitimindan sonra acilabilir.
+custom_domain = "yonesist.com"
+web_subdomain = ""
 
 # Alan adi baglanana kadar prod web uygulamasinin adresi (Cloudflare Pages prod projesi).
 # YER TUTUCU: prod Pages projesi olusturulunca gercek *.pages.dev adresiyle degistirin
-# (ayni deger asagidaki CORS listesinde de). custom_domain acildiginda web_app_url yerini
-# otomatik olarak https://app.yonetimsistemim.com alir.
-web_app_url = "https://yonetimsistemim.pages.dev"
+# (ayni deger asagidaki CORS listesinde de). custom_domain acik oldugu icin web_app_url yerini
+# otomatik olarak https://yonesist.com alir; pages.dev yalnizca gecis surecinde CORS'ta kalir.
+web_app_url = "https://yonesist.pages.dev"
 
 # API Gateway + belge bucket CORS. Yalnizca https; localhost / preview adresleri YOK.
-# custom_domain acildiginda app.<alan adi> otomatik eklenir; gecis bitince pages.dev silinir.
+# custom_domain acik oldugu icin https://yonesist.com otomatik eklenir; gecis bitince pages.dev silinir.
 cors_allow_origins = [
-  "https://yonetimsistemim.pages.dev",
+  "https://yonesist.pages.dev",
 ]
 
 # --- Kimlik ve guvenlik ---------------------------------------------------------
@@ -56,7 +60,7 @@ scheduler_enabled = true
 # Gecis: README "Canliya Gecis Kontrol Listesi" > SES adimlari, sonra:
 #   notification_channel = "ses"  (+ GitHub: SES_IDENTITY_ARN, SES_FROM_ADDRESS)
 notification_channel      = "log"
-notification_from_address = "YÖNESİST <bildirim@yonetimsistemim.com>"
+notification_from_address = "YÖNESİST <bildirim@yonesist.com>"
 # Mobil bildirim (Expo push): varsayilan acik (push_channel = "expo"); kayitli cihaz yokken dis istek
 # yapilmaz. Kapatmak icin push_channel = "off". Istege bagli Expo erisim anahtari tfvars'a YAZILMAZ:
 # apply sonrasi `terraform output expo_access_token_secret_arn` secret'ina elle girilir (push.tf).

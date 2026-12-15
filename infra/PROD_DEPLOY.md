@@ -4,10 +4,10 @@ Prod yığını yalnızca `v*` etiketi (veya `main`/`v*` üzerinden `workflow_di
 
 ## 0. İlk prod dağıtımından önce (bir kez)
 
-- [ ] **Eski prod yığını kararı.** Prod state'i (`serverless/terraform.tfstate`) ve eski soneksiz `building-management` tablosu hâlâ duruyor. İlk `v*` etiketinden önce `workflow_dispatch target=prod` yalnızca **plan** için çalıştırılmalı (veya yerelde `-var-file=prod.tfvars` ile plan) ve plandaki *destroy / replace* satırları tek tek incelenmeli. Silme koruması açık; tablo plan tarafından silinmeye çalışılırsa apply durur.
+- [ ] **Eski prod yığını kararı.** Prod state'i (`serverless/terraform.tfstate`) ve eski soneksiz `building-management` tablosu hâlâ duruyor. İlk `v*` etiketinden önce `workflow_dispatch target=prod plan_only=true` ile yalnızca **plan** çalıştırılmalı (iş özeti silinecek / yeniden oluşturulacak kaynakları listeler) (veya yerelde `-var-file=prod.tfvars` ile plan) ve plandaki *destroy / replace* satırları tek tek incelenmeli. Silme koruması açık; tablo plan tarafından silinmeye çalışılırsa apply durur.
 - [ ] **GitHub `production` environment'ı**: gerekli onaylayıcı (required reviewer) tanımlı; `AWS_DEPLOY_ROLE_ARN` (OIDC) veya erişim anahtarı secret'ları prod hesabına yetkili.
-- [ ] **`ALERT_EMAIL`** repo variable'ı (veya `production` environment variable'ı) dolu. Boşsa prod planı şu hatayla durur: *Prod'da alarm e-postası zorunlu*.
-- [ ] **Cloudflare Pages prod projesi** oluşturuldu (dev projesinden ayrı; prod API'nin `frontend_env` çıktısıyla `VITE_*` değişkenleri). Gerçek `*.pages.dev` adresi `prod.tfvars` → `web_app_url` ve `cors_allow_origins` içine yazıldı (şu an yer tutucu: `https://yonetimsistemim.pages.dev`).
+- [ ] **`ALERT_EMAIL`** repo variable'ı (veya `production` environment variable'ı) — **opsiyonel**. Boşsa dağıtım sürer, yalnızca uyarı verilir; alarmlar kimseye e-posta ile gitmez. Sonradan eklenip yeniden dağıtılabilir.
+- [ ] **Cloudflare Pages prod projesi** oluşturuldu (dev projesinden ayrı; prod API'nin `frontend_env` çıktısıyla `VITE_*` değişkenleri). Gerçek `*.pages.dev` adresi `prod.tfvars` → `web_app_url` ve `cors_allow_origins` içine yazıldı (şu an yer tutucu: `https://yonesist.pages.dev`).
 - [ ] Prod `VITE_AUTH_MODE` = `cognito` (mock değil).
 - [ ] **ZORUNLU GÜVENLİK — WhatsApp anahtarları yenilendi.** Geliştirmedeki Meta System User token'ı ve App Secret sohbet geçmişinde paylaşıldı (30.11.2026); sızmış kabul edilir. Prod'da WhatsApp açılmadan önce: App Secret sıfırla → yeni System User token üret, eski token'ları iptal et → yeni `verifyToken` → üçünü prod secret'ına (`building-management/whatsapp/meta`) `file://` ile yaz → 5 dk sonra webhook'u yeniden doğrula → giriş kodu ve teslim durumu ile test et. Adımlar: [`docs/runbooks/whatsapp-meta-test-numarasi.md`](../docs/runbooks/whatsapp-meta-test-numarasi.md) §8.
 - [ ] Prod `otp_mode = "production"` (varsayılan) ve `whatsapp_otp_template_name` / `_lang` Meta'da **onaylı** Authentication şablonuyla aynı.
@@ -33,11 +33,13 @@ CI sırası: typecheck/test/`build:lambda` → `terraform fmt/validate/test` →
 - [ ] Eski veri taşındıysa gider tarih dizini: `npm run backfill:expense-index -w @bm/api -- --dry-run`, sonra `--dry-run`'sız (yönetici kimliği, `DYNAMODB_TABLE_NAME` prod tablosu).
 - [ ] `scheduled-jobs` ve `bulk-jobs` DLQ'ları boş; `audit-run-missing` alarmı ertesi gün `OK`.
 
-## 3. Alan adı alındığında (tek satır)
+## 3. Alan adı (`yonesist.com`, DNS Cloudflare'de)
 
-1. Cloudflare Pages prod projesine `app.yonetimsistemim.com` özel alan adını bağla (DNS Cloudflare'de).
-2. `infra/prod.tfvars` → `# custom_domain = "yonetimsistemim.com"` satırının başındaki `#` kaldırılır.
-3. Yeni `v*` etiketi. Etkisi: `https://app.yonetimsistemim.com` CORS'a eklenir, `web_app_url` (ödeme dönüşü, e-posta bağlantıları) bu adres olur. Sağlık kontrolü yeni adresin CORS'unu da doğrular.
+`infra/prod.tfvars` → `custom_domain = "yonesist.com"` **açık** ve `web_subdomain = ""`: tanıtım sayfası ve uygulama doğrudan `https://yonesist.com`'da. Adres CORS'a eklenir, `web_app_url` (ödeme dönüşü, e-posta bağlantıları) bu adres olur. Sağlık kontrolü yeni adresin CORS'unu da doğrular. Web SEO adresleri (`SITE_URL`, `index.html`, `robots.txt`, `sitemap.xml`) da `https://yonesist.com`.
+
+1. Cloudflare DNS'te alan adı alınırken içeri aktarılan park kayıtları (`/lander`'a yönlendiren A kayıtları) silinir.
+2. **İlk prod dağıtımından hemen sonra (ilk kullanıcı davetinden önce)** Cloudflare Pages prod projesi açılır (`VITE_*` değerleri `terraform output frontend_env`'den) ve `yonesist.com` özel alan adı bağlanır. `www.yonesist.com` → `yonesist.com` yönlendirmesi Cloudflare *Redirect Rules* ile yapılır (kökteki yer tutucu `A 192.0.2.1` kaydı Pages bağlanmadan önce silinir).
+3. Dev Pages projesine (`building-management-apx`) `dev.yonesist.com` bağlanabilir; `infra/dev.tfvars` CORS listesinde hazır.
 4. Geçiş bitince `cors_allow_origins` içindeki `pages.dev` adresi silinir.
 
 ## 4. E-posta (SES) — alan adından sonra

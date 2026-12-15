@@ -1,8 +1,9 @@
 import { History, LogOut, PieChart, ShieldMinus, UserPlus } from 'lucide-react';
-import { Badge, Button, Skeleton } from '@/components/ui';
+import { ActionMenu, type ActionMenuItem, Badge, Button, Skeleton } from '@/components/ui';
 import { expenseCategoryLabel } from '@/lib/api/finance';
 import { UNIT_TYPE_LABELS } from '@/lib/api/units';
-import { type RowParty, type UnitRow, formatFloor, formatLandShare, landSharePercent } from './unitRows';
+import { cn } from '@/lib/cn';
+import { MISSING_NAME, type RowParty, type UnitRow, formatFloor, formatLandShare, landSharePercent } from './unitRows';
 
 type Props = {
   rows: UnitRow[];
@@ -23,7 +24,7 @@ function Parties({ parties, empty = '—' }: { parties: RowParty[]; empty?: stri
   return (
     <ul className="flex flex-col gap-0.5">
       {parties.map((p) => (
-        <li key={p.userId} className="truncate" title={p.share ? `${p.name} (${p.share})` : p.name}>
+        <li key={p.userId} className={cn('truncate', p.name === MISSING_NAME && 'text-muted italic')} title={p.share ? `${p.name} (${p.share})` : p.name}>
           {p.name}
           {p.share && <span className="text-muted"> ({p.share})</span>}
         </li>
@@ -91,12 +92,19 @@ export function UnitsTable({ rows, showResidents, canManage, onInvite, onExempti
         <span className={full ? undefined : 'hidden lg:inline'}>Taşınma</span>
       </Button>
     ) : null;
+  /** Masaustu satiri: "Davet et" gorunur, digerleri ⋯ menusunde (kart gorunumu tum dugmeleri gosterir). */
+  const rowMenu = (row: UnitRow): ActionMenuItem[] => [
+    ...(canManage ? [{ label: 'Muafiyetler', icon: ShieldMinus, onSelect: () => onExemptions(row) }] : []),
+    ...(canManage && canViewCari && onCari ? [{ label: 'Taşınma / cari kapama', icon: LogOut, onSelect: () => onCari(row, true) }] : []),
+    ...(canViewCari && onOwnership ? [{ label: 'Mülkiyet ve hisse devri', icon: PieChart, onSelect: () => onOwnership(row) }] : []),
+    ...(canViewCari && onCari ? [{ label: 'Cari geçmişi', icon: History, onSelect: () => onCari(row, false) }] : []),
+  ];
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
         <table className="w-full text-left text-small">
           <caption className="sr-only">Daireler</caption>
-          <thead className="border-b border-border bg-surface-muted/50 text-xs tracking-wide text-muted uppercase">
+          <thead className="border-b border-border bg-surface-muted/60 text-xs font-semibold tracking-wide text-muted uppercase">
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">Daire No</th>
               <th scope="col" className="px-4 py-3 font-medium">Blok / Kat</th>
@@ -117,8 +125,8 @@ export function UnitsTable({ rows, showResidents, canManage, onInvite, onExempti
           </thead>
           <tbody className="divide-y divide-border text-text-secondary [&>tr]:transition-colors [&>tr:hover]:bg-surface-muted/40">
             {rows.map((row) => (
-              <tr key={row.unit.unitId} className="align-top hover:bg-surface-muted/50">
-                <th scope="row" className="px-4 py-3 font-semibold">
+              <tr key={row.unit.unitId} className="align-top">
+                <th scope="row" className="px-4 py-3.5 font-semibold text-text">
                   {row.unit.number}
                   <span className="block text-small font-normal text-muted">{UNIT_TYPE_LABELS[row.unit.type]}</span>
                   {exemptionText(row) && <span className="block text-small font-normal text-muted">{exemptionText(row)}</span>}
@@ -145,22 +153,14 @@ export function UnitsTable({ rows, showResidents, canManage, onInvite, onExempti
                 )}
                 {showActions && (
                   <td className="px-4 py-2.5 text-right">
-                    <div className="flex justify-end gap-1">
+                    <div className="flex items-center justify-end gap-1">
                       {canManage && (
-                        <>
-                          <Button variant="ghost" size="sm" onClick={() => onExemptions(row)} aria-label={`${unitLabel(row)} muafiyetleri`}>
-                            <ShieldMinus className="size-4" aria-hidden="true" />
-                            <span className="hidden xl:inline">Muafiyetler</span>
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => onInvite(row)} aria-label={`${unitLabel(row)} için sakin davet et`}>
-                            <UserPlus className="size-4" aria-hidden="true" />
-                            <span className="hidden xl:inline">Davet et</span>
-                          </Button>
-                        </>
+                        <Button variant="secondary" size="sm" onClick={() => onInvite(row)} aria-label={`${unitLabel(row)} için sakin davet et`}>
+                          <UserPlus className="size-4" aria-hidden="true" />
+                          <span className="hidden xl:inline">Davet et</span>
+                        </Button>
                       )}
-                      {moveOutButton(row)}
-                      {ownershipButton(row)}
-                      {historyButton(row)}
+                      <ActionMenu label={`${unitLabel(row)} için diğer işlemler`} items={rowMenu(row)} />
                     </div>
                   </td>
                 )}
@@ -172,7 +172,7 @@ export function UnitsTable({ rows, showResidents, canManage, onInvite, onExempti
 
       <ul className="flex flex-col gap-3 md:hidden" aria-label="Daireler">
         {rows.map((row) => (
-          <li key={row.unit.unitId} className="rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong">
+          <li key={row.unit.unitId} className="rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold">
@@ -227,7 +227,7 @@ export function UnitsTableSkeleton({ showResidents }: { showResidents: boolean }
   const cols = showResidents ? 6 : 3;
   return (
     <div role="status" aria-label="Daireler yükleniyor">
-      <div className="hidden rounded-xl border border-border bg-surface/60 shadow-sm backdrop-blur-sm md:block">
+      <div className="hidden rounded-xl border border-border bg-surface shadow-sm md:block">
         <div className="flex gap-6 border-b border-border bg-surface-muted px-4 py-3">
           {Array.from({ length: cols }, (_, i) => (
             <Skeleton key={i} className="h-4 flex-1" />
@@ -243,7 +243,7 @@ export function UnitsTableSkeleton({ showResidents }: { showResidents: boolean }
       </div>
       <div className="flex flex-col gap-3 md:hidden">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-2 rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong">
+          <div key={i} className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong">
             <Skeleton className="h-5 w-1/2" />
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-2/3" />

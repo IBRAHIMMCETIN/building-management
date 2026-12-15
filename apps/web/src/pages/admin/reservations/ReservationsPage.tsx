@@ -46,7 +46,7 @@ export function ReservationsPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Rezervasyonlar</h1>
+        <h1 className="text-title font-bold tracking-tight">Rezervasyonlar</h1>
         <Alert>Bu rol rezervasyonları görüntüleyemez.</Alert>
       </div>
     );
@@ -64,7 +64,7 @@ export function ReservationsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold">Rezervasyonlar</h1>
+          <h1 className="text-title font-bold tracking-tight">Rezervasyonlar</h1>
           <p className="text-small text-muted">Ortak alanlar, rezervasyon takvimi ve onay bekleyen talepler.</p>
         </div>
         {canWrite && (

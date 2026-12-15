@@ -78,7 +78,7 @@ function Detail({ tender: t }: { tender: Tender }) {
           {' · '}
           {formatDateTime(t.createdAt)}
         </span>
-        <h1 className="text-title font-bold break-words">{t.title}</h1>
+        <h1 className="text-title font-bold tracking-tight break-words">{t.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={TENDER_STATUS_TONES[t.status]}>{TENDER_STATUS_LABELS[t.status]}</Badge>
           {(t.status === 'draft' || t.status === 'collecting') && (

@@ -21,7 +21,7 @@ export function openTicketCount(board: Pick<TicketBoard, 'columns'>): number {
 export function KpiStrip({ finance, board }: { finance: UseQueryResult<FinanceDashboard>; board?: UseQueryResult<TicketBoard> }) {
   const cols = board ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
   return (
-    <div className={`grid gap-4 sm:grid-cols-2 ${cols}`}>
+    <div className={`grid gap-5 sm:grid-cols-2 ${cols}`}>
       <FinanceTiles q={finance} />
       {board && <TicketTile q={board} />}
     </div>

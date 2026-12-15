@@ -44,7 +44,7 @@ export function PublicHeader({ links = [], demoHref = '#iletisim', homeHref = '/
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-border bg-bg/90">
       <div className="mx-auto flex h-16 w-full max-w-page items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <a
           href={homeHref}

@@ -18,7 +18,7 @@ function StatCard({ label, value, icon: Icon, detail, extra, tone = 'default' }:
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 rounded-xl border border-border bg-surface/60 p-5 shadow-sm backdrop-blur-sm transition-colors hover:border-border-strong',
+        'flex flex-col gap-2 rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong',
         tone === 'warning' && 'border-warning/30 hover:border-warning/50',
       )}
     >
@@ -42,7 +42,7 @@ export function SummaryCards() {
     return (
       <div role="status" aria-label="Özet yükleniyor" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-3 rounded-xl border border-border bg-surface/60 p-5">
+          <div key={i} className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5">
             <Skeleton className="h-4 w-1/2" />
             <Skeleton className="h-6 w-3/4" />
           </div>

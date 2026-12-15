@@ -93,7 +93,7 @@ export function LoginPage() {
   };
 
   return (
-    <Card className="flex flex-col gap-6">
+    <Card className="flex flex-col gap-6 rounded-2xl p-6 shadow-lg md:p-8">
       {stage === 'credentials' && (
         <>
           <div className="flex flex-col gap-1">
@@ -104,7 +104,7 @@ export function LoginPage() {
           </div>
 
           {auth.phoneSignInSupported && (
-            <div role="tablist" aria-label="Giriş yöntemi" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted/60 p-1">
+            <div role="tablist" aria-label="Giriş yöntemi" className="grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1">
               {(
                 [
                   { key: 'phone', label: 'Telefon ile', icon: Smartphone },
@@ -118,8 +118,8 @@ export function LoginPage() {
                   aria-selected={method === key}
                   onClick={() => setMethod(key)}
                   className={cn(
-                    'flex h-12 items-center justify-center gap-2 rounded-lg text-base font-medium transition-colors',
-                    method === key ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text',
+                    'flex h-11 items-center justify-center gap-2 rounded-full text-small font-semibold transition-colors',
+                    method === key ? 'bg-surface-accent text-accent shadow-xs' : 'text-muted hover:text-text',
                   )}
                 >
                   <Icon className="size-5" aria-hidden="true" />

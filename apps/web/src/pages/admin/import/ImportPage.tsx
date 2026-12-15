@@ -14,7 +14,7 @@ export function ImportPage() {
   if (!canRead) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-title font-bold">Toplu Aktarım</h1>
+        <h1 className="text-title font-bold tracking-tight">Toplu Aktarım</h1>
         <Alert>Bu rol toplu aktarımları görüntüleyemez.</Alert>
       </div>
     );
@@ -22,7 +22,7 @@ export function ImportPage() {
   return (
     <div className="flex max-w-5xl flex-col gap-6">
       <div>
-        <h1 className="text-title font-bold">Toplu Aktarım</h1>
+        <h1 className="text-title font-bold tracking-tight">Toplu Aktarım</h1>
         <p className="text-small text-muted">Excel/CSV ile daire, malik/kiracı ve devir bakiyelerini tek seferde yükleyin.</p>
       </div>
       {canWrite ? <ImportWizard /> : <Alert>Salt okunur görünüm: aktarımı yalnızca apartman yöneticisi yapabilir.</Alert>}

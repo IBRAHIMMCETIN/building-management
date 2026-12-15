@@ -50,7 +50,7 @@ export function MyTasksPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <h1 className="text-title font-bold">İşlerim</h1>
+      <h1 className="text-title font-bold tracking-tight">İşlerim</h1>
       <FilterChips
         label="İş listesi"
         value={tab}

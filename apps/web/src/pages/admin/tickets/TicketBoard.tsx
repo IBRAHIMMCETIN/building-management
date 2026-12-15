@@ -1,5 +1,6 @@
+import { Plus, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Alert, Card, FilterChips, Select, Skeleton } from '@/components/ui';
+import { Alert, Button, Card, FilterChips, Select, Skeleton } from '@/components/ui';
 import { useTicketBoard } from '@/hooks/useTickets';
 import { errorMessage } from '@/lib/api/errors';
 import type { Ticket } from '@/lib/api/tickets';
@@ -21,9 +22,10 @@ export function filterBoardItems(items: readonly Ticket[], f: Filters): Ticket[]
 
 /**
  * Durum sutunlu pano. Durum degisikligi not gerektirebildiginden surukle-birak yok; kart detayi
- * acar. Mobilde tek sutun ve sutun secici.
+ * acar. Mobilde tek sutun ve sutun secici. Hic talep yokken (ilk kullanim) sifir gostergeler, filtreler
+ * ve bes bos sutun yerine tek aciklama ve tek islem gosterilir.
  */
-export function TicketBoard({ onOpen }: { onOpen: (id: string) => void }) {
+export function TicketBoard({ onOpen, onCreate }: { onOpen: (id: string) => void; onCreate?: () => void }) {
   const board = useTicketBoard();
   const labels = useTicketLabels();
   const [f, setF] = useState<Filters>({ category: '', priority: '', assignee: '', overdue: false });
@@ -34,6 +36,24 @@ export function TicketBoard({ onOpen }: { onOpen: (id: string) => void }) {
   if (board.isPending) return <Skeleton className="h-64" />;
   if (board.isError) return <Alert tone="danger">{errorMessage(board.error)}</Alert>;
   const b = board.data;
+
+  if (b.columns.every((c) => c.items.length === 0) && b.closedLast30Days === 0) {
+    return (
+      <Card className="flex flex-col items-center gap-3 py-12 text-center">
+        <div className="grid size-12 place-items-center rounded-full bg-surface-accent text-accent">
+          <Wrench className="size-6" aria-hidden="true" />
+        </div>
+        <p className="font-semibold">Henüz arıza talebi yok</p>
+        <p className="max-w-md text-small text-muted">Sakinlerin ve ekibin açtığı talepler burada durumlarına göre sütunlarda görünür; SLA süresi aşılan talepler işaretlenir.</p>
+        {onCreate && (
+          <Button variant="secondary" onClick={onCreate}>
+            <Plus className="size-4" aria-hidden="true" />
+            İlk talebi aç
+          </Button>
+        )}
+      </Card>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -69,12 +89,12 @@ export function TicketBoard({ onOpen }: { onOpen: (id: string) => void }) {
 
       <div className="grid gap-3 md:grid-cols-5">
         {columns.map((c) => (
-          <section key={c.status} aria-label={`${STATUS_LABELS[c.status]} (${c.items.length})`} className={cn('flex-col gap-2 rounded-xl bg-surface-muted/30 p-2', c.status === mobileCol ? 'flex' : 'hidden md:flex')}>
+          <section key={c.status} aria-label={`${STATUS_LABELS[c.status]} (${c.items.length})`} className={cn('flex-col gap-2 rounded-xl bg-surface-muted/70 p-2.5', c.status === mobileCol ? 'flex' : 'hidden md:flex')}>
             <h3 className="flex items-center justify-between px-1 text-small font-semibold">
               {STATUS_LABELS[c.status]}
               <span className="rounded-full bg-surface-muted px-2 text-xs tabular-nums text-muted">{c.items.length}</span>
             </h3>
-            {c.items.length === 0 ? <p className="px-1 py-4 text-center text-xs text-muted">Kayıt yok</p> : c.items.map((t) => <TicketCard key={t.ticketId} ticket={t} labels={labels} onOpen={onOpen} />)}
+            {c.items.length === 0 ? <p className="px-1 py-4 text-center text-xs text-muted">—</p> : c.items.map((t) => <TicketCard key={t.ticketId} ticket={t} labels={labels} onOpen={onOpen} />)}
           </section>
         ))}
       </div>

@@ -40,7 +40,7 @@ import { type SuppressionService, createDynamoSuppressionStore, createSuppressio
  * encoded-word ile kodlanir (SES gereksinimi).
  */
 
-export const DEFAULT_FROM_ADDRESS = 'YÖNESİST <bildirim@yonetimsistemim.com>';
+export const DEFAULT_FROM_ADDRESS = 'YÖNESİST <bildirim@yonesist.com>';
 const SENT_TTL_SECONDS = 30 * 24 * 3600;
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 
