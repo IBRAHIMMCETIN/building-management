@@ -1,5 +1,5 @@
 import { AuthRequiredError, NetworkError } from '@bm/shared/api/errors';
-import { AuthFlowError, toAuthFlowError } from '@bm/shared/auth/errors';
+import { AuthFlowError, toAuthFlowError, toPasswordResetError } from '@bm/shared/auth/errors';
 import { createCognitoPhoneFlow } from '@bm/shared/auth/phoneFlow';
 import { type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } from '@bm/shared/auth/session';
 import { Amplify } from 'aws-amplify';
@@ -181,11 +181,16 @@ export function createCognitoAuthAdapter(config: CognitoConfig, storage: KeyValu
       await signOut().catch(() => undefined);
     },
 
-    requestPasswordReset: (email) =>
-      guard(async () => {
+    async requestPasswordReset(email) {
+      ensureConfigured();
+      try {
+        // `email` e-posta ya da E.164 telefon olabilir (alias havuzu); kod dogrulanmis e-postaya gider.
         const out = await resetPassword({ username: email });
         return { destination: out.nextStep.codeDeliveryDetails?.destination };
-      }),
+      } catch (err) {
+        throw toPasswordResetError(err);
+      }
+    },
 
     confirmPasswordReset: ({ email, code, newPassword }) => guard(() => confirmResetPassword({ username: email, confirmationCode: code, newPassword })),
 

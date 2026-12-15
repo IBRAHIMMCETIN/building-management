@@ -54,7 +54,7 @@ export function ForgotPasswordPage() {
         <p className="text-small text-muted">
           {sentTo
             ? 'E-postanıza gelen kodu ve yeni şifrenizi girin.'
-            : 'Hesabınıza kayıtlı e-posta adresine bir doğrulama kodu göndereceğiz.'}
+            : 'Giriş yaptığınız e-posta veya cep telefonunu yazın; hesabınıza kayıtlı e-posta adresine bir doğrulama kodu göndereceğiz.'}
         </p>
       </div>
 
@@ -67,8 +67,8 @@ export function ForgotPasswordPage() {
             noValidate
             onSubmit={requestForm.handleSubmit((v) => request.mutate(v.email))}
           >
-            <FormField label="E-posta" error={requestForm.formState.errors.email?.message}>
-              <Input type="email" autoComplete="username" inputMode="email" autoFocus {...requestForm.register('email')} />
+            <FormField label="E-posta veya cep telefonu" error={requestForm.formState.errors.email?.message}>
+              <Input type="text" autoComplete="username" inputMode="email" autoFocus {...requestForm.register('email')} />
             </FormField>
             <Button type="submit" loading={request.isPending}>
               Kod gönder
@@ -80,7 +80,10 @@ export function ForgotPasswordPage() {
       {sentTo && (
         <>
           {/* Hesap yoksa da ayni mesaj gosterilir (kullanici varligi sizdirilmaz). */}
-          <Alert tone="success">Hesap mevcutsa kod {sentTo.destination ?? sentTo.email} adresine gönderildi.</Alert>
+          <Alert tone="success">
+            Hesap mevcutsa kod {sentTo.destination ?? 'kayıtlı e-posta'} adresine gönderildi. Birkaç dakika içinde gelmezse
+            e-postanızın Spam (Gereksiz) ve Promosyonlar klasörlerine de bakın.
+          </Alert>
           {confirm.isError && <Alert tone="danger">{errorMessage(confirm.error)}</Alert>}
           <form
             className="flex flex-col gap-4"

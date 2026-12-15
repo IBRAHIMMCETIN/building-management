@@ -36,8 +36,8 @@ cors_allow_origins = [
 ]
 
 # --- Kimlik ve guvenlik ---------------------------------------------------------
-# Yonetici, yonetim firmasi, denetci ve platform yoneticisi icin TOTP zorunlu (gecis suresi yok).
-mfa_enforcement_mode           = "enforce"
+# MFA kaldirildi (14.12.2026): havuz MFA OFF; uygulama katmaninda da zorunluluk yok.
+mfa_enforcement_mode           = "off"
 cognito_admin_create_user_only = true
 cognito_user_pool_tier         = "LITE"
 access_token_validity_minutes  = 15

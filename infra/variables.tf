@@ -138,8 +138,8 @@ variable "expo_project_id" {
 
 variable "mfa_enforcement_mode" {
   type        = string
-  default     = "warn"
-  description = "Yonetici/denetci rolleri icin zorunlu TOTP MFA: off | warn (kullanici bazli gecis suresi, sonra zorunlu) | enforce."
+  default     = "off"
+  description = "MFA kaldirildi (14.12.2026): varsayilan off. Eski degerler (warn/enforce) havuz MFA kapali oldugundan kullanilmamali. Yonetici/denetci rolleri icin zorunlu TOTP MFA: off | warn (kullanici bazli gecis suresi, sonra zorunlu) | enforce."
 
   validation {
     condition     = contains(["off", "warn", "enforce"], var.mfa_enforcement_mode)

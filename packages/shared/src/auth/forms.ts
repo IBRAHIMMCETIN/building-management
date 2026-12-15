@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeTrMobile } from './phone';
 
 // Once kirp/kucult, sonra dogrula (z.email().trim() bicimi kirpmadan once denetler).
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email('Geçerli bir e-posta adresi girin.'));
@@ -18,8 +19,20 @@ export const newPasswordSchema = z
 const passwordsMatch = (v: { newPassword: string; confirmPassword: string }) => v.newPassword === v.confirmPassword;
 const mismatch = { path: ['confirmPassword'], message: 'Şifreler eşleşmiyor.' };
 
+/**
+ * Giris alani: e-posta VEYA Turkiye cep telefonu (`05xx...`, `5xx...`, `+905xx...`). Cikti: kucuk harfli
+ * e-posta ya da E.164 telefon (`+905XXXXXXXXX`). Cognito havuzu `alias_attributes = [email, phone_number]`
+ * oldugu icin ikisi de ayni SRP (sifre) akisinda kullanici adi olarak kabul edilir.
+ */
+export const loginIdentifierSchema = z
+  .string()
+  .trim()
+  .min(1, 'E-posta veya telefon gerekli.')
+  .refine((v) => (v.includes('@') ? emailSchema.safeParse(v).success : normalizeTrMobile(v) !== undefined), 'Geçerli bir e-posta adresi veya cep telefonu girin.')
+  .transform((v) => (v.includes('@') ? v.toLowerCase() : (normalizeTrMobile(v) as string)));
+
 export const loginSchema = z.object({
-  email: emailSchema,
+  email: loginIdentifierSchema,
   password: z.string().min(1, 'Şifre gerekli.'),
 });
 
@@ -34,7 +47,12 @@ export const totpSchema = z.object({
     .regex(/^\d{6}$/, '6 haneli kodu girin.'),
 });
 
-export const forgotRequestSchema = z.object({ email: emailSchema });
+/**
+ * Sifremi unuttum: giris alaniyla ayni (e-posta VEYA cep telefonu). Telefonla giren kullanici da
+ * sifresini sifirlayabilir; Cognito `account_recovery_setting = verified_email` oldugu icin kod her
+ * durumda hesaba kayitli DOGRULANMIS e-postaya gider (telefon yalnizca hesabi bulmak icindir).
+ */
+export const forgotRequestSchema = z.object({ email: loginIdentifierSchema });
 
 export const forgotConfirmSchema = z
   .object({

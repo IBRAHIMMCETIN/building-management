@@ -51,3 +51,34 @@ export function toAuthFlowError(err: unknown): AuthFlowError {
   }
   return new AuthFlowError(name, MESSAGES[name] ?? 'Beklenmeyen bir hata oluştu. Tekrar deneyin.', err);
 }
+
+/** Sifre sifirlama (ForgotPassword) icin ozel Turkce mesajlar. */
+export const RESET_MESSAGES = {
+  noVerifiedEmail:
+    'Hesabınızda doğrulanmış bir e-posta adresi yok, bu yüzden kod gönderilemiyor. Site yöneticinizden e-posta adresinizi eklemesini isteyin.',
+  notActivated:
+    'Hesabınız henüz etkinleştirilmemiş. Davet e-postasındaki geçici şifreyle giriş yapın veya yöneticinizden daveti yeniden göndermesini isteyin.',
+  dailyEmailLimit: 'Bugün için e-posta gönderim sınırına ulaşıldı. Lütfen yarın tekrar deneyin veya site yöneticinizle iletişime geçin.',
+  attemptLimit: 'Çok fazla kod istendi. Lütfen bir süre sonra tekrar deneyin.',
+  deliveryFailed: 'Doğrulama kodu e-posta adresinize gönderilemedi. Lütfen biraz sonra tekrar deneyin.',
+} as const;
+
+/**
+ * ForgotPassword hatalarini kullanicinin ne yapmasi gerektigini soyleyen mesajlara cevirir.
+ * Genel `toAuthFlowError` burada yaniltici olur ("E-posta veya şifre hatalı" gibi).
+ * Cognito ileti metinleri: "no registered/verified email", "cannot be reset in the current state",
+ * "Exceeded daily email limit", "Attempt limit exceeded".
+ */
+export function toPasswordResetError(err: unknown): AuthFlowError {
+  if (err instanceof AuthFlowError) return err;
+  const name = err instanceof Error ? err.name : 'Unknown';
+  const message = err instanceof Error ? err.message : '';
+  const make = (code: string, text: string) => new AuthFlowError(code, text, err);
+
+  if (name === 'InvalidParameterException' && /verified|registered/i.test(message)) return make('ResetNoVerifiedEmail', RESET_MESSAGES.noVerifiedEmail);
+  if (name === 'NotAuthorizedException' && /current state|cannot be reset/i.test(message)) return make('ResetNotActivated', RESET_MESSAGES.notActivated);
+  if (name === 'LimitExceededException' && /email limit|daily/i.test(message)) return make('ResetDailyEmailLimit', RESET_MESSAGES.dailyEmailLimit);
+  if (name === 'LimitExceededException' || name === 'TooManyRequestsException') return make(name, RESET_MESSAGES.attemptLimit);
+  if (name === 'CodeDeliveryFailureException') return make(name, RESET_MESSAGES.deliveryFailed);
+  return toAuthFlowError(err);
+}

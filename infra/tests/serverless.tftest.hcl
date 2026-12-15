@@ -276,7 +276,7 @@ run "prod_plan" {
   assert {
     condition = toset([for a in flatten([for st in data.aws_iam_policy_document.api.statement : st.actions]) : a if startswith(a, "cognito-idp:")]) == toset([
       "cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser",
-      "cognito-idp:AdminSetUserPassword", "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:AdminSetUserPassword", "cognito-idp:AdminUpdateUserAttributes", "cognito-idp:AdminDeleteUserAttributes",
       "cognito-idp:AdminListGroupsForUser", "cognito-idp:AdminSetUserMFAPreference", "cognito-idp:AdminUserGlobalSignOut",
       "cognito-idp:AdminDeleteUser",
     ])
@@ -718,15 +718,15 @@ run "prod_plan" {
 
   # --- Zorunlu MFA (Guvenlik G2) ---
   assert {
-    condition     = aws_cognito_user_pool.main.mfa_configuration == "OPTIONAL" && aws_cognito_user_pool.main.software_token_mfa_configuration[0].enabled
-    error_message = "Havuz TOTP (software token) MFA'yi desteklemeli; zorunluluk uygulama katmaninda (rol bazli)"
+    condition     = aws_cognito_user_pool.main.mfa_configuration == "OFF" && length(aws_cognito_user_pool.main.software_token_mfa_configuration) == 0
+    error_message = "MFA kaldirildi: havuz mfa_configuration = OFF ve software token bloku olmamali"
   }
   assert {
     condition = alltrue([
       for vars in [aws_lambda_function.api.environment[0].variables, aws_lambda_function.pre_token.environment[0].variables] :
-      vars.MFA_ENFORCEMENT_MODE == "warn" && vars.MFA_GRACE_PERIOD_DAYS == "7"
+      vars.MFA_ENFORCEMENT_MODE == "off" && vars.MFA_GRACE_PERIOD_DAYS == "7"
     ])
-    error_message = "Varsayilan MFA modu warn, gecis suresi 7 gun; API ve Pre Token ayni politikayi kullanmali"
+    error_message = "Varsayilan MFA modu off (MFA kaldirildi); API ve Pre Token ayni politikayi kullanmali"
   }
   assert {
     condition = [for st in data.aws_iam_policy_document.pre_token_mfa.statement : { actions = toset(st.actions), resources = toset(st.resources) }] == [{
@@ -1793,7 +1793,7 @@ run "prod_guardrails_and_custom_domain" {
 
   variables {
     production_guardrails = true
-    mfa_enforcement_mode  = "enforce"
+    mfa_enforcement_mode  = "off"
     alert_email           = "ops@example.com"
     cors_allow_origins    = ["https://yonetimsistemim.pages.dev"]
     web_app_url           = "https://yonetimsistemim.pages.dev"
@@ -1821,7 +1821,7 @@ run "prod_guardrails_and_custom_domain" {
 run "prod_guardrails_block_unsafe_defaults" {
   command = plan
 
-  # MFA warn, alarm e-postasi yok, localhost CORS: prod plani baslamamali.
+  # alarm e-postasi yok, localhost CORS: prod plani baslamamali.
   variables {
     production_guardrails = true
   }
@@ -1834,7 +1834,7 @@ run "prod_guardrails_block_live_payments_without_domain" {
 
   variables {
     production_guardrails = true
-    mfa_enforcement_mode  = "enforce"
+    mfa_enforcement_mode  = "off"
     alert_email           = "ops@example.com"
     cors_allow_origins    = ["https://yonetimsistemim.pages.dev"]
     web_app_url           = "https://yonetimsistemim.pages.dev"

@@ -22,7 +22,8 @@ export function UserMenu({ sidebar = false }: { sidebar?: boolean }) {
   if (!user) return null;
   const isResident = (RESIDENT_ROLES as readonly string[]).includes(user.role ?? '');
   // Adim 4b: sakinde iki adimli dogrulama site ozelligi kapaliyken ust cubuktaki 2FA kisayolu gizli.
-  const showMfaShortcut = !user.mfa?.enabled && (!isResident || residentMfaOn);
+  // MFA kaldirildi (14.12.2026): kisayol gizli.
+  const showMfaShortcut = false;
 
   const roleLabel = user.role ? ROLE_LABELS[user.role] : 'Bağlam seçilmedi';
   const title = apartmentName ?? user.email ?? user.sub;

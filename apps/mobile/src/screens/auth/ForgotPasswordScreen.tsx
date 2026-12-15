@@ -58,20 +58,20 @@ export function ForgotPasswordScreen() {
   return (
     <AuthLayout
       title="Şifremi unuttum"
-      description={sentTo ? 'E-postanıza gelen kodu ve yeni şifrenizi girin.' : 'Hesabınıza kayıtlı e-posta adresine bir doğrulama kodu göndereceğiz.'}
+      description={sentTo ? 'E-postanıza gelen kodu ve yeni şifrenizi girin.' : 'Giriş yaptığınız e-posta veya cep telefonunu yazın; hesabınıza kayıtlı e-posta adresine bir doğrulama kodu göndereceğiz.'}
     >
       {!sentTo ? (
         <View style={styles.form}>
           {flow.state.resetNotice && <Alert>{flow.state.resetNotice}</Alert>}
           {request.isError && <Alert tone="danger">{errorMessage(request.error)}</Alert>}
           <TextField
-            label="E-posta"
+            label="E-posta veya cep telefonu"
             value={email}
             onChangeText={setEmail}
             error={errors.email}
             keyboardType="email-address"
             autoCapitalize="none"
-            autoComplete="email"
+            autoComplete="username"
             textContentType="username"
             onSubmitEditing={submitRequest}
           />
@@ -80,7 +80,7 @@ export function ForgotPasswordScreen() {
       ) : (
         <View style={styles.form}>
           {/* Hesap yoksa da ayni mesaj gosterilir (kullanici varligi sizdirilmaz). */}
-          <Alert tone="success">{`Hesap mevcutsa kod ${sentTo.destination ?? sentTo.email} adresine gönderildi.`}</Alert>
+          <Alert tone="success">{`Hesap mevcutsa kod ${sentTo.destination ?? 'kayıtlı e-posta'} adresine gönderildi. Birkaç dakika içinde gelmezse e-postanızın Spam (Gereksiz) ve Promosyonlar klasörlerine de bakın.`}</Alert>
           {confirm.isError && <Alert tone="danger">{errorMessage(confirm.error)}</Alert>}
           <TextField
             label="Doğrulama kodu"

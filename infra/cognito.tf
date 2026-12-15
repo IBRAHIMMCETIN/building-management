@@ -33,7 +33,7 @@ resource "aws_cognito_user_pool" "main" {
   name           = local.name
   user_pool_tier = var.cognito_user_pool_tier
 
-  # Giris: e-posta (sifre + SRP, yonetici rollerinde TOTP) veya dogrulanmis telefon (WhatsApp kodu,
+  # Giris: e-posta (sifre + SRP) veya dogrulanmis telefon (WhatsApp kodu,
   # auth_otp.tf). Telefon otomatik dogrulanmaz: Cognito SMS'i gondermez, API AdminUpdateUserAttributes
   # ile `phone_number_verified=true` yazar (Adim 5b).
   alias_attributes         = ["email", "phone_number"]
@@ -66,12 +66,9 @@ resource "aws_cognito_user_pool" "main" {
     temporary_password_validity_days = 7
   }
 
-  # TOTP (uygulama) ile istege bagli MFA; SMS MFA maliyet nedeniyle kapali.
-  mfa_configuration = "OPTIONAL"
-
-  software_token_mfa_configuration {
-    enabled = true
-  }
+  # 14.12.2026 karari: iki adimli dogrulama (MFA) projeden kaldirildi. Giris yalnizca
+  # e-posta/telefon + sifre (veya telefon takma adi). TOTP / SMS MFA bloklari bilerek yok.
+  mfa_configuration = "OFF"
 
   account_recovery_setting {
     recovery_mechanism {

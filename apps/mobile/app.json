@@ -84,6 +84,18 @@
           "initialOrientation": "PORTRAIT_UP"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "appVariant": "production",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1f1cb3d8-f216-4574-8860-1a843cecabff"
+      }
+    },
+    "owner": "ibrahimcetinn"
   }
 }

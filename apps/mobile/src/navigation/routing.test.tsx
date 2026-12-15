@@ -16,7 +16,8 @@ jest.mock('expo-secure-store', () => ({
 
 // Jest apps/mobile icinde calisir (npm test -w @bm/mobile): yol ona gore.
 const APP_DIR = './app';
-jest.setTimeout(20_000);
+// Ilk test sogukta (modul yukleme + Expo Router) ve paralel worker yukunde 20 sn'yi asabiliyordu.
+jest.setTimeout(45_000);
 
 beforeEach(() => mockStore.clear());
 
@@ -25,14 +26,14 @@ async function signInAs(label: string) {
 }
 
 async function expectPath(result: { getPathname(): string }, pathname: string) {
-  await waitFor(() => expect(result.getPathname()).toBe(pathname), { timeout: 5000 });
+  await waitFor(() => expect(result.getPathname()).toBe(pathname), { timeout: 10_000 });
 }
 
 describe('korumali ekranlar ve bildirim baglantilari', () => {
   it('oturum yoksa giris; bildirim baglantisi da girise gider', async () => {
     const result = await renderRouter(APP_DIR, { initialUrl: '/borclar' });
     await expectPath(result, '/login');
-    expect(await screen.findByRole('header', { name: 'Giriş yap' }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Giriş yap' }, { timeout: 10_000 })).toBeTruthy();
   });
 
   it('sakin: girisle sakin sekmeleri; baglantilar hazir ekranlara gider', async () => {

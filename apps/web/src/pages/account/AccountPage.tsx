@@ -38,7 +38,8 @@ export function AccountPage() {
   const residentPrefsOn = useFeature('resident.notificationPrefs');
   const residentMfaOn = useFeature('resident.mfa');
   const showPrefs = !isResident || residentPrefsOn;
-  const showMfa = !isResident || residentMfaOn;
+  // MFA kaldirildi (14.12.2026): kart gizli.
+  const showMfa = false;
   const mfa = useQuery({ queryKey: ['me', 'mfa', user?.sub], queryFn: ({ signal }) => fetchMfaStatus(signal), enabled: !!user && showMfa });
 
   if (!user) return null;

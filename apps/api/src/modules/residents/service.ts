@@ -35,7 +35,7 @@ import { type Person, type PersonRepository, personKeys, personRepository } from
  * kalan kayit) hesap yeni havuzda acilir ve PHONE# / uyelik / kisi kayitlari yeni `sub`'a tasinir.
  */
 
-export type ResidentsErrorCode = 'invitations_disabled' | 'rate_limited' | 'invalid_email' | 'phone_in_use' | 'phone_mismatch';
+export type ResidentsErrorCode = 'invitations_disabled' | 'rate_limited' | 'invalid_email' | 'phone_in_use' | 'phone_mismatch' | 'phone_required';
 
 export class ResidentsError extends Error {
   readonly code: ResidentsErrorCode;
@@ -46,7 +46,7 @@ export class ResidentsError extends Error {
     this.name = 'ResidentsError';
     this.code = code;
     this.httpStatus =
-      code === 'invalid_email' ? 400 : code === 'rate_limited' ? 429 : code === 'phone_in_use' || code === 'phone_mismatch' ? 409 : 503;
+      code === 'invalid_email' ? 400 : code === 'rate_limited' ? 429 : code === 'phone_in_use' || code === 'phone_mismatch' || code === 'phone_required' ? 409 : 503;
   }
 }
 
@@ -412,5 +412,37 @@ export function createResidentsService(overrides: Partial<ResidentsServiceDeps> 
     return migrated;
   }
 
-  return { invite, list, resendInvitation, correctPhone };
+  /**
+   * Yonetici numara kaldirma: `DELETE /api/residents/:userId/phone { reason }`.
+   * Cognito'dan `phone_number` silinir, `PHONE#` kaydi birakilir, kisi kaydindan numara kalkar ve
+   * oturumlar dusurulur. E-postasi olmayan kisinin tek giris yolu telefondur: kaldirma 409 phone_required.
+   */
+  async function removePhone(ctx: ResidentsContext, userId: string, body: unknown): Promise<PersonView> {
+    assertId(userId, 'userId');
+    const o = asObject(body);
+    reqString(o, 'reason', REASON_MAX, REASON_MIN);
+
+    const person = await deps.people.get(ctx.apartmentId, userId);
+    if (!person || person.apartmentId !== ctx.apartmentId) throw new CoreError('not_found', 'Kisi bulunamadi');
+    const { directory, phones } = deps;
+    if (!directory.clearPhone) throw cognitoErrorToResidents(new DirectoryUnavailableError());
+    if (!person.email) throw new ResidentsError('phone_required', 'E-postası olmayan kişinin tek giriş yolu telefondur; önce e-posta ekleyin');
+
+    let current: string | undefined;
+    try {
+      current = (directory.getPhone ? await directory.getPhone(userId) : undefined) ?? person.phone;
+      await directory.clearPhone(userId);
+    } catch (err) {
+      throw cognitoErrorToResidents(err);
+    }
+    if (current) await phones.release(current, userId).catch(() => deps.log.error(JSON.stringify({ level: 'error', msg: 'phone_release_failed', apartmentId: ctx.apartmentId, userId })));
+    await signOutQuietly(userId);
+    if (!person.phone) return toView(person, ctx.role);
+    const { phone: _old, ...rest } = person;
+    const updated: Person = { ...rest, updatedAt: deps.now().toISOString(), updatedBy: ctx.userId, version: person.version + 1 };
+    await deps.people.update(updated, person.version);
+    return toView(updated, ctx.role);
+  }
+
+  return { invite, list, resendInvitation, correctPhone, removePhone };
 }

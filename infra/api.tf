@@ -134,6 +134,7 @@ data "aws_iam_policy_document" "api" {
       "cognito-idp:AdminCreateUser",
       "cognito-idp:AdminSetUserPassword",
       "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:AdminDeleteUserAttributes",
     ]
     resources = [aws_cognito_user_pool.main.arn]
   }

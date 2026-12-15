@@ -20,6 +20,7 @@ export type ResidentsRoutesDeps = { authenticate: Authenticator; service: Reside
  *                  409 phone_mismatch: e-postayla bulunan kisinin farkli bir giris numarasi var
  *   PATCH /:userId/phone { phone, reason } -> { person }   (Adim 5b: yonetici numara duzeltmesi;
  *                  gerekce 5-300 karakter, denetim: person.phone_change; kisinin oturumlari dusurulur)
+ *   DELETE /:userId/phone { reason } -> { person }   (numarayi Cognito'dan da kaldirir; e-postasiz kisi 409 phone_required)
  */
 export function residentRoutes({ authenticate, service }: ResidentsRoutesDeps) {
   const r = new Hono<Env>();
@@ -50,6 +51,11 @@ export function residentRoutes({ authenticate, service }: ResidentsRoutesDeps) {
   r.patch('/:userId/phone', requireRole(WRITE_ROLES), async (c) => {
     c.header('cache-control', 'no-store');
     return c.json({ person: await service.correctPhone(ctx(c), c.req.param('userId'), await readJson(c)) });
+  });
+
+  r.delete('/:userId/phone', requireRole(WRITE_ROLES), async (c) => {
+    c.header('cache-control', 'no-store');
+    return c.json({ person: await service.removePhone(ctx(c), c.req.param('userId'), await readJson(c)) });
   });
 
   return r;

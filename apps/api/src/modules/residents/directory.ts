@@ -3,6 +3,7 @@ import {
   AdminCreateUserCommand,
   AdminGetUserCommand,
   AdminSetUserPasswordCommand,
+  AdminDeleteUserAttributesCommand,
   AdminUpdateUserAttributesCommand,
   AdminUserGlobalSignOutCommand,
   AliasExistsException,
@@ -69,6 +70,8 @@ export type UserDirectory = {
    * kimlige tasir. Kullanici bulunduysa (normal yol) donus degeri yoktur.
    */
   setPhone?(userId: string, phone: string, profile?: SetPhoneProfile): Promise<string | void>;
+  /** Giris telefonunu kaldirir (`phone_number` + `phone_number_verified` silinir). Kullanici yoksa sessiz gecer. */
+  clearPhone?(userId: string): Promise<void>;
   /** Tum oturumlari (refresh token'lar) dusurur: giris kimligi baskasi tarafindan degistiginde. */
   signOut?(userId: string): Promise<void>;
   /**
@@ -245,6 +248,16 @@ export function createCognitoDirectory(
       if (!dir.createWithPhone) throw new DirectoryUnavailableError();
       return (await dir.createWithPhone({ phone, fullName })).userId;
     },
+    async clearPhone(userId) {
+      try {
+        await client.send(
+          new AdminDeleteUserAttributesCommand({ UserPoolId: userPoolId, Username: userId, UserAttributeNames: ['phone_number', 'phone_number_verified'] }),
+        );
+      } catch (err) {
+        if (err instanceof UserNotFoundException) return;
+        throw err;
+      }
+    },
     async signOut(userId) {
       try {
         await client.send(new AdminUserGlobalSignOutCommand({ UserPoolId: userPoolId, Username: userId }));
@@ -336,6 +349,9 @@ export function createMockDirectory(log: Pick<Console, 'info'> = console): UserD
     },
     async setPhone(userId, phone) {
       phones.set(userId, phone);
+    },
+    async clearPhone(userId) {
+      phones.delete(userId);
     },
     async signOut() {},
     async resendInvitation(email) {

@@ -51,3 +51,6 @@ whatsapp_template_mode = "test"
 # precondition'i meta ile birlikte kullanimi reddeder). Meta modunda kod rastgele uretilir ve
 # WhatsApp'a gercekten gonderilir; bu nedenle devre disi.
 # otp_dev_fixed_code = "111111"
+
+# MFA kaldirildi (14.12.2026): Cognito havuzu MFA OFF; API/Pre Token zorunluluk uygulamaz.
+mfa_enforcement_mode = "off"

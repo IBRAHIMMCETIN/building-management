@@ -13,7 +13,9 @@ describe('app.config.ts', () => {
     expect(c.scheme).toBe('yonesist');
     expect(c.ios?.bundleIdentifier).toBe('com.yonesist.app');
     expect(c.android?.package).toBe('com.yonesist.app');
-    expect(c.extra).toEqual({ appVariant: 'production' });
+    // extra: app.json'daki sabitler (eas.projectId, router.asyncRoutes, ...) aynen gelir; yalnizca appVariant turetilir.
+    expect(c.extra).toEqual({ ...base.extra, appVariant: 'production' });
+    expect(c.extra).toMatchObject({ appVariant: 'production', eas: { projectId: expect.any(String) } });
     expect(c.android?.googleServicesFile).toBeUndefined();
     // Sabit degerler app.json'dan aynen gelir.
     expect(c.plugins).toEqual(base.plugins);

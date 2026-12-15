@@ -31,3 +31,20 @@ describe('e-posta', () => {
     expect(loginSchema.parse({ email: '  Ayse@Site.COM ', password: 'x' }).email).toBe('ayse@site.com');
   });
 });
+
+describe('sifremi unuttum: e-posta veya telefon', () => {
+  it('e-postayi normalize eder', async () => {
+    const { forgotRequestSchema } = await import('./forms');
+    expect(forgotRequestSchema.parse({ email: ' Ayse@Site.COM ' }).email).toBe('ayse@site.com');
+  });
+
+  it.each(['0532 123 45 67', '5321234567', '+90 532 123 45 67'])('telefonu E.164 yapar: %s', async (v) => {
+    const { forgotRequestSchema } = await import('./forms');
+    expect(forgotRequestSchema.parse({ email: v }).email).toBe('+905321234567');
+  });
+
+  it.each(['', 'ayse@', '12345'])('gecersiz girisi reddeder: "%s"', async (v) => {
+    const { forgotRequestSchema } = await import('./forms');
+    expect(forgotRequestSchema.safeParse({ email: v }).success).toBe(false);
+  });
+});

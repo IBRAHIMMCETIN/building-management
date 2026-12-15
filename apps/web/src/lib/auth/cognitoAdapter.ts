@@ -12,7 +12,7 @@ import {
 import { env } from '@/config/env';
 import { AuthRequiredError } from '@/lib/api/errors';
 import { createCognitoPhoneFlow } from '@bm/shared/auth/phoneFlow';
-import { AuthFlowError, toAuthFlowError } from './errors';
+import { AuthFlowError, toAuthFlowError, toPasswordResetError } from './errors';
 import { type AuthAdapter, type AuthSession, type SignInStep, decodeClaims } from './session';
 
 /*
@@ -153,11 +153,16 @@ export const cognitoAuthAdapter: AuthAdapter = {
     await signOut().catch(() => undefined);
   },
 
-  requestPasswordReset: (email) =>
-    guard(async () => {
+  async requestPasswordReset(email) {
+    ensureConfigured();
+    try {
+      // `email` e-posta ya da E.164 telefon olabilir (alias havuzu); kod dogrulanmis e-postaya gider.
       const out = await resetPassword({ username: email });
       return { destination: out.nextStep.codeDeliveryDetails?.destination };
-    }),
+    } catch (err) {
+      throw toPasswordResetError(err);
+    }
+  },
 
   confirmPasswordReset: ({ email, code, newPassword }) =>
     guard(() => confirmResetPassword({ username: email, confirmationCode: code, newPassword })),

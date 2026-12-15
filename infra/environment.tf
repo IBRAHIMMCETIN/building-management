@@ -74,8 +74,9 @@ resource "terraform_data" "production_guardrails" {
       error_message = "production_guardrails yalnizca environment = \"prod\" ile kullanilir."
     }
     precondition {
-      condition     = var.mfa_enforcement_mode == "enforce"
-      error_message = "Prod'da yonetici/denetci rolleri icin MFA zorunlu olmali: mfa_enforcement_mode = \"enforce\"."
+      # MFA kaldirildi (Cognito havuzu MFA OFF): enforce/warn kullanicilari kilitler.
+      condition     = var.mfa_enforcement_mode == "off"
+      error_message = "MFA projeden kaldirildi: mfa_enforcement_mode = \"off\" olmali (havuz mfa_configuration = OFF)."
     }
     precondition {
       condition     = trimspace(var.alert_email) != ""
