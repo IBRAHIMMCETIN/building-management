@@ -1,5 +1,8 @@
 # Tasarım dili: "Sıcak ve sade" (Aralık 2026)
 
+> **Yerini aldı:** [lacivert-turuncu.md](lacivert-turuncu.md) (15.12.2026). Aşağısı tarihçe.
+
+
 Web (`apps/web`) ve mobil (`apps/mobile`) için ortak görsel dil. Değerlerin tek kaynağı
 `apps/web/src/styles/theme.css`; mobil karşılığı `apps/mobile/src/theme/tokens.ts`.
 

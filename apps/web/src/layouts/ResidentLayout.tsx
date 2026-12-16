@@ -21,22 +21,35 @@ import { PageSuspense } from '@/router/lazyPage';
  * Sol ust marka: aktif sitenin adi (baglam listesi yuklenince), yoksa urun markasi. Uzun site
  * adlari kesilir; UserMenu dugmeleri daralmaz.
  */
-export function PortalBrand() {
+export function PortalBrand({ onDark = false }: { onDark?: boolean }) {
   const siteName = useActiveApartmentName();
   return (
-    <div className="flex min-w-0 items-center gap-2" title={siteName ? `${siteName} · ${BRAND_NAME}` : BRAND_NAME}>
-      <BrandMark className="size-8" small />
-      <span className="truncate font-semibold">{siteName ?? BRAND_NAME}</span>
+    <div className="flex min-w-0 items-center gap-2.5" title={siteName ? `${siteName} · ${BRAND_NAME}` : BRAND_NAME}>
+      <BrandMark className="size-9" small onDark={onDark} />
+      <span className={cn('truncate font-bold', onDark && 'text-on-band')}>{siteName ?? BRAND_NAME}</span>
     </div>
   );
 }
 
 /** Masaustu yan menu ve mobil "Diğer" cekmecesi ayni listeyi kullanir (AdminLayout'taki AdminNav gibi). */
-function ResidentNavList({ items, label, onNavigate }: { items: readonly NavItem[]; label: string; onNavigate?: () => void }) {
-  return <SideNav items={items} label={label} onNavigate={onNavigate} />;
+function ResidentNavList({
+  items,
+  label,
+  onNavigate,
+  tone,
+}: {
+  items: readonly NavItem[];
+  label: string;
+  onNavigate?: () => void;
+  tone?: 'band' | 'surface';
+}) {
+  return <SideNav items={items} label={label} onNavigate={onNavigate} tone={tone} />;
 }
 
-const tabClass = 'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-2 text-xs font-medium text-muted sm:text-small';
+const tabClass =
+  'group flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-2 text-xs font-medium text-muted sm:text-small';
+/** Aktif sekme: ikonun arkasinda acik mavi hap (Material 3 gezinme cubugu gibi) + kalin mavi etiket. */
+const tabIconClass = 'grid h-8 w-14 place-items-center rounded-full transition-colors duration-150';
 
 /** md (768px) ve ustu: kalici yan menu (yonetim paneliyle ayni). Alti: ust bar + alt sekme cubugu. */
 const DESKTOP_QUERY = '(min-width: 48rem)';
@@ -84,16 +97,16 @@ function ResidentShell() {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col gap-2 overflow-y-auto border-r border-border bg-surface px-3 pb-6 md:flex">
-        <div className="flex h-16 shrink-0 items-center px-2">
-          <PortalBrand />
+      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col gap-2 overflow-y-auto border-r border-band bg-band px-3 pb-6 md:flex dark:border-border">
+        <div className="flex h-18 shrink-0 items-center px-2">
+          <PortalBrand onDark />
         </div>
-        <ResidentNavList items={items} label="Sakin menüsü" />
+        <ResidentNavList items={items} label="Sakin menüsü" tone="band" />
       </aside>
 
       {/* Icerik sutunu: min-w-0 + overflow-x-clip -> genis icerik ust bari ve sutunu genisletemez. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-        <header className="sticky top-0 z-10 flex h-14 w-full min-w-0 items-center justify-between gap-3 overflow-x-hidden border-b border-border bg-bg/85 px-4 backdrop-blur-md md:h-16 md:justify-end md:px-6 lg:px-8">
+        <header className="sticky top-0 z-10 flex h-14 w-full min-w-0 items-center justify-between gap-3 overflow-x-hidden border-b border-border bg-surface/90 px-4 backdrop-blur-md md:h-16 md:justify-end md:px-6 lg:px-8">
           <div className="min-w-0 md:hidden">
             <PortalBrand />
           </div>
@@ -115,10 +128,16 @@ function ResidentShell() {
         className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         {primary.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(tabClass, isActive && 'font-semibold text-accent')}>
-            <Icon className="size-5" aria-hidden="true" />
-            {/* Sekmeler dar telefonda da tek satir: uzun etiket kirpilir. */}
-            <span className="max-w-full truncate">{label}</span>
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(tabClass, isActive && 'font-bold text-accent')}>
+            {({ isActive }) => (
+              <>
+                <span className={cn(tabIconClass, isActive && 'bg-surface-accent')}>
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                {/* Sekmeler dar telefonda da tek satir: uzun etiket kirpilir. */}
+                <span className="max-w-full truncate">{label}</span>
+              </>
+            )}
           </NavLink>
         ))}
         {more.length > 0 && (
@@ -127,9 +146,11 @@ function ResidentShell() {
             onClick={() => setMoreOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
-            className={cn(tabClass, 'cursor-pointer', moreActive && 'text-accent')}
+            className={cn(tabClass, 'cursor-pointer', moreActive && 'font-bold text-accent')}
           >
-            <Ellipsis className="size-5" aria-hidden="true" />
+            <span className={cn(tabIconClass, moreActive && 'bg-surface-accent')}>
+              <Ellipsis className="size-5" aria-hidden="true" />
+            </span>
             <span className="max-w-full truncate">Diğer</span>
           </button>
         )}

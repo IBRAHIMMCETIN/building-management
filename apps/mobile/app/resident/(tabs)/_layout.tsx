@@ -6,7 +6,7 @@ import { DevModeBadge, HeaderBrand } from '@/components/HeaderBrand';
 import { UnitPicker } from '@/components/portal/UnitPicker';
 import { useHasResidentMore } from '@/navigation/residentTabs';
 import { tabBarOptions, tabOptions } from '@/navigation/options';
-import { MIN_TOUCH, space } from '@/theme/tokens';
+import { MIN_TOUCH, space, withAlpha } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 /** "Diğer" sekmesi yokken Hesabım'a ust cubuktan ulasilir. */
@@ -19,9 +19,9 @@ function AccountButton() {
       accessibilityLabel="Hesabım"
       onPress={() => router.push('/resident/account')}
       hitSlop={4}
-      style={({ pressed }) => [styles.account, pressed && { backgroundColor: colors.surfaceMuted }]}
+      style={({ pressed }) => [styles.account, pressed && { backgroundColor: withAlpha(colors.onBand, 0.12) }]}
     >
-      <UserRound size={22} color={colors.text} aria-hidden />
+      <UserRound size={22} color={colors.onBand} aria-hidden />
     </Pressable>
   );
 }

@@ -12,11 +12,11 @@ type Weight = 'regular' | 'medium' | 'semibold' | 'bold' | 'extrabold';
  * kalinlik aile adiyla secilir.
  */
 export const FONT_FAMILIES: Record<Weight, string> = {
-  regular: 'SourceSans3_400Regular',
-  medium: 'SourceSans3_500Medium',
-  semibold: 'SourceSans3_600SemiBold',
-  bold: 'SourceSans3_700Bold',
-  extrabold: 'SourceSans3_800ExtraBold',
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  extrabold: 'PlusJakartaSans_800ExtraBold',
 };
 
 export type AppTextProps = TextProps & {

@@ -25,7 +25,7 @@ import { UserMenu } from './UserMenu';
 import { PageSuspense } from '@/router/lazyPage';
 
 /** Masaustu yan menu ve mobil cekmece ayni listeyi kullanir. */
-function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+function AdminNav({ onNavigate, tone }: { onNavigate?: () => void; tone?: 'band' | 'surface' }) {
   const { user } = useAuth();
   const { showInNav } = usePortfolioAccess();
   const { status, isEnabled } = useSiteFeatures();
@@ -33,18 +33,33 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   // Adim 6-2: token'daki kurulum isareti (F5'te hemen) veya kurulum listesi sorgusu.
   const inSetup = Boolean(user?.setupGrant) || setup.data?.mode === 'setup';
   const items = withSetupItem(navItemsFor(user?.role, showInNav, navFeatureCheck(status, isEnabled)), user?.role, inSetup);
-  return <SideNav items={items} label="Yönetim menüsü" onNavigate={onNavigate} />;
+  return <SideNav items={items} label="Yönetim menüsü" onNavigate={onNavigate} tone={tone} />;
 }
 
-function Brand() {
+function Brand({ onDark = false }: { onDark?: boolean }) {
   const { user } = useAuth();
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <BrandMark className="size-9" small />
+    <div className="flex min-w-0 items-center gap-3">
+      <BrandMark className="size-9" small onDark={onDark} />
       <span className="flex min-w-0 flex-col leading-tight">
-        <BrandWordmark className="items-start text-small" />
-        <span className="truncate text-xs text-muted">{panelTitleFor(user?.role)}</span>
+        <BrandWordmark className="items-start text-body" onDark={onDark} />
+        <span className={cn('truncate text-xs font-medium', onDark ? 'text-band-muted' : 'text-muted')}>
+          {panelTitleFor(user?.role)}
+        </span>
       </span>
+    </div>
+  );
+}
+
+/** Yan menunun altinda aktif apartman: kullanici hangi sitede calistigini her an gorur. */
+function ActiveSiteCard() {
+  const { user } = useAuth();
+  const apartmentName = useActiveApartmentName();
+  if (!user?.role) return null;
+  return (
+    <div className="mt-auto rounded-xl bg-band-hover p-3">
+      <p className="text-xs font-medium text-band-muted">{ROLE_LABELS[user.role]}</p>
+      <p className="truncate text-small font-semibold text-on-band">{apartmentName ?? user.email}</p>
     </div>
   );
 }
@@ -95,11 +110,12 @@ function AdminShell() {
   return (
     <div className="flex min-h-dvh">
       {/* Kisa ekranda (ör. 1366x768 dizustu) uzun menu kendi icinde kayar; ogeler sikismaz / kesilmez. */}
-      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col gap-2 overflow-y-auto border-r border-border bg-surface px-3 pb-6 md:flex">
-        <div className="flex h-16 shrink-0 items-center px-2">
-          <Brand />
+      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col gap-2 overflow-y-auto border-r border-band bg-band px-3 pb-4 md:flex dark:border-border">
+        <div className="flex h-18 shrink-0 items-center px-2">
+          <Brand onDark />
         </div>
-        <AdminNav />
+        <AdminNav tone="band" />
+        <ActiveSiteCard />
       </aside>
 
       {/*
@@ -107,7 +123,7 @@ function AdminShell() {
         genisletemez (clip, hidden'in aksine kaydirma kutusu acmaz; sticky header calismaya devam eder).
       */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-        <header className="sticky top-0 z-10 flex h-16 w-full min-w-0 items-center justify-between gap-2 overflow-x-hidden border-b border-border bg-bg/85 px-2 backdrop-blur-md sm:px-4 md:justify-end md:px-6 lg:px-8">
+        <header className="sticky top-0 z-10 flex h-16 w-full min-w-0 items-center justify-between gap-2 overflow-x-hidden border-b border-border bg-surface/90 px-2 backdrop-blur-md sm:px-4 md:justify-end md:px-6 lg:px-8">
           <div className="flex min-w-0 shrink items-center gap-1 md:hidden">
             <button
               type="button"

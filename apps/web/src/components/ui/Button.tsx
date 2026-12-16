@@ -4,9 +4,9 @@ import { cn } from '@/lib/cn';
 
 const variants = {
   /** Sayfanin ana aksiyonu: dolu, canli. */
-  primary: 'bg-primary text-on-primary shadow-xs hover:bg-primary-hover',
+  primary: 'bg-primary text-on-primary shadow-[0_6px_16px_-6px_var(--color-primary)] hover:bg-primary-hover active:translate-y-px',
   /** Ikincil aksiyon: beyaz yuzey + ince kenarlik. */
-  secondary: 'border border-border bg-surface text-text shadow-xs hover:border-border-strong hover:bg-surface-muted',
+  secondary: 'border border-border-strong/40 bg-surface text-text shadow-xs hover:border-border-strong hover:bg-surface-muted active:translate-y-px',
   ghost: 'text-text-secondary hover:bg-surface-muted hover:text-text',
   /** Kart ici kucuk aksiyonlar (Duzenle, Arsivle...): ikonlu, sessiz. */
   subtle: 'text-muted hover:bg-surface-muted hover:text-text',
@@ -17,7 +17,7 @@ const sizes = {
   xs: 'h-8 gap-1.5 px-2.5 text-xs',
   sm: 'h-9 px-3.5 text-small',
   /** En az 44px dokunma alani. */
-  md: 'h-11 px-5 text-small',
+  md: 'h-11 px-5 text-body',
 } as const;
 
 export type ButtonProps = ComponentProps<'button'> & {
@@ -32,7 +32,7 @@ export type ButtonProps = ComponentProps<'button'> & {
  */
 export function buttonClasses(variant: keyof typeof variants = 'primary', size: keyof typeof sizes = 'md', className?: string) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors',
+    'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg font-semibold transition-[color,background-color,border-color,transform] duration-150',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
     'disabled:cursor-not-allowed disabled:opacity-50',
     variants[variant],

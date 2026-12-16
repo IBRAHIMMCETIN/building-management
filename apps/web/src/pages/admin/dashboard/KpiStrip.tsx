@@ -1,4 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
+import { Clock, Landmark, TrendingUp, Wrench } from 'lucide-react';
 import { Alert, Button, Card, Kpi, Skeleton } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { type FinanceDashboard, formatPeriod } from '@/lib/api/financePeriods';
@@ -34,10 +35,10 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
       <>
         {/* Gosterge kutusu yuksekligi (etiket + deger + cubuk + ayrinti): veri gelince yerlesim kaymaz. */}
         <div role="status" aria-label="Finans göstergeleri yükleniyor">
-          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-44 rounded-2xl" />
         </div>
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-44 rounded-2xl" />
+        <Skeleton className="h-44 rounded-2xl" />
       </>
     );
   }
@@ -56,6 +57,8 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
   return (
     <>
       <Kpi
+        icon={TrendingUp}
+        tone="success"
         label={`${formatPeriod(x.thisMonth.period)} tahsilatı`}
         value={rate === undefined ? formatTRY(x.thisMonth.collected) : formatPct(rate)}
         detail={x.thisMonth.charged > 0 ? `Aidat ${formatTRY(x.thisMonth.charged)} · tahsil ${formatTRY(x.thisMonth.collected)}` : 'Bu ay henüz aidat oluşturulmadı'}
@@ -77,6 +80,8 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
       </Kpi>
       {/* Adim 4b sade dil: "Sakin alacakları" -> "Bekleyen aidatlar" (toplam; gecikme ayrintida). */}
       <Kpi
+        icon={Clock}
+        tone="primary"
         label="Bekleyen aidatlar"
         value={formatTRY(x.receivables)}
         detail={
@@ -88,7 +93,7 @@ function FinanceTiles({ q }: { q: UseQueryResult<FinanceDashboard> }) {
         }
         warn={x.overdue > 0}
       />
-      <Kpi label="Kasa + banka" value={formatTRY(x.funds.total)} detail={`Kasa ${formatTRY(x.funds.cash)} · Banka ${formatTRY(x.funds.bank)}`} />
+      <Kpi icon={Landmark} label="Kasa + banka" value={formatTRY(x.funds.total)} detail={`Kasa ${formatTRY(x.funds.cash)} · Banka ${formatTRY(x.funds.bank)}`} />
     </>
   );
 }
@@ -97,7 +102,7 @@ function TicketTile({ q }: { q: UseQueryResult<TicketBoard> }) {
   if (q.isPending) {
     return (
       <div role="status" aria-label="Talep göstergesi yükleniyor">
-        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-44 rounded-2xl" />
       </div>
     );
   }
@@ -115,5 +120,5 @@ function TicketTile({ q }: { q: UseQueryResult<TicketBoard> }) {
   const sla = q.data.overdueCount;
   const urgent = q.data.urgentOpenCount;
   const parts = [sla > 0 ? `${sla} SLA aşımı` : 'SLA aşımı yok', ...(urgent > 0 ? [`${urgent} acil`] : [])];
-  return <Kpi label="Açık arıza talebi" value={open.toLocaleString('tr-TR')} detail={parts.join(' · ')} warn={sla > 0} />;
+  return <Kpi icon={Wrench} tone="primary" label="Açık arıza talebi" value={open.toLocaleString('tr-TR')} detail={parts.join(' · ')} warn={sla > 0} />;
 }

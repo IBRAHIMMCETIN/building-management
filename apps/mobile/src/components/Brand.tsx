@@ -6,12 +6,15 @@ import { AppText } from './ui/AppText';
 const mark = require('../../assets/mark.png') as number;
 const markDark = require('../../assets/mark-dark.png') as number;
 
-/** Logo simgesi (web BrandMark): koyu temada lacivert kisimlari acik renkli surum. */
-export function BrandMark({ size = 28, decorative = true }: { size?: number; decorative?: boolean }) {
+/**
+ * Logo simgesi (web BrandMark): koyu temada ve lacivert bant uzerinde (`onDark`, ust cubuk) lacivert
+ * kisimlari acik renkli surum.
+ */
+export function BrandMark({ size = 28, decorative = true, onDark = false }: { size?: number; decorative?: boolean; onDark?: boolean }) {
   const { scheme } = useTheme();
   return (
     <Image
-      source={scheme === 'dark' ? markDark : mark}
+      source={onDark || scheme === 'dark' ? markDark : mark}
       style={{ width: size, height: size }}
       resizeMode="contain"
       accessible={!decorative}

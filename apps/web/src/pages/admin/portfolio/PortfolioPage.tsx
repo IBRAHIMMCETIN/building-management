@@ -1,4 +1,4 @@
-import { ArrowRight, Briefcase, Search } from 'lucide-react';
+import { ArrowRight, Briefcase, CalendarClock, Clock, Gavel, Landmark, Search, ShieldCheck, TrendingUp, Vote, Wrench } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, FilterChips, Input, Kpi, Select, Skeleton } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
@@ -193,27 +193,33 @@ function TotalsStrip({ totals: t, period }: { totals: PortfolioTotals; period?: 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Kpi
+        icon={TrendingUp}
+        tone="success"
         label={`${period ? formatPeriod(period) : 'Bu ay'} tahsilat`}
         value={t.collectionRatePct === undefined ? formatTRY(t.collected) : pct(t.collectionRatePct)}
         detail={`Tahakkuk ${formatTRY(t.charged)} · tahsil ${formatTRY(t.collected)}`}
       />
       <Kpi
+        icon={Clock}
+        tone="primary"
         label="Vadesi geçmiş alacak"
         value={formatTRY(t.overdue)}
         detail={t.overdue > 0 ? `${t.overdueUnitCount} bölüm · toplam alacak ${formatTRY(t.receivables)}` : 'Vadesi geçen borç yok'}
         warn={t.overdue > 0}
       />
-      <Kpi label="Kasa + banka" value={formatTRY(t.totalFunds)} detail={`Kasa ${formatTRY(t.cash)} · Banka ${formatTRY(t.bank)}`} />
+      <Kpi icon={Landmark} label="Kasa + banka" value={formatTRY(t.totalFunds)} detail={`Kasa ${formatTRY(t.cash)} · Banka ${formatTRY(t.bank)}`} />
       <Kpi
+        icon={Wrench}
+        tone="primary"
         label="Açık talep"
         value={String(t.openTickets)}
         detail={`${t.urgentTickets} acil · ${t.ticketSlaBreaches} SLA aşımı`}
         warn={t.ticketSlaBreaches > 0}
       />
-      <Kpi label="Bakım görevi" value={`${t.maintenanceOverdue} geciken`} detail={`${t.maintenanceDueThisWeek} görev 7 gün içinde`} warn={t.maintenanceOverdue > 0} />
-      <Kpi label="Ekipman son tarihleri" value={String(t.equipmentExpiring)} detail="Garanti, sözleşme ve kontrol · 30 gün içinde" />
-      <Kpi label="Yaklaşan genel kurul" value={String(t.upcomingAssemblies)} detail={`${t.openPolls} açık oylama`} />
-      <Kpi label="Açık ihale" value={String(t.openTenders)} detail="Taslak, teklif toplama veya yayında" />
+      <Kpi icon={CalendarClock} label="Bakım görevi" value={`${t.maintenanceOverdue} geciken`} detail={`${t.maintenanceDueThisWeek} görev 7 gün içinde`} warn={t.maintenanceOverdue > 0} />
+      <Kpi icon={ShieldCheck} label="Ekipman son tarihleri" value={String(t.equipmentExpiring)} detail="Garanti, sözleşme ve kontrol · 30 gün içinde" />
+      <Kpi icon={Vote} label="Yaklaşan genel kurul" value={String(t.upcomingAssemblies)} detail={`${t.openPolls} açık oylama`} />
+      <Kpi icon={Gavel} label="Açık ihale" value={String(t.openTenders)} detail="Taslak, teklif toplama veya yayında" />
     </div>
   );
 }

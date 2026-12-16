@@ -1,15 +1,15 @@
 /*
  * Mobil tema: web'in tek tema kaynaginin (apps/web/src/styles/theme.css) birebir karsiligi.
- * Bilesenler ham renk/olcu yazmaz; yalnizca bu token'lari kullanir. Yon: "sicak ve sade" (sicak gri
- * notrler, turkuaz birincil, yumusak koseler). Marka: lacivert #122a4e, turkuaz #00aeb4, turuncu #fc7200
- * (metin tonlari AA icin koyulastirilmis; kontrastlar theme.css'te).
+ * Bilesenler ham renk/olcu yazmaz; yalnizca bu token'lari kullanir. Yon: "lacivert ve turuncu" (marka
+ * renkleri: lacivert ust cubuk / bant, turuncu dolu dugme, mavi vurgu, Plus Jakarta Sans). Marka: lacivert
+ * #122a4e, turkuaz #00aeb4, turuncu #fc7200 (metin tonlari AA icin koyulastirilmis; kontrastlar theme.css'te).
  */
 
 export type Palette = {
   bg: string;
   surface: string;
   surfaceMuted: string;
-  /** Secili oge / vurgu yuzeyi (turkuazin cok acik tonu). */
+  /** Secili oge / vurgu yuzeyi (acik mavi). */
   surfaceAccent: string;
   text: string;
   textSecondary: string;
@@ -24,6 +24,11 @@ export type Palette = {
   brandOrange: string;
   onPrimary: string;
   onAccent: string;
+  /** Lacivert bant (ust cubuk; web'de yan menu): beyaz metin, ikincil metin, aktif vurgu (turuncu). */
+  band: string;
+  onBand: string;
+  bandMuted: string;
+  bandAccent: string;
   success: string;
   warning: string;
   danger: string;
@@ -45,27 +50,31 @@ export type Palette = {
 
 export const palettes: Record<'light' | 'dark', Palette> = {
   light: {
-    bg: '#faf8f5',
+    bg: '#f4f6fa',
     surface: '#ffffff',
-    surfaceMuted: '#f3f0ea',
-    surfaceAccent: '#e6f3f2',
-    text: '#282622',
-    textSecondary: '#514d46',
-    muted: '#68635c',
-    border: '#e7e3dc',
-    borderStrong: '#8f887e',
-    accent: '#00757a',
-    accentHover: '#005c60',
-    primary: '#006d70',
-    primaryHover: '#005a5c',
+    surfaceMuted: '#eceff5',
+    surfaceAccent: '#e9effa',
+    text: '#0f1b33',
+    textSecondary: '#3a4660',
+    muted: '#5b6780',
+    border: '#e1e6ee',
+    borderStrong: '#7d879b',
+    accent: '#1f4f99',
+    accentHover: '#163c78',
+    primary: '#c24e00',
+    primaryHover: '#a94400',
     brandInk: '#122a4e',
     brandOrange: '#d95f00',
     onPrimary: '#ffffff',
     onAccent: '#ffffff',
+    band: '#122a4e',
+    onBand: '#ffffff',
+    bandMuted: '#b6c2d9',
+    bandAccent: '#ff9a52',
     success: '#246746',
     warning: '#855000',
     danger: '#aa382c',
-    scrim: 'rgba(40, 38, 34, 0.5)',
+    scrim: 'rgba(15, 27, 51, 0.5)',
     series1: '#0e8f95',
     series2: '#e8702a',
     series3: '#3b7dd8',
@@ -73,26 +82,30 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     series5: '#ee7fac',
     series6: '#008a17',
     series7: '#6a4ce2',
-    seriesOther: '#b3aca2',
+    seriesOther: '#aab3c3',
   },
   dark: {
-    bg: '#1b1a17',
-    surface: '#252420',
-    surfaceMuted: '#302e29',
-    surfaceAccent: '#17393a',
-    text: '#f8f5ef',
-    textSecondary: '#ddd7ce',
-    muted: '#bdb6aa',
-    border: '#3a3833',
-    borderStrong: '#6f6a61',
-    accent: '#59d8d4',
-    accentHover: '#86e4e1',
-    primary: '#59d8d4',
-    primaryHover: '#86e4e1',
-    brandInk: '#f8f5ef',
-    brandOrange: '#fc7200',
-    onPrimary: '#092c2c',
-    onAccent: '#092c2c',
+    bg: '#0b1324',
+    surface: '#121c31',
+    surfaceMuted: '#1a2640',
+    surfaceAccent: '#1b2c4d',
+    text: '#f1f5fb',
+    textSecondary: '#d3dbe8',
+    muted: '#a3afc4',
+    border: '#24314b',
+    borderStrong: '#56647f',
+    accent: '#8fb4ff',
+    accentHover: '#b4ccff',
+    primary: '#ff8a3d',
+    primaryHover: '#ffa366',
+    brandInk: '#f1f5fb',
+    brandOrange: '#ff8a3d',
+    onPrimary: '#1a0d00',
+    onAccent: '#0b1324',
+    band: '#08101f',
+    onBand: '#ffffff',
+    bandMuted: '#9fb0cc',
+    bandAccent: '#ff9a52',
     success: '#83d8a8',
     warning: '#ffc477',
     danger: '#ff9a89',
@@ -104,7 +117,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     series5: '#e24d8b',
     series6: '#0aac23',
     series7: '#8a76e8',
-    seriesOther: '#6f6a61',
+    seriesOther: '#56647f',
   },
 };
 
