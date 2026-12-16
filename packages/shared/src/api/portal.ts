@@ -131,12 +131,33 @@ export const expenseBreakdownSchema = z.object({
       amount: kurus,
       shareBp: z.number().int(),
       percent: z.number(),
+      /**
+       * Dairenin bu kalemden payi (kurus). Daire baglami varsa doner; `shareBp` / `percent` bu tutarlar
+       * uzerinden hesaplanir. Eski API'de yok.
+       */
+      unitAmount: kurus.optional(),
     }),
   ),
+  /**
+   * Dairenin payi: her gider, kaydedilirken secilen dagitim anahtariyla (esit / m2 / arsa payi) tum aktif
+   * bagimsiz bolumlere bolunur. `total`: payiniza dusen toplam gider; `dues`: o ay dairenize yazilan
+   * aidat (tahakkuklar, ters kayitlar haric). Eski API'de yok (site toplami gosterilir).
+   */
+  unit: z
+    .object({
+      unitId: z.string(),
+      unitCount: z.number().int(),
+      total: kurus,
+      dues: kurus,
+    })
+    .optional(),
 });
 export type ExpenseBreakdown = z.infer<typeof expenseBreakdownSchema>;
 
-/** Son `count` ay (en yeni once, YYYY-AA), `current` dahil. */
+/**
+ * Son `count` ay (en yeni once, YYYY-AA), `current` dahil. Sakin gider grafigi `current` olarak son
+ * tamamlanan ayi verir (`lastCompletedIstanbulMonth`): acik ay listede yer almaz.
+ */
 export function recentMonths(current: string, count: number): string[] {
   const [y, m] = current.split('-').map(Number) as [number, number];
   return Array.from({ length: count }, (_, i) => {

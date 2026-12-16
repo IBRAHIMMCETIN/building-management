@@ -331,6 +331,11 @@ export type Expense = TableKeys & {
   /** Fatura dosyasi (private S3: apartments/{apt}/invoices/...). */
   invoice?: ExpenseInvoice;
   transactionId: string;
+  /**
+   * Sakin gider grafiginde bu giderin dairelere gosterim icin bolunme anahtari (yonetici kayitta secer).
+   * Yoksa esit. Borc yazilmaz; yalnizca "Aidatiniz nereye gidiyor?" kartindaki daire payini belirler.
+   */
+  distributionKey?: 'equal' | 'area' | 'land_share';
   /** O1-4: talep / bakim gorevinden kaydedildiyse is baglantisi (gosterim). */
   link?: ExpenseWorkLink;
   createdAt: IsoDateTime;

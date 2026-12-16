@@ -9,6 +9,8 @@ import type { RecordExpenseInput } from '@/lib/api/adminEndpoints';
  * vadeli (tedarikci borcu) gider web panelindedir.
  */
 
+export type ExpenseShareKey = 'equal' | 'area' | 'land_share';
+
 export type ExpenseFormValues = {
   expenseAccountId: string;
   creditAccountId: string;
@@ -17,11 +19,20 @@ export type ExpenseFormValues = {
   description: string;
   supplier: string;
   invoiceNumber: string;
+  /** Sakin gider grafiginde dairelere bolunme anahtari (yalnizca gosterim; borc yazilmaz). */
+  distributionKey: ExpenseShareKey;
 };
+
+/** Web ExpenseDialog `SHARE_KEYS` ile ayni secenekler. */
+export const EXPENSE_SHARE_KEYS: readonly { value: ExpenseShareKey; label: string }[] = [
+  { value: 'equal', label: 'Eşit' },
+  { value: 'area', label: 'Metrekare' },
+  { value: 'land_share', label: 'Arsa payı' },
+];
 export type ExpenseField = keyof ExpenseFormValues;
 export type ExpenseErrors = Partial<Record<ExpenseField, string>>;
 
-export const EXPENSE_FIELDS: readonly ExpenseField[] = ['expenseAccountId', 'creditAccountId', 'amount', 'date', 'description', 'supplier', 'invoiceNumber'];
+export const EXPENSE_FIELDS: readonly ExpenseField[] = ['expenseAccountId', 'creditAccountId', 'amount', 'date', 'description', 'supplier', 'invoiceNumber', 'distributionKey'];
 
 export const initialExpenseForm = (today: string, creditAccountId = ''): ExpenseFormValues => ({
   expenseAccountId: '',
@@ -31,6 +42,7 @@ export const initialExpenseForm = (today: string, creditAccountId = ''): Expense
   description: '',
   supplier: '',
   invoiceNumber: '',
+  distributionKey: 'equal',
 });
 
 export function expenseFormErrors(v: ExpenseFormValues, today: string): ExpenseErrors {
@@ -63,6 +75,8 @@ export function toExpenseInput(v: ExpenseFormValues, idempotencyKey: string): Om
     description: v.description.trim(),
     ...(supplier ? { supplier } : {}),
     ...(invoiceNumber ? { invoiceNumber } : {}),
+    // Esit varsayilandir (API); yalnizca m2 / arsa payi gonderilir.
+    ...(v.distributionKey !== 'equal' ? { distributionKey: v.distributionKey } : {}),
   };
 }
 

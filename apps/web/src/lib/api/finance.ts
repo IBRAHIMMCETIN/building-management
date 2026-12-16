@@ -169,6 +169,11 @@ export type RecordExpenseInput = {
   invoiceNumber?: string;
   /** documentsApi.uploadInvoice sonucu: yuklenmis fatura dosyasi. */
   invoiceUpload?: { uploadId: string; fileName: string };
+  /**
+   * Sakinlerin "Aidatınız nereye gidiyor?" kartinda bu giderin dairelere bolunme anahtari (yalnizca
+   * gosterim; borc yazilmaz). Gonderilmezse esit.
+   */
+  distributionKey?: 'equal' | 'area' | 'land_share';
 };
 
 export type ChargeDuesInput =

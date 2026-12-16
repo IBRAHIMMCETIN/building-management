@@ -1,5 +1,5 @@
 import { recentMonths } from '@bm/shared/api/portal';
-import { currentIstanbulMonth } from '@bm/shared/portal/expenseChart';
+import { currentIstanbulMonth, lastCompletedIstanbulMonth } from '@bm/shared/portal/expenseChart';
 import type { DemoHandler } from '../demoApi';
 import { ok } from './types';
 
@@ -40,21 +40,27 @@ function shares(amounts: number[]): number[] {
   return out;
 }
 
+const DEMO_UNITS = 120;
+
 function breakdown(month: string, now: Date) {
   const index = recentMonths(currentIstanbulMonth(now), 24).indexOf(month);
-  if (index < 0 || index >= 10) return { month, currency: 'TRY', total: 0, empty: true, items: [], source: 'summary' };
+  // Demo dairesi 120 daireli sitede; o ayin aidati sabit.
+  const unit = (total: number) => ({ unitId: 'u-demo-7', unitCount: DEMO_UNITS, total, dues: 150_000 });
+  if (index < 0 || index >= 10) return { month, currency: 'TRY', total: 0, empty: true, items: [], source: 'summary', unit: unit(0) };
   // Kis aylarinda isinma artar; diger kalemler aydan aya biraz oynar.
   const m = Number(month.slice(5));
   const winter = [11, 12, 1, 2, 3].includes(m) ? 1 : 0.35;
   const rows = CATEGORIES.map((c, i) => ({ ...c, amount: c.category === 'heating' ? Math.round(c.base * winter) : c.base + ((m + i) % 4) * 25_000 }));
   // Bu ay henuz bahce gideri yok (kategori o ay gosterilmez; renkler kaymaz).
   const items = index === 0 ? rows.filter((r) => r.category !== 'garden') : rows;
-  const bp = shares(items.map((r) => r.amount));
+  // Dairenin payi: demo giderleri esit bolunur (kurus asagi yuvarlanir; demo).
+  const unitAmounts = items.map((r) => Math.floor(r.amount / DEMO_UNITS));
+  const bp = shares(unitAmounts);
   const total = items.reduce((s, r) => s + r.amount, 0);
   const out = items
-    .map((r, i) => ({ category: r.category, label: r.label, icon: r.icon, amount: r.amount, shareBp: bp[i] ?? 0, percent: (bp[i] ?? 0) / 100 }))
+    .map((r, i) => ({ category: r.category, label: r.label, icon: r.icon, amount: r.amount, unitAmount: unitAmounts[i] ?? 0, shareBp: bp[i] ?? 0, percent: (bp[i] ?? 0) / 100 }))
     .sort((a, b) => (a.category === 'other' ? 1 : b.category === 'other' ? -1 : b.amount - a.amount));
-  return { month, currency: 'TRY', total, empty: false, items: out, source: 'summary' };
+  return { month, currency: 'TRY', total, empty: false, items: out, source: 'summary', unit: unit(unitAmounts.reduce((s, v) => s + v, 0)) };
 }
 
 function receipts(now: Date) {
@@ -85,7 +91,7 @@ export function createHomeDemo(): DemoHandler {
     if (method !== 'GET') return undefined;
     if (path === '/api/portal/my-payment-reference') return ok(reference);
     if (path === '/api/portal/my-receipts') return ok(receipts(now));
-    if (path === '/api/portal/expense-breakdown') return ok(breakdown(query.month ?? currentIstanbulMonth(now), now));
+    if (path === '/api/portal/expense-breakdown') return ok(breakdown(query.month || lastCompletedIstanbulMonth(now), now));
     return undefined;
   };
 }

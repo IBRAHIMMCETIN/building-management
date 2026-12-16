@@ -10,6 +10,7 @@ import { INVOICE_ACCEPT, documentsApi, invoiceFileError } from '@/lib/api/docume
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { applyApiFieldError } from '@/lib/api/formErrors';
 import type { RecordExpenseInput } from '@/lib/api/finance';
+import { cn } from '@/lib/cn';
 import { formatTRY, kurusToInput } from '@/lib/money';
 import { type ExpenseForm, type ExpenseValues, expenseSchema, todayIstanbul } from './schemas';
 
@@ -35,7 +36,17 @@ type Props = {
   title?: string;
 };
 
-const FIELDS = ['expenseAccountId', 'creditAccountId', 'amount', 'date', 'description', 'supplier', 'invoiceNumber'] as const;
+const FIELDS = ['expenseAccountId', 'creditAccountId', 'amount', 'date', 'description', 'supplier', 'invoiceNumber', 'distributionKey'] as const;
+
+/**
+ * Sakinlerin "Aidatınız nereye gidiyor?" kartinda giderin dairelere bolunme anahtari (yalnizca gosterim;
+ * dairelere borc yazilmaz). Toplu tahakkuktaki anahtarlarla ayni.
+ */
+const SHARE_KEYS = [
+  { value: 'equal', label: 'Eşit', hint: 'Her daireye aynı pay' },
+  { value: 'area', label: 'Metrekare', hint: 'Brüt m² oranında' },
+  { value: 'land_share', label: 'Arsa payı', hint: 'Tapudaki pay oranında' },
+] as const;
 
 const PAYABLE = 'payable';
 
@@ -70,6 +81,7 @@ export function ExpenseDialog({ open, onClose, preset, onRecord, title = 'Gider 
     description: preset?.description ?? '',
     supplier: preset?.supplier ?? '',
     invoiceNumber: '',
+    distributionKey: 'equal',
   });
   const form = useForm<ExpenseForm, unknown, ExpenseValues>({
     resolver: zodResolver(expenseSchema),
@@ -143,7 +155,16 @@ export function ExpenseDialog({ open, onClose, preset, onRecord, title = 'Gider 
       }
     }
     if (overrun && overrunReason.trim().length < 10) return;
-    const input: LinkedExpenseInput = { idempotencyKey, ...v, invoiceUpload, ...(overrun ? { overrunReason: overrunReason.trim() } : {}) };
+    // Anahtar yalnizca Finans gider ucuna gider; esit varsayilandir (gonderilmez). Baglantili kayit
+    // (ihale vb.) kendi ucundan esit kaydedilir.
+    const { distributionKey, ...values } = v;
+    const input: LinkedExpenseInput = {
+      idempotencyKey,
+      ...values,
+      ...(!onRecord && distributionKey !== 'equal' ? { distributionKey } : {}),
+      invoiceUpload,
+      ...(overrun ? { overrunReason: overrunReason.trim() } : {}),
+    };
     try {
       await record.mutateAsync(input);
     } catch (err) {
@@ -230,6 +251,37 @@ export function ExpenseDialog({ open, onClose, preset, onRecord, title = 'Gider 
               <Input type="date" max={todayIstanbul()} {...form.register('date')} />
             </FormField>
           </div>
+
+          {!onRecord && (
+            <fieldset>
+              <legend className="mb-1.5 text-small font-medium">Sakinlere nasıl bölünsün?</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {SHARE_KEYS.map((k) => (
+                  <label
+                    key={k.value}
+                    className={cn(
+                      'flex cursor-pointer flex-col rounded-md border border-border px-3 py-2',
+                      'has-checked:border-accent has-checked:bg-accent/10',
+                      'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent',
+                    )}
+                  >
+                    <input type="radio" value={k.value} className="sr-only" {...form.register('distributionKey')} />
+                    <span className="text-small font-medium">{k.label}</span>
+                    <span className="text-small text-muted">{k.hint}</span>
+                  </label>
+                ))}
+              </div>
+              {errors.distributionKey?.message ? (
+                <p className="mt-1.5 text-small text-danger" role="alert">
+                  {errors.distributionKey.message}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-small text-muted">
+                  Sakinler “Aidatınız nereye gidiyor?” kartında bu giderden dairelerine düşen payı görür. Dairelere borç yazılmaz.
+                </p>
+              )}
+            </fieldset>
+          )}
 
           <FormField
             label="Ödeme kaynağı"

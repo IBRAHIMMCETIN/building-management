@@ -4,10 +4,11 @@ import {
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_SERIES,
   type ExpenseIconName,
-  currentIstanbulMonth,
+  displayAmount,
   donutArcs,
   expenseChartSummary,
   formatPermille,
+  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
 } from '@bm/shared/portal/expenseChart';
@@ -97,10 +98,10 @@ function Donut({ data }: { data: ExpenseBreakdown }) {
       </View>
       <View style={styles.center}>
         <AppText variant="small" tone="muted">
-          Toplam
+          {data.unit ? 'Payınız' : 'Toplam'}
         </AppText>
         <AppText weight="bold" tabular>
-          {formatTRY(data.total)}
+          {formatTRY(data.unit ? data.unit.total : data.total)}
         </AppText>
       </View>
     </View>
@@ -114,17 +115,20 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
   // Adim 4b: yuzdeler Largest Remainder ile (web ile ayni); listenin toplami tam %100,0.
   const permilles = sharePermilles(data.items);
   const permilleTotal = permilles.reduce((a, b) => a + b, 0);
+  const total = data.unit ? data.unit.total : data.total;
+  const totalLabel = data.unit ? 'Payınıza düşen' : 'Toplam';
   return (
     <View>
       {data.items.map((i, idx) => {
-        const share = formatPermille(permilles[idx] ?? 0, i.amount);
+        const amount = displayAmount(data, i);
+        const share = formatPermille(permilles[idx] ?? 0, amount);
         const Icon = ICONS[EXPENSE_CATEGORY_ICON[i.category]];
         return (
           <View
             key={i.category}
             testID={`expense-row-${i.category}`}
             accessible
-            accessibilityLabel={`${i.label}: ${formatTRY(i.amount)}, ${share}`}
+            accessibilityLabel={`${i.label}: ${formatTRY(amount)}, ${share}`}
             style={[styles.itemRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: colors.border }]}
           >
             <View style={[styles.swatch, { backgroundColor: colorOf(i.category) }]} />
@@ -134,7 +138,7 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
             </AppText>
             <View style={styles.amount}>
               <AppText weight="semibold" tabular>
-                {formatTRY(i.amount)}
+                {formatTRY(amount)}
               </AppText>
               <AppText variant="small" tone="muted" tabular>
                 {share}
@@ -146,12 +150,12 @@ function ItemList({ data }: { data: ExpenseBreakdown }) {
       <View
         style={[styles.totalRow, { borderTopColor: colors.border }]}
         accessible
-        accessibilityLabel={`Toplam: ${formatTRY(data.total)}${permilleTotal > 0 ? `, ${formatPermille(permilleTotal, undefined, true)}` : ''}`}
+        accessibilityLabel={`${totalLabel}: ${formatTRY(total)}${permilleTotal > 0 ? `, ${formatPermille(permilleTotal, undefined, true)}` : ''}`}
       >
-        <AppText tone="muted">Toplam</AppText>
+        <AppText tone="muted">{totalLabel}</AppText>
         <View style={styles.amount}>
           <AppText weight="semibold" tabular>
-            {formatTRY(data.total)}
+            {formatTRY(total)}
           </AppText>
           {permilleTotal > 0 && (
             <AppText variant="small" tone="muted" tabular testID="expense-total-share">
@@ -202,15 +206,17 @@ function MonthStepper({ months, month, onChange }: { months: string[]; month: st
 
 /**
  * Adim 3 - "Aidatınız nereye gidiyor?" (web: components/portal/ExpenseDonutCard.tsx). `resident.expenseChart`
- * kapaliysa hic cizilmez ve istek atilmaz. Sitenin o ayki giderleri sade kategorilerle (kisi / firma adi
- * yok); son 12 ay onceki / sonraki ay dugmeleriyle gezilir (web: ay secici).
+ * kapaliysa hic cizilmez ve istek atilmaz. Varsayilan son tamamlanan ay (acik ay yok); son 12 tamamlanmis
+ * ay onceki / sonraki ay dugmeleriyle gezilir (web: ay secici). Halka ve liste dairenin payidir (her gider
+ * yoneticinin sectigi anahtarla dairelere bolunur); ustte o ayin aidati, altta sitenin toplam gideri.
+ * Eski API (daire payi yok) site toplamini gosterir. Sade kategoriler (kisi / firma adi yok).
  */
 export function ExpenseDonutCard({ now }: { now?: Date }) {
   const on = useFeature('resident.expenseChart');
   const { colors } = useTheme();
-  const current = currentIstanbulMonth(now);
-  const months = useMemo(() => recentMonths(current, MONTHS_BACK), [current]);
-  const [month, setMonth] = useState(current);
+  const latest = lastCompletedIstanbulMonth(now);
+  const months = useMemo(() => recentMonths(latest, MONTHS_BACK), [latest]);
+  const [month, setMonth] = useState(latest);
   const q = useExpenseBreakdown(month);
 
   if (!on) return null;
@@ -224,10 +230,23 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
       <View style={styles.titleBlock}>
         <CardTitle icon={<ChartPie size={20} color={colors.accent} aria-hidden />}>Aidatınız nereye gidiyor?</CardTitle>
         <AppText variant="small" tone="muted">
-          Sitenin aylık giderleri.
+          {data?.unit ? 'Aylık giderlerden dairenize düşen pay.' : 'Sitenin aylık giderleri.'}
         </AppText>
       </View>
       <MonthStepper months={months} month={month} onChange={setMonth} />
+      {!!data?.unit && data.unit.dues > 0 && !switching && (
+        <View
+          style={[styles.duesRow, { backgroundColor: colors.surfaceMuted }]}
+          accessible
+          accessibilityLabel={`${monthLabel(data.month)} aidatınız: ${formatTRY(data.unit.dues)}`}
+          testID="expense-unit-dues"
+        >
+          <AppText variant="small" tone="muted">{`${monthLabel(data.month)} aidatınız`}</AppText>
+          <AppText weight="semibold" tabular>
+            {formatTRY(data.unit.dues)}
+          </AppText>
+        </View>
+      )}
 
       {q.isError && data && !switching && <RefetchErrorBanner error={q.error} onRetry={() => void q.refetch()} />}
       {waitingOffline ? (
@@ -255,6 +274,11 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
         <View style={[styles.gap4, switching && styles.switching]} accessibilityState={{ busy: switching }}>
           <Donut data={data} />
           <ItemList data={data} />
+          {!!data.unit && (
+            <AppText variant="small" tone="muted" testID="expense-site-total">
+              {`Sitenin ${monthLabel(data.month)} toplam gideri ${formatTRY(data.total)}; ${data.unit.unitCount} daireye bölündü.`}
+            </AppText>
+          )}
         </View>
       )}
     </Card>
@@ -280,5 +304,6 @@ const styles = StyleSheet.create({
   // Web `size-3 rounded-sm`: 12 pt yuvarlak renk kutusu.
   swatch: { width: space(3), height: space(3), borderRadius: radii.sm },
   amount: { alignItems: 'flex-end' },
+  duesRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space(3), borderRadius: radii.md, paddingHorizontal: space(4), paddingVertical: space(3) },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth * 2, paddingTop: space(2) },
 });

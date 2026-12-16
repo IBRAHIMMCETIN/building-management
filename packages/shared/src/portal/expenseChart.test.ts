@@ -5,10 +5,12 @@ import {
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_SERIES,
   currentIstanbulMonth,
+  displayAmount,
   donutArcs,
   expenseChartSummary,
   formatPermille,
   formatShare,
+  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
 } from './expenseChart';
@@ -96,5 +98,29 @@ describe('Adim 4b: ekrandaki yuzdeler tam %100,0', () => {
     expect(formatPermille(333)).toBe('%33,3');
     expect(formatPermille(0, 50)).toBe('<%0,1');
     expect(formatPermille(1000, undefined, true)).toBe('%100,0');
+  });
+});
+
+describe('dairenin payi: son tamamlanan ay ve daire ozeti', () => {
+  it('son tamamlanan ay Istanbul saatine gore; acik ay degil', () => {
+    expect(lastCompletedIstanbulMonth(new Date('2026-12-16T12:00:00Z'))).toBe('2026-11');
+    // 31 Aralik 22:30 UTC = 1 Ocak 01:30 Istanbul: acik ay Ocak, son tamamlanan Aralik.
+    expect(lastCompletedIstanbulMonth(new Date('2026-12-31T22:30:00Z'))).toBe('2026-12');
+    expect(lastCompletedIstanbulMonth(new Date('2027-01-15T09:00:00Z'))).toBe('2026-12');
+  });
+
+  it('daire baglami varsa tutar ve ozet dairenin payindan; yoksa site toplami', () => {
+    const items = [
+      { ...item('electricity', 1_500_000, 6250, 'Elektrik'), unitAmount: 5_000 },
+      { ...item('heating', 600_000, 2500, 'Isınma'), unitAmount: 2_000 },
+      { ...item('other', 300_000, 1250, 'Diğer'), unitAmount: 1_000 },
+    ];
+    const unit = { unitId: 'u1', unitCount: 300, total: 8_000, dues: 100_000 };
+    const data = { month: '2026-11', total: 2_400_000, empty: false, items, unit };
+    expect(items.map((i) => displayAmount(data, i))).toEqual([5_000, 2_000, 1_000]);
+    expect(displayAmount({}, items[0] as (typeof items)[number])).toBe(1_500_000);
+    expect(expenseChartSummary(data)).toBe(`Kasım 2026 giderlerinden dairenize düşen pay ${formatTRY(8_000)}. En büyük kalem Elektrik, %62,5.`);
+    // Site toplamli eski yanit degismez.
+    expect(expenseChartSummary({ ...data, unit: undefined })).toMatch(/^Kasım 2026 giderleri toplam /);
   });
 });

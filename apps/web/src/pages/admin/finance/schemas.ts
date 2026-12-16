@@ -47,6 +47,8 @@ export const expenseSchema = z.object({
   description: z.string().trim().min(2, 'Açıklama gerekli.').max(200, 'En fazla 200 karakter.'),
   supplier: optionalText(120),
   invoiceNumber: optionalText(60),
+  /** Sakin gider grafiginde bu giderin dairelere bolunme anahtari (borc yazilmaz). */
+  distributionKey: z.enum(['equal', 'area', 'land_share']).default('equal'),
 });
 
 export const chargeSchema = z

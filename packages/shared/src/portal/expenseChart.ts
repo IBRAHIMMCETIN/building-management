@@ -43,6 +43,23 @@ export function currentIstanbulMonth(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit' }).format(now).slice(0, 7);
 }
 
+/**
+ * Son tamamlanan ay (Istanbul): sakin gider grafigi acik ayi gostermez, rakamlar ay boyunca degisir.
+ * 15 Aralik -> "2026-11"; 1 Ocak 00:30 (Istanbul) -> onceki yilin Aralik'i.
+ */
+export function lastCompletedIstanbulMonth(now: Date = new Date()): string {
+  const [y, m] = currentIstanbulMonth(now).split('-').map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Kalemin ekranda gosterilen tutari: daire baglami varsa dairenin payi (`unitAmount`), yoksa (eski
+ * API) sitenin toplam gideri.
+ */
+export const displayAmount = (data: Pick<ExpenseBreakdown, 'unit'>, item: ExpenseBreakdown['items'][number]): number =>
+  data.unit ? (item.unitAmount ?? 0) : item.amount;
+
 /** "2026-11" -> "Kasım 2026" */
 export function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
@@ -109,7 +126,7 @@ export type DonutArc = {
  * orantili dusulur; dilimler ust uste binmez, toplam cevreyi asmaz).
  */
 export function donutArcs(items: ExpenseBreakdown['items'], circumference: number, gap = 2): DonutArc[] {
-  const shown = items.filter((i) => i.shareBp > 0 || i.amount > 0);
+  const shown = items.filter((i) => i.shareBp > 0 || (i.unitAmount ?? i.amount) > 0);
   if (shown.length === 0) return [];
   const useGap = shown.length > 1 ? gap : 0;
   const minFull = 1 + useGap;
@@ -131,9 +148,13 @@ export function donutArcs(items: ExpenseBreakdown['items'], circumference: numbe
  * Ekran okuyucu icin grafigin tek cumlelik ozeti (renk tek basina anlam tasimaz; her kalem ayrica
  * listede adi, yuzdesi ve tutariyla yazilidir). En buyuk kalem tutara gore secilir ("Diğer" dahil).
  */
-export function expenseChartSummary(data: Pick<ExpenseBreakdown, 'month' | 'total' | 'empty' | 'items'>): string {
+export function expenseChartSummary(data: Pick<ExpenseBreakdown, 'month' | 'total' | 'empty' | 'items' | 'unit'>): string {
   const month = monthLabel(data.month);
   if (data.empty || data.items.length === 0) return `${month} için henüz gider girilmedi.`;
+  if (data.unit) {
+    const unitTop = data.items.reduce((a, b) => ((b.unitAmount ?? 0) > (a.unitAmount ?? 0) ? b : a));
+    return `${month} giderlerinden dairenize düşen pay ${formatTRY(data.unit.total)}. En büyük kalem ${unitTop.label}, ${formatShare(unitTop.shareBp, unitTop.unitAmount)}.`;
+  }
   const top = data.items.reduce((a, b) => (b.amount > a.amount ? b : a));
   return `${month} giderleri toplam ${formatTRY(data.total)}. En büyük kalem ${top.label}, ${formatShare(top.shareBp, top.amount)}.`;
 }

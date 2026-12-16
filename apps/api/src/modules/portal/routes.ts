@@ -19,8 +19,11 @@ export type PortalRoutesDeps = {
   plans?: Pick<PlanService, 'portalPlans'>;
   /** Adim 1: site ozellik anahtarlari (verilmezse kontrol yok). */
   features?: SiteFeatureReader;
-  /** Adim 3: aylik gider dagilimi (sitenin toplam giderleri; kisi / tedarikci adi yok). */
-  expenseBreakdown?: (ctx: PortalContext, month?: string) => Promise<ExpenseBreakdown>;
+  /**
+   * Adim 3: aylik gider dagilimi (kisi / tedarikci adi yok). Site toplami + dairenin payi (`unitId`
+   * kullanicinin aktif dairelerinden cozulur; tek dairede gerekmez).
+   */
+  expenseBreakdown?: (ctx: PortalContext, month?: string, unitId?: string) => Promise<ExpenseBreakdown>;
   /** Finans 2.2 sonrasi: sakin yapilandirma (taksit) talebi. */
   planRequests?: Pick<PlanRequestService, 'portalOptions' | 'myRequests' | 'createRequest' | 'withdraw'>;
 };
@@ -86,10 +89,10 @@ export function portalRoutes({ authenticate, service, paymentReference, offsets,
     r.get('/my-payment-reference', async (c) => c.json(await paymentReference(ctx(c), unitId(c))));
   }
 
-  // Adim 3: `resident.expenseChart` kapaliysa 403 feature_disabled. Yanit site geneli toplamdir
-  // (sade kategori adlari, ikon anahtari, kurus ve yuzde); kisi, tedarikci veya hesap adi donmez.
+  // Adim 3: `resident.expenseChart` kapaliysa 403 feature_disabled. Yanit site geneli toplam ve dairenin
+  // payidir (sade kategori adlari, ikon anahtari, kurus ve yuzde); kisi, tedarikci veya hesap adi donmez.
   if (expenseBreakdown) {
-    r.get('/expense-breakdown', requireFeature(features, 'resident.expenseChart'), async (c) => c.json(await expenseBreakdown(ctx(c), c.req.query('month'))));
+    r.get('/expense-breakdown', requireFeature(features, 'resident.expenseChart'), async (c) => c.json(await expenseBreakdown(ctx(c), c.req.query('month'), unitId(c))));
   }
 
   if (plans) {

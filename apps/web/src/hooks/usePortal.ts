@@ -14,7 +14,8 @@ export const portalKeys = {
   announcements: (apt: string, user: string, unitId?: string) =>
     [...portalKeys.all(apt, user), 'announcements', unitId ?? 'auto'] as const,
   receipts: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'receipts', unitId ?? 'auto'] as const,
-  expenses: (apt: string, user: string, month: string) => [...portalKeys.all(apt, user), 'expense-breakdown', month] as const,
+  expenses: (apt: string, user: string, month: string, unitId?: string) =>
+    [...portalKeys.all(apt, user), 'expense-breakdown', month, unitId ?? 'auto'] as const,
 };
 
 /** Daire secimi / uyelik yok gibi "beklenen" 4xx'ler tekrar denenmez (ekran secici gosterir). */
@@ -68,13 +69,16 @@ export function useMyReceipts() {
   });
 }
 
-/** Adim 3: aylik gider dagilimi. `resident.expenseChart` kapaliysa istek atilmaz (API de 403 doner). */
+/**
+ * Adim 3: aylik gider dagilimi (site toplami + secili dairenin payi). `resident.expenseChart` kapaliysa
+ * istek atilmaz (API de 403 doner).
+ */
 export function useExpenseBreakdown(month: string) {
-  const { apt, userId, enabled } = useScope();
+  const { apt, userId, unitId, enabled } = useScope();
   const on = useFeature('resident.expenseChart');
   return useQuery({
-    queryKey: portalKeys.expenses(apt, userId, month),
-    queryFn: ({ signal }) => portalApi.expenseBreakdown(month, signal),
+    queryKey: portalKeys.expenses(apt, userId, month, unitId),
+    queryFn: ({ signal }) => portalApi.expenseBreakdown(month, unitId, signal),
     enabled: enabled && on,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,

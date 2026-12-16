@@ -37,9 +37,9 @@ export const endpoints = {
   myReceipts: (api: ApiClient, unitId: string | undefined, signal?: AbortSignal) =>
     api.get('/api/portal/my-receipts', { signal, query: unitQuery(unitId), schema: myReceiptsSchema }),
 
-  /** Adim 3: sitenin aylik gider dagilimi (`resident.expenseChart`; daireden bagimsiz). */
-  expenseBreakdown: (api: ApiClient, month: string, signal?: AbortSignal) =>
-    api.get('/api/portal/expense-breakdown', { signal, query: { month }, schema: expenseBreakdownSchema }),
+  /** Adim 3: aylik gider dagilimi (`resident.expenseChart`): site toplami + secili dairenin payi. */
+  expenseBreakdown: (api: ApiClient, month: string, unitId: string | undefined, signal?: AbortSignal) =>
+    api.get('/api/portal/expense-breakdown', { signal, query: { month, ...(unitId ? { unitId } : {}) }, schema: expenseBreakdownSchema }),
 
   paymentQuote: (api: ApiClient, unitId: string | undefined, signal?: AbortSignal) =>
     api.get('/api/portal/payments/quote', { signal, query: unitQuery(unitId), schema: quoteSchema }),

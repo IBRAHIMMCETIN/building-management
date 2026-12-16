@@ -1,6 +1,6 @@
 import { FEATURE_KEYS, type FeatureKey } from '@bm/shared/features/catalog';
 import { recentMonths } from '@bm/shared/api/portal';
-import { currentIstanbulMonth, monthLabel } from '@bm/shared/portal/expenseChart';
+import { lastCompletedIstanbulMonth, monthLabel } from '@bm/shared/portal/expenseChart';
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -41,7 +41,8 @@ const siteFeatures = (off: FeatureKey[] = []) => ({
   features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, !off.includes(k)])),
 });
 
-const thisMonth = currentIstanbulMonth();
+// Gider grafigi son tamamlanan ayi acar (acik ay gosterilmez).
+const thisMonth = lastCompletedIstanbulMonth();
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -343,6 +344,34 @@ describe('Ana Sayfa: gider halka grafigi', () => {
     }
     expect(await screen.findByTestId('expense-donut')).toBeTruthy();
     expect(screen.getByTestId('expense-donut').props.accessibilityLabel).toContain(monthLabel(previous));
+  });
+
+  it('dairenin payi: ortada "Payınız", kalemler daire payi, ustte aidat, altta site toplami', async () => {
+    await renderApp(<HomeScreen />, {
+      routes: routes({
+        'GET /api/portal/expense-breakdown': ({ query }: { query: Record<string, string> }) => ({
+          month: query.month ?? '',
+          currency: 'TRY',
+          total: 2_400_000,
+          empty: false,
+          source: 'summary',
+          items: [
+            { category: 'electricity', label: 'Elektrik', icon: 'zap', amount: 1_500_000, unitAmount: 5_000, shareBp: 6250, percent: 62.5 },
+            { category: 'heating', label: 'Isınma', icon: 'flame', amount: 600_000, unitAmount: 2_000, shareBp: 2500, percent: 25 },
+            { category: 'other', label: 'Diğer', icon: 'ellipsis', amount: 300_000, unitAmount: 1_000, shareBp: 1250, percent: 12.5 },
+          ],
+          unit: { unitId: 'u1', unitCount: 300, total: 8_000, dues: 100_000 },
+        }),
+      }),
+    });
+    const donut = await screen.findByTestId('expense-donut');
+    expect(donut.props.accessibilityLabel).toBe(`${monthLabel(thisMonth)} giderlerinden dairenize düşen pay ₺80,00. En büyük kalem Elektrik, %62,5. Her kalem aşağıdaki listede yazılı.`);
+    expect(screen.getByText('Payınız')).toBeTruthy();
+    expect(screen.getByLabelText('Elektrik: ₺50,00, %62,5')).toBeTruthy();
+    expect(screen.getByLabelText('Payınıza düşen: ₺80,00, %100,0')).toBeTruthy();
+    expect(screen.getByText(`${monthLabel(thisMonth)} aidatınız`)).toBeTruthy();
+    expect(screen.getByTestId('expense-unit-dues')).toHaveTextContent(/₺1\.000,00/);
+    expect(screen.getByTestId('expense-site-total')).toHaveTextContent(`Sitenin ${monthLabel(thisMonth)} toplam gideri ₺24.000,00; 300 daireye bölündü.`);
   });
 
   it('gider girilmemis ay: sade bos durum', async () => {

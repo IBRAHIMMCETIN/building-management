@@ -7,10 +7,18 @@ import { StyleSheet, View } from 'react-native';
 import { Receipt } from '@/components/icons';
 import { DateField } from '@/components/portal/DateField';
 import { PhotoPicker } from '@/components/tickets/PhotoPicker';
-import { Alert, Button, Card, CardTitle, ChipGroup, LoadingBlock, Screen, TextField } from '@/components/ui';
+import { Alert, AppText, Button, Card, CardTitle, ChipGroup, LoadingBlock, Screen, TextField } from '@/components/ui';
 import { useExpenseAccounts, useFinanceSummary, useRecordExpense } from '@/hooks/useAdminFinance';
 import { useAdminScope } from '@/hooks/useAdminOverview';
-import { type ExpenseErrors, type ExpenseFormValues, expenseApiError, expenseFormErrors, initialExpenseForm, toExpenseInput } from '@/lib/admin/expenseForm';
+import {
+  EXPENSE_SHARE_KEYS,
+  type ExpenseErrors,
+  type ExpenseFormValues,
+  expenseApiError,
+  expenseFormErrors,
+  initialExpenseForm,
+  toExpenseInput,
+} from '@/lib/admin/expenseForm';
 import { useIdempotencyKey } from '@/lib/idempotency';
 import type { PreparedPhoto } from '@/lib/photos';
 import { useServices } from '@/services';
@@ -149,6 +157,18 @@ function ExpenseForm() {
         {!!errors.creditAccountId && <Alert tone="danger">{errors.creditAccountId}</Alert>}
         <TextField label="Tutar (TL)" value={values.amount} onChangeText={(t) => set('amount', t)} keyboardType="decimal-pad" placeholder="0,00" editable={!busy} error={errors.amount} />
         <DateField label="Tarih" value={values.date} max={today} onChange={(d) => set('date', d)} error={errors.date} />
+      </Card>
+
+      <Card>
+        <CardTitle>Sakinlere nasıl bölünsün?</CardTitle>
+        <ChipGroup label="Sakinlere bölünme anahtarı" value={values.distributionKey} disabled={busy} onChange={(k) => set('distributionKey', k)} options={EXPENSE_SHARE_KEYS} />
+        {errors.distributionKey ? (
+          <Alert tone="danger">{errors.distributionKey}</Alert>
+        ) : (
+          <AppText variant="small" tone="muted">
+            Sakinler “Aidatınız nereye gidiyor?” kartında bu giderden dairelerine düşen payı görür. Dairelere borç yazılmaz.
+          </AppText>
+        )}
       </Card>
 
       <Card>

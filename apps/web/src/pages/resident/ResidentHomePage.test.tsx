@@ -174,6 +174,53 @@ describe('sade sakin ana sayfasi', () => {
     expect(breakdownMonths.at(-1)).toBe(target);
   });
 
+  it('varsayilan son tamamlanan ay; acik ay secicide yok', () => {
+    render();
+    expect(breakdownMonths[0]).toBe('2026-10');
+    const select = container.querySelector('select[aria-label="Ay seçin"]') as HTMLSelectElement;
+    const values = [...select.options].map((o) => o.value);
+    expect(values[0]).toBe('2026-10');
+    expect(values).not.toContain('2026-11');
+    expect(values.at(-1)).toBe('2025-11');
+  });
+
+  it('dairenin payi: halka ve liste daire payi, ortada "Payınız", ustte aidat, altta site toplami', () => {
+    breakdown = ok({
+      ...BREAKDOWN,
+      total: 2_400_000,
+      items: [
+        { category: 'electricity', label: 'Elektrik', icon: 'zap', amount: 1_500_000, unitAmount: 5_000, shareBp: 6250, percent: 62.5 },
+        { category: 'heating', label: 'Isınma', icon: 'flame', amount: 600_000, unitAmount: 2_000, shareBp: 2500, percent: 25 },
+        { category: 'other', label: 'Diğer', icon: 'ellipsis', amount: 300_000, unitAmount: 1_000, shareBp: 1250, percent: 12.5 },
+      ],
+      unit: { unitId: 'u12', unitCount: 300, total: 8_000, dues: 100_000 },
+    });
+    render();
+    expect(container.textContent).toContain('Ekim 2026 giderlerinden dairenize düşen pay.');
+    expect(container.querySelector('[data-testid="expense-unit-dues"]')?.textContent).toContain(formatTRY(100_000));
+    const svgText = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(svgText).toEqual(['Payınız', formatTRY(8_000)]);
+    const rows = [...container.querySelectorAll('li[data-category]')].map((li) => li.textContent ?? '');
+    expect(rows[0]).toContain(formatTRY(5_000));
+    expect(rows[0]).toContain('%62,5');
+    expect(rows[0]).not.toContain(formatTRY(1_500_000));
+    expect(container.textContent).toContain('Payınıza düşen');
+    expect(container.querySelector('[data-testid="expense-site-total"]')?.textContent).toBe(
+      `Sitenin Kasım 2026 toplam gideri ${formatTRY(2_400_000)}; 300 daireye bölündü.`,
+    );
+    expect(container.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe(
+      `Kasım 2026 giderlerinden dairenize düşen pay ${formatTRY(8_000)}. En büyük kalem Elektrik, %62,5. Her kalem listede yazılı.`,
+    );
+  });
+
+  it('daire payi modunda gider yoksa bos durum ve aidat satiri', () => {
+    breakdown = ok({ month: '2026-10', total: 0, empty: true, items: [], unit: { unitId: 'u12', unitCount: 300, total: 0, dues: 100_000 } });
+    render();
+    expect(container.textContent).toContain('Ekim 2026 için henüz gider girilmedi.');
+    expect(container.querySelector('[data-testid="expense-unit-dues"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="expense-site-total"]')).toBeNull();
+  });
+
   it('ozellik kapaliyken grafik hic gorunmez', () => {
     features = {};
     render();
@@ -271,7 +318,8 @@ describe('sakin ana sayfasi: duzen ve iyilestirmeler', () => {
 
   it('alt baslik secilen ayi soyler', () => {
     render();
-    expect(container.textContent).toContain('Sitenin Kasım 2026 giderleri.');
+    // Varsayilan son tamamlanan ay (28 Kasim -> Ekim); acik ay gosterilmez.
+    expect(container.textContent).toContain('Sitenin Ekim 2026 giderleri.');
     const select = container.querySelector('select[aria-label="Ay seçin"]') as HTMLSelectElement;
     act(() => {
       select.value = '2026-09';

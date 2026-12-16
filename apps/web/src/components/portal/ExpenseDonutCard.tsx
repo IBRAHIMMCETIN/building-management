@@ -10,10 +10,11 @@ import {
   CATEGORY_COLOR,
   EXPENSE_CATEGORY_ICON,
   type ExpenseIconName,
-  currentIstanbulMonth,
+  displayAmount,
   donutSegments,
   expenseChartSummary,
   formatPermille,
+  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
 } from '@/lib/portal/expenseChart';
@@ -38,28 +39,34 @@ const C = 2 * Math.PI * R;
 
 /**
  * Adim 3 - "Aidatınız nereye gidiyor?" halka grafigi. `resident.expenseChart` kapaliysa hic
- * cizilmez. Sitenin o ayki toplam giderleri sade kategorilerle (kisi / firma adi yok); her
- * kategorinin adi, yuzdesi ve tutari listede de yazili (renk tek basina anlam tasimaz).
+ * cizilmez. Varsayilan son tamamlanan ay (acik ay gosterilmez; secici son 12 tamamlanmis ay).
+ *
+ * Dairenin payi: her gider, yoneticinin kayitta sectigi anahtarla (esit / m2 / arsa payi) tum dairelere
+ * bolunmus olarak gosterilir; halka ve liste dairenin payidir, ortada "Payınız". Ustte o ay dairenize
+ * yazilan aidat, altta kucuk satirda sitenin toplam gideri. Eski API (daire payi yok) site toplamini
+ * gosterir. Sade kategoriler (kisi / firma adi yok); her kategorinin adi, yuzdesi ve tutari listede de
+ * yazili (renk tek basina anlam tasimaz).
  *
  * Yerlesim kartin kendi genisligine gore (container query): dar kartta (telefon, yan menulu orta
- * genislik) halka ustte, liste altta; genis kartta yan yana. Liste de kendi genisligine gore tutar ve
- * yuzdeyi alt alta ya da yan yana dizer (kategori adi kirpilmaz).
+ * genislik) halka ustte, liste altta; genis kartta yan yana.
  */
 export function ExpenseDonutCard({ now }: { now?: Date }) {
   const on = useFeature('resident.expenseChart');
-  const current = currentIstanbulMonth(now);
-  const months = useMemo(() => recentMonths(current, 12), [current]);
-  const [month, setMonth] = useState(current);
+  const latest = lastCompletedIstanbulMonth(now);
+  const months = useMemo(() => recentMonths(latest, 12), [latest]);
+  const [month, setMonth] = useState(latest);
   const [active, setActive] = useState<ExpenseCategory | null>(null);
   const q = useExpenseBreakdown(month);
 
   if (!on) return null;
   const data = q.data;
+  const unit = data?.unit;
   const segments = data ? donutSegments(data.items, C) : [];
   // Adim 4b: ekrandaki yuzdeler Largest Remainder ile; listenin toplami tam %100,0.
   const permilles = data ? sharePermilles(data.items) : [];
   const permilleTotal = permilles.reduce((a, b) => a + b, 0);
   const focused = data?.items.find((i) => i.category === active);
+  const shownTotal = data ? (unit ? unit.total : data.total) : 0;
   // Ay degisirken (onceki ayin verisi ekranda) grafik soluklasir; yeni ay gelince tam renk.
   const switching = !!q.isPlaceholderData;
 
@@ -72,7 +79,9 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
             <h2 id="expense-chart-title" className="text-heading font-semibold">
               Aidatınız nereye gidiyor?
             </h2>
-            <p className="text-small text-muted">Sitenin {monthLabel(month)} giderleri.</p>
+            <p className="text-small text-muted">
+              {unit ? `${monthLabel(month)} giderlerinden dairenize düşen pay.` : `Sitenin ${monthLabel(month)} giderleri.`}
+            </p>
           </div>
         </div>
         <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Ay seçin" className="w-44">
@@ -83,6 +92,13 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
           ))}
         </Select>
       </div>
+
+      {unit && unit.dues > 0 && (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-md bg-surface-muted px-4 py-3" data-testid="expense-unit-dues">
+          <span className="text-small text-muted">{monthLabel(month)} aidatınız</span>
+          <span className="font-semibold tabular-nums">{formatTRY(unit.dues)}</span>
+        </p>
+      )}
 
       {q.isPending && (
         <div role="status" aria-label="Gider dağılımı yükleniyor" className="flex flex-col items-center gap-3">
@@ -134,10 +150,10 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
               ))}
             </g>
             <text x="50%" y="46%" textAnchor="middle" fontSize={13} fill="var(--color-muted)">
-              {focused ? focused.label : 'Toplam'}
+              {focused ? focused.label : unit ? 'Payınız' : 'Toplam'}
             </text>
             <text x="50%" y="58%" textAnchor="middle" fontSize={17} fontWeight={700} fill="var(--color-text)">
-              {formatTRY(focused ? focused.amount : data.total)}
+              {formatTRY(focused ? displayAmount(data, focused) : shownTotal)}
             </text>
           </svg>
 
@@ -145,6 +161,7 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
             <ul className="flex flex-col divide-y divide-border" aria-label={`${monthLabel(data.month)} gider kalemleri`}>
               {data.items.map((i, idx) => {
                 const Icon = iconOf(i.category);
+                const amount = displayAmount(data, i);
                 return (
                   <li
                     key={i.category}
@@ -158,16 +175,16 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
                     <span className="min-w-0 flex-1 font-medium break-words">{i.label}</span>
                     {/* Dar listede tutar ustte, yuzde altta; genis listede yuzde solda, tutar en sagda. */}
                     <span className="flex shrink-0 flex-col items-end @md/list:flex-row-reverse @md/list:items-baseline @md/list:gap-4">
-                      <span className="font-semibold tabular-nums">{formatTRY(i.amount)}</span>
-                      <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right">{formatPermille(permilles[idx] ?? 0, i.amount)}</span>
+                      <span className="font-semibold tabular-nums">{formatTRY(amount)}</span>
+                      <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right">{formatPermille(permilles[idx] ?? 0, amount)}</span>
                     </span>
                   </li>
                 );
               })}
               <li className="flex items-center justify-between gap-3 pt-2">
-                <span className="text-muted">Toplam</span>
+                <span className="text-muted">{unit ? 'Payınıza düşen' : 'Toplam'}</span>
                 <span className="flex shrink-0 flex-col items-end @md/list:flex-row-reverse @md/list:items-baseline @md/list:gap-4">
-                  <span className="font-semibold tabular-nums">{formatTRY(data.total)}</span>
+                  <span className="font-semibold tabular-nums">{formatTRY(shownTotal)}</span>
                   {permilleTotal > 0 && (
                     <span className="text-small tabular-nums text-muted @md/list:w-14 @md/list:text-right" data-testid="expense-total-share">
                       {formatPermille(permilleTotal, undefined, true)}
@@ -178,6 +195,12 @@ export function ExpenseDonutCard({ now }: { now?: Date }) {
             </ul>
           </div>
         </div>
+      )}
+
+      {data && !data.empty && unit && (
+        <p className="text-small text-muted" data-testid="expense-site-total">
+          Sitenin {monthLabel(data.month)} toplam gideri {formatTRY(data.total)}; {unit.unitCount} daireye bölündü.
+        </p>
       )}
     </Card>
   );

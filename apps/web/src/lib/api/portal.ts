@@ -20,6 +20,7 @@ export const portalApi = {
     apiClient.get('/api/portal/my-payment-reference', { signal, query: unitQuery(unitId), schema: myPaymentReferenceSchema }),
   myReceipts: (unitId: string | undefined, signal?: AbortSignal) =>
     apiClient.get('/api/portal/my-receipts', { signal, query: unitQuery(unitId), schema: myReceiptsSchema }),
-  expenseBreakdown: (month: string, signal?: AbortSignal) =>
-    apiClient.get('/api/portal/expense-breakdown', { signal, query: { month }, schema: expenseBreakdownSchema }),
+  /** Adim 3: aylik gider dagilimi; secili daire verilirse dairenin payiyla (tek dairede API kendisi cozer). */
+  expenseBreakdown: (month: string, unitId: string | undefined, signal?: AbortSignal) =>
+    apiClient.get('/api/portal/expense-breakdown', { signal, query: { month, ...(unitId ? { unitId } : {}) }, schema: expenseBreakdownSchema }),
 };

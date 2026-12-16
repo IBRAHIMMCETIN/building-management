@@ -19,6 +19,10 @@ describe('gider formu', () => {
     expect(toExpenseInput(valid, 'k-1')).toEqual({ idempotencyKey: 'k-1', expenseAccountId: 'exp-1', creditAccountId: 'cash', amount: 150050, date: TODAY, description: 'Asansör bakımı' });
     expect(toExpenseInput({ ...valid, amount: '0,1', supplier: ' Kone ', invoiceNumber: 'A-1' }, 'k')).toMatchObject({ amount: 10, supplier: 'Kone', invoiceNumber: 'A-1' });
     expect(toExpenseInput({ ...valid, amount: 'abc' }, 'k')).toBeNull();
+    // Sakin payi anahtari: esit varsayilan (gonderilmez); m2 / arsa payi gonderilir.
+    expect(initialExpenseForm(TODAY).distributionKey).toBe('equal');
+    expect(toExpenseInput({ ...valid, distributionKey: 'area' }, 'k')).toMatchObject({ distributionKey: 'area' });
+    expect(toExpenseInput({ ...valid, distributionKey: 'land_share' }, 'k')).toMatchObject({ distributionKey: 'land_share' });
   });
 
   it('API hatasi: yetersiz bakiye tutara, alan hatasi ilgili alana', () => {

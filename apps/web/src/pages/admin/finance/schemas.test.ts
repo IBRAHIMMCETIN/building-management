@@ -22,6 +22,13 @@ describe('form semalari', () => {
     const r = expenseSchema.safeParse({ expenseAccountId: 'exp-1', creditAccountId: 'cash', amount: '12,345', date: '2026-11-08', description: 'Temizlik', supplier: '', invoiceNumber: '' });
     expect(r.error?.issues[0]).toMatchObject({ path: ['amount'], message: expect.stringContaining('geçersiz') });
   });
+  it('gider: sakin payi anahtari varsayilan esit; m2 / arsa payi secilebilir, baska deger reddedilir', () => {
+    const base = { expenseAccountId: 'exp-1', creditAccountId: 'cash', amount: '8.000', date: '2026-11-08', description: 'Doğalgaz', supplier: '', invoiceNumber: '' };
+    expect(expenseSchema.parse(base).distributionKey).toBe('equal');
+    expect(expenseSchema.parse({ ...base, distributionKey: 'area' }).distributionKey).toBe('area');
+    expect(expenseSchema.parse({ ...base, distributionKey: 'land_share' }).distributionKey).toBe('land_share');
+    expect(expenseSchema.safeParse({ ...base, distributionKey: 'meter' }).success).toBe(false);
+  });
   it('tahakkuk: tek dairede daire zorunlu, vade tahakkuktan once olamaz', () => {
     const base = { mode: 'single', distributionKey: 'equal', excludedBlockIds: [], expenseCategory: '', unitId: '', liableParty: 'occupant', amount: '100', date: '2026-11-08', dueDate: '2026-11-01', description: 'Aidat' };
     const paths = chargeSchema.safeParse(base).error?.issues.map((i) => i.path[0]);

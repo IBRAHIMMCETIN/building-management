@@ -452,7 +452,8 @@ export function distributeKurus(total: number, weights: bigint[]): number[] {
 
 const LAND_SHARE_SCALE = 1_000_000_000_000n;
 
-function unitWeight(unit: Unit, key: DuesDistributionKey): bigint {
+/** Bolumun dagitim agirligi (toplu tahakkuk; sakin gider grafiginde dairenin payi da ayni kural). */
+export function unitWeight(unit: Unit, key: DuesDistributionKey): bigint {
   switch (key) {
     case 'equal':
       return 1n;
@@ -1834,6 +1835,18 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
   // Gider
   // -------------------------------------------------------------------------
 
+  /** Arsa payiyla bolunecek gider: tum aktif bolumlerin arsa payi tanimli olmali (toplu tahakkukla ayni kural). */
+  async function assertLandShares(ctx: FinanceContext) {
+    const active = (await deps.core.listUnits(ctx.apartmentId)).filter((u) => u.status === 'active');
+    const missing = active.filter((u) => !u.landShare || u.landShare.numerator <= 0 || u.landShare.denominator <= 0);
+    if (missing.length) {
+      throw new ValidationError(
+        `Arsa payiyla dagitim icin tum bagimsiz bolumlerin arsa payi tanimli olmali (${missing.length} bolumde eksik)`,
+        'distributionKey',
+      );
+    }
+  }
+
   async function recordExpense(ctx: FinanceContext, body: unknown, link?: WorkLinkHook) {
     const o = asObject(body);
     const key = reqKey(o);
@@ -1846,6 +1859,9 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
     const supplier = optString(o, 'supplier', 120);
     const invoiceNumber = optString(o, 'invoiceNumber', 60);
     const invoiceUpload = parseInvoiceUpload(o.invoiceUpload);
+    // Sakin gider grafigi: dairelere gosterim icin bolunme anahtari (borc yazilmaz). Varsayilan esit.
+    const distributionKey: DuesDistributionKey =
+      o.distributionKey === undefined || o.distributionKey === null ? 'equal' : reqEnum(o, 'distributionKey', DUES_DISTRIBUTION_KEYS);
 
     const fp = fingerprint({
       op: 'expense',
@@ -1858,6 +1874,8 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
       invoiceNumber,
       ...(invoiceUpload ? { invoiceUploadId: invoiceUpload.uploadId } : {}),
       ...(link ? { link: link.fp } : {}),
+      // Eski kayitlarin parmak izi degismesin: esit anahtar parmak izine girmez.
+      ...(distributionKey !== 'equal' ? { distributionKey } : {}),
     });
     const replay = await replayOf(ctx, key, fp);
     if (replay) return expenseResult(ctx, replay, true);
@@ -1868,6 +1886,7 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
     if (expenseAccount.type !== 'expense' || expenseAccount.status !== 'active') {
       throw new FinanceError('unprocessable', 'Gider hesabi aktif bir gider hesabi olmali');
     }
+    if (distributionKey === 'land_share') await assertLandShares(ctx);
 
     // Fatura, defter yaziminden ONCE kalici yere tasinir: kayit hic var olmayan dosyaya
     // isaret etmez. Defter yazimi basarisiz olursa kopya sahipsiz kalir (zararsiz).
@@ -1915,6 +1934,7 @@ export function createFinanceService(overrides: Partial<FinanceServiceDeps> = {}
         invoiceNumber,
         invoice,
         transactionId: tx.transactionId,
+        ...(distributionKey !== 'equal' ? { distributionKey } : {}),
         ...(link?.expenseLink ? { link: link.expenseLink } : {}),
         createdAt: tx.createdAt,
         createdBy: ctx.userId,

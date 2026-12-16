@@ -96,7 +96,7 @@ import {
 import { type PaymentsService, createPaymentsService } from './modules/payments/service.js';
 import { portalRepository } from './modules/portal/repository.js';
 import { portalRoutes } from './modules/portal/routes.js';
-import { type ExpenseBreakdown, loadExpenseBreakdown } from './modules/portal/expenseBreakdown.js';
+import { type ExpenseBreakdown, cachedUnitLister, loadExpenseBreakdown, monthlyDuesFromStatement } from './modules/portal/expenseBreakdown.js';
 import { residentRoutes } from './modules/residents/routes.js';
 import { type ResidentsService, createResidentsService } from './modules/residents/service.js';
 import { type PortalService, createPortalService } from './modules/portal/service.js';
@@ -257,7 +257,7 @@ export type AppConfig = {
    */
   siteFeatures?: SiteFeatureReader;
   /** Adim 3: sakin gider dagilimi (testlerde sahte kaynakla). */
-  expenseBreakdown?: (ctx: { apartmentId: string }, month?: string) => Promise<ExpenseBreakdown>;
+  expenseBreakdown?: (ctx: { apartmentId: string }, month?: string, unitId?: string) => Promise<ExpenseBreakdown>;
   /** Adim 4: WhatsApp teslim kayitlari (testler bellek ici depo verir). */
   whatsappStore?: WhatsAppStore;
   /** Adim 4: webhook gizli anahtarlari; `null` -> webhook kapali (404). Verilmezse WHATSAPP_PROVIDER'dan. */
@@ -429,6 +429,8 @@ export function createApp(config: AppConfig) {
   // Finans 2.1: mulkiyet sicili okuyucusu (split faturalama, portal paydas carisi, uyelik pay kurali).
   const ownershipReader = createOwnershipReader();
   const portalService = config.portalService ?? createPortalService({ ownership: ownershipReader });
+  // Adim 3: sakin gider grafigi okumalari (defter ozeti + gider kayitlari + bolum listesi onbellegi).
+  const expenseBreakdownDeps = { ...financeRepository, listUnits: cachedUnitLister((id) => coreRepository.listUnits(id)) };
   // Belgeler: makbuz yetkisi portal listesinden, fatura tasima finans gider kaydindan.
   const documentsService = config.documentsService ?? createDocumentsService({ portal: portalService });
   app.route('/api/documents', documentRoutes({ authenticate, service: documentsService }));
@@ -653,7 +655,17 @@ export function createApp(config: AppConfig) {
       ...(planRequestService ? { planRequests: planRequestService } : {}),
       features: siteFeatures,
       // Adim 3: aylik gider dagilimi (hesap-ay ozetinden; ozet hazir degilse yalnizca o ayin islemleri).
-      expenseBreakdown: config.expenseBreakdown ?? ((ctx, month) => loadExpenseBreakdown(financeRepository, ctx.apartmentId, month)),
+      // Dairenin payi: gider kayitlarinin dagitim anahtari + aktif bolumler (60 sn onbellek) + o ayin aidati.
+      expenseBreakdown:
+        config.expenseBreakdown ??
+        (async (ctx, month, unitId) => {
+          const { unit } = await portalService.resolveUnit(ctx, unitId);
+          return loadExpenseBreakdown(expenseBreakdownDeps, ctx.apartmentId, month, {
+            unitId: unit.unitId,
+            monthlyDues: async (_month, range) =>
+              monthlyDuesFromStatement(await portalService.getMyStatement(ctx, { unitId: unit.unitId, from: range.from, to: range.to })),
+          });
+        }),
     }),
   );
 

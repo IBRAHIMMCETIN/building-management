@@ -22,7 +22,8 @@ export const portalKeys = {
   tickets: (apt: string, user: string, status: string) => [...portalKeys.all(apt, user), 'tickets', 'list', status] as const,
   paymentReference: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'payment-reference', unitId ?? 'auto'] as const,
   receipts: (apt: string, user: string, unitId?: string) => [...portalKeys.all(apt, user), 'receipts', unitId ?? 'auto'] as const,
-  expenses: (apt: string, user: string, month: string) => [...portalKeys.all(apt, user), 'expense-breakdown', month] as const,
+  expenses: (apt: string, user: string, month: string, unitId?: string) =>
+    [...portalKeys.all(apt, user), 'expense-breakdown', month, unitId ?? 'auto'] as const,
 };
 
 export const accountKeys = {
@@ -99,11 +100,11 @@ export function useMyReceipts() {
  * Ay degisirken onceki ayin grafigi ekranda kalir (soluk gosterilir).
  */
 export function useExpenseBreakdown(month: string) {
-  const { api, apt, userId, enabled } = useScope();
+  const { api, apt, userId, unitId, enabled } = useScope();
   const on = useFeature('resident.expenseChart');
   return useQuery({
-    queryKey: portalKeys.expenses(apt, userId, month),
-    queryFn: ({ signal }) => endpoints.expenseBreakdown(api, month, signal),
+    queryKey: portalKeys.expenses(apt, userId, month, unitId),
+    queryFn: ({ signal }) => endpoints.expenseBreakdown(api, month, unitId, signal),
     enabled: enabled && on,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,

@@ -122,6 +122,8 @@ export type RecordExpenseInput = {
   invoiceUpload?: { uploadId: string; fileName: string };
   /** Butce asiminda gerekce (Finans 2.4). */
   overrunReason?: string;
+  /** Sakin gider grafiginde dairelere bolunme anahtari (gosterim); gonderilmezse esit. */
+  distributionKey?: 'equal' | 'area' | 'land_share';
 };
 
 export const expenseResultSchema = z.object({ replayed: z.boolean(), expense: z.object({ expenseId: z.string(), amount: kurus }).loose() });
