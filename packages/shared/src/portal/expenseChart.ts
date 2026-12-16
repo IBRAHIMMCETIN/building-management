@@ -44,16 +44,6 @@ export function currentIstanbulMonth(now: Date = new Date()): string {
 }
 
 /**
- * Son tamamlanan ay (Istanbul): sakin gider grafigi acik ayi gostermez, rakamlar ay boyunca degisir.
- * 15 Aralik -> "2026-11"; 1 Ocak 00:30 (Istanbul) -> onceki yilin Aralik'i.
- */
-export function lastCompletedIstanbulMonth(now: Date = new Date()): string {
-  const [y, m] = currentIstanbulMonth(now).split('-').map(Number) as [number, number];
-  const d = new Date(Date.UTC(y, m - 2, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-/**
  * Kalemin ekranda gosterilen tutari: daire baglami varsa dairenin payi (`unitAmount`), yoksa (eski
  * API) sitenin toplam gideri.
  */

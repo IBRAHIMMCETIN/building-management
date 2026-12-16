@@ -15,7 +15,6 @@ import {
   largestRemainder,
   loadExpenseBreakdown,
   resolveMonth,
-  resolveResidentMonth,
 } from '../src/modules/portal/expenseBreakdown.js';
 
 const APT = 'apt-1';
@@ -132,19 +131,11 @@ describe('gider dagilimi kurallari', () => {
     expect(Object.keys(EXPENSE_CATEGORY_META)).not.toContain('staff');
   });
 
-  it('sakin ayi: varsayilan son tamamlanan ay; acik ay, gelecek ve 24 aydan eski ay reddedilir', () => {
-    expect(resolveResidentMonth(undefined, NOW)).toBe('2026-10');
-    expect(resolveResidentMonth('', NOW)).toBe('2026-10');
-    expect(resolveResidentMonth('2026-10', NOW)).toBe('2026-10');
-    expect(resolveResidentMonth('2024-11', NOW)).toBe('2024-11');
-    expect(() => resolveResidentMonth('2026-11', NOW)).toThrow(/ay bitince/);
-    expect(() => resolveResidentMonth('2026-12', NOW)).toThrow(/Gelecek/);
-    expect(() => resolveResidentMonth('2024-10', NOW)).toThrow(/24/);
-  });
-
-  it('yonetici ayi (Genel Bakis): varsayilan bu ay; gelecek ve 24 aydan eski ay reddedilir', () => {
+  it('ay dogrulamasi (sakin ve Genel Bakis): varsayilan bu ay; gelecek ve 24 aydan eski ay reddedilir', () => {
     expect(resolveMonth(undefined, NOW)).toBe('2026-11');
+    expect(resolveMonth('', NOW)).toBe('2026-11');
     expect(resolveMonth('2026-11', NOW)).toBe('2026-11');
+    expect(resolveMonth('2024-11', NOW)).toBe('2024-11');
     expect(resolveMonth('2026-10', NOW)).toBe('2026-10');
     expect(() => resolveMonth('2026-12', NOW)).toThrow(/Gelecek/);
     expect(() => resolveMonth('2024-10', NOW)).toThrow(/24/);
@@ -174,7 +165,7 @@ describe('okuma yolu: hesap-ay ozeti, tam tarama yok', () => {
 
   it('ozet hazirsa yalnizca o ayin ozet kayitlari okunur; donem yoluyla kurus kurus ayni', async () => {
     const list = world();
-    for (const month of ['2026-01', '2026-06', '2026-10']) {
+    for (const month of ['2026-01', '2026-06', '2026-11']) {
       const fast = deps(list, true);
       const slow = deps(list, false);
       const a = await loadExpenseBreakdown(fast, APT, month);
@@ -200,7 +191,7 @@ describe('okuma yolu: hesap-ay ozeti, tam tarama yok', () => {
   it('gider hesabi yoksa veya o ay gider yoksa bos durum', async () => {
     const empty = await loadExpenseBreakdown({ ...deps([], true), listAccounts: async () => [] }, APT, '2026-10');
     expect(empty.empty).toBe(true);
-    const none = await loadExpenseBreakdown(deps(world(), true), APT, '2026-10');
+    const none = await loadExpenseBreakdown(deps(world(), true), APT, '2026-11');
     expect(none.empty).toBe(false);
     const quiet = await loadExpenseBreakdown(deps([expense('2026-01-05', 'exp-water', 1000)], true), APT, '2026-02');
     expect(quiet).toMatchObject({ empty: true, total: 0, month: '2026-02' });

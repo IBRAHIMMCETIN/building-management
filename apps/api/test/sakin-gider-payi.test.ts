@@ -26,7 +26,7 @@ import { createFakeFinanceRepo } from './fakes/financeRepo.js';
  */
 
 const APT = 'apt-1';
-// 16 Aralik: son tamamlanan ay Kasim.
+// 16 Aralik: icinde bulunulan ay Aralik; testler Kasim'i acikca ister.
 const NOW = new Date('2026-12-16T09:00:00.000Z');
 const ctx: FinanceContext = { apartmentId: APT, userId: 'manager-1' };
 
@@ -139,7 +139,7 @@ describe('sakin karti: dairenin payi', () => {
     const water = await t.service.recordExpense(ctx, { ...base, idempotencyKey: 'exp-water1', expenseAccountId: 'exp-water', amount: 400_000, distributionKey: 'area' });
     await t.service.reverseTransaction(ctx, water.transaction.transactionId, { reason: 'Mukerrer fatura', date: '2026-12-02' });
 
-    const b = await loadExpenseBreakdown(t.deps, APT, undefined, { unitId: 'u4', monthlyDues: async () => 150_000 });
+    const b = await loadExpenseBreakdown(t.deps, APT, '2026-11', { unitId: 'u4', monthlyDues: async () => 150_000 });
     expect(b.month).toBe('2026-11');
     expect(b.total).toBe(2_200_000);
     expect(b.items.map((i) => [i.category, i.amount, i.unitAmount])).toEqual([
@@ -176,10 +176,14 @@ describe('sakin karti: dairenin payi', () => {
     expect(b).toMatchObject({ empty: true, items: [], unit: { unitId: 'u2', unitCount: 4, total: 0, dues: 99_900 } });
   });
 
-  it('acik ay istenemez; varsayilan son tamamlanan ay', async () => {
+  it('icinde bulunulan ay da gosterilir ve varsayilandir; gelecek ay istenemez', async () => {
     const t = await world();
-    await expect(loadExpenseBreakdown(t.deps, APT, '2026-12', { unitId: 'u1' })).rejects.toThrow(/ay bitince/);
-    expect((await loadExpenseBreakdown(t.deps, APT, '', { unitId: 'u1' })).month).toBe('2026-11');
+    await t.service.recordExpense(ctx, { ...base, date: '2026-12-05', idempotencyKey: 'exp-dec-01', expenseAccountId: 'exp-electricity', amount: 400_000 });
+    const b = await loadExpenseBreakdown(t.deps, APT, '', { unitId: 'u1' });
+    expect(b.month).toBe('2026-12');
+    expect(b.unit).toMatchObject({ total: 100_000 });
+    expect((await loadExpenseBreakdown(t.deps, APT, '2026-12', { unitId: 'u1' })).items[0]).toMatchObject({ category: 'electricity', unitAmount: 100_000 });
+    await expect(loadExpenseBreakdown(t.deps, APT, '2027-01', { unitId: 'u1' })).rejects.toThrow(/Gelecek/);
   });
 });
 

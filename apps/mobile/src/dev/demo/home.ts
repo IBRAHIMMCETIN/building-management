@@ -1,5 +1,5 @@
 import { recentMonths } from '@bm/shared/api/portal';
-import { currentIstanbulMonth, lastCompletedIstanbulMonth } from '@bm/shared/portal/expenseChart';
+import { currentIstanbulMonth } from '@bm/shared/portal/expenseChart';
 import type { DemoHandler } from '../demoApi';
 import { ok } from './types';
 
@@ -91,7 +91,7 @@ export function createHomeDemo(): DemoHandler {
     if (method !== 'GET') return undefined;
     if (path === '/api/portal/my-payment-reference') return ok(reference);
     if (path === '/api/portal/my-receipts') return ok(receipts(now));
-    if (path === '/api/portal/expense-breakdown') return ok(breakdown(query.month || lastCompletedIstanbulMonth(now), now));
+    if (path === '/api/portal/expense-breakdown') return ok(breakdown(query.month || currentIstanbulMonth(now), now));
     return undefined;
   };
 }

@@ -108,7 +108,8 @@ describe('ozellik katalogu', () => {
     expect(r['admin.sharedOwnership']).toBe(true);
     expect(r['admin.debtRestructure']).toBe(true);
     expect(r['payments.online']).toBe(true);
-    expect(r['resident.expenseChart']).toBe(false);
+    // Seffaflik: gider halka grafigi her profilde varsayilan acik.
+    expect(r['resident.expenseChart']).toBe(true);
     expect(r['channels.whatsapp']).toBe(false);
     expect(r['auth.phoneOtp']).toBe(false);
   });
@@ -117,7 +118,8 @@ describe('ozellik katalogu', () => {
     const simple = resolveFeatures(simpleModeFeatures());
     // Adim 4b: yalnizca abonelige ozel moduller (portfoy, arka plan toplu isleri, push) acik; yonetici
     // modulleri, ileri finans ve sakin gizlemeleri kapali.
-    const alwaysOn = ['modules.portfolio', 'modules.bulkJobs', 'channels.push'];
+    // Sakin gider halka grafigi (seffaflik) sade modda da acik.
+    const alwaysOn = ['modules.portfolio', 'modules.bulkJobs', 'channels.push', 'resident.expenseChart'];
     expect(FEATURE_KEYS.filter((k) => !alwaysOn.includes(k)).every((k) => simple[k] === false)).toBe(true);
     expect(alwaysOn.every((k) => simple[k as keyof typeof simple] === true)).toBe(true);
     const r = resolveFeatures({ profile: 'simple', overrides: { 'admin.debtRestructure': true } });

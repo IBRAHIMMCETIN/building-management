@@ -14,7 +14,7 @@
  *  - Personel / kapici gideri (gizlilik) ve yonetim, diger, ozel acilmis gider hesaplari "Diger"de.
  *  - Yuzdeler 10.000 taban puan (yuzde iki ondalik) uzerinden en buyuk kalan yontemiyle dagitilir:
  *    toplam daima tam %100,00; tutarlar kurus olarak birebir (yuvarlama yok).
- *  - Ay: varsayilan SON TAMAMLANAN ay (Istanbul); acik ay gosterilmez (rakamlar ay boyunca degisir).
+ *  - Ay: varsayilan icinde bulunulan ay (Istanbul); son 24 ay secilebilir.
  *
  * Dairenin payi (daire baglami verilirse):
  *  - Her gider kaydi, kaydedilirken yoneticinin sectigi dagitim anahtariyla (`Expense.distributionKey`:
@@ -346,12 +346,9 @@ function addMonths(month: string, n: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Son tamamlanan ay (Istanbul). */
-export const lastCompletedMonth = (now: Date): string => addMonths(istanbulMonth(now), -1);
-
 /**
- * Yonetici Genel Bakis (finance/reportService): `month` verilmezse bu ay (Istanbul). Gelecek ay ve 24
- * aydan eski ay reddedilir. Sakin grafigi `resolveResidentMonth` kullanir (acik ay yok).
+ * Sakin gider grafigi ve yonetici Genel Bakis (finance/reportService): `month` verilmezse bu ay
+ * (Istanbul). Gelecek ay ve 24 aydan eski ay reddedilir.
  */
 export function resolveMonth(month: string | undefined, now: Date): string {
   const current = istanbulMonth(now);
@@ -360,17 +357,6 @@ export function resolveMonth(month: string | undefined, now: Date): string {
   if (month > current) throw new ValidationError('Gelecek ay icin gider dagilimi yok', 'month');
   if (month < addMonths(current, -MAX_MONTHS_BACK)) throw new ValidationError(`En fazla ${MAX_MONTHS_BACK} ay oncesi gosterilebilir`, 'month');
   return month;
-}
-
-/**
- * Sakin gider grafigi: `month` verilmezse son tamamlanan ay (Istanbul). Acik ay (rakamlar ay boyunca
- * degisir), gelecek ay ve 24 aydan eski ay reddedilir.
- */
-export function resolveResidentMonth(month: string | undefined, now: Date): string {
-  const current = istanbulMonth(now);
-  if (month === undefined || month === '') return addMonths(current, -1);
-  if (month === current) throw new ValidationError('Icinde bulunulan ayin gider dagilimi ay bitince gosterilir', 'month');
-  return resolveMonth(month, now);
 }
 
 const lastDay = (month: string): IsoDate => {
@@ -423,7 +409,7 @@ export async function loadExpenseBreakdown(
   monthInput?: string,
   scope?: ExpenseBreakdownScope,
 ): Promise<ExpenseBreakdown> {
-  const month = resolveResidentMonth(monthInput, (deps.now ?? (() => new Date()))());
+  const month = resolveMonth(monthInput, (deps.now ?? (() => new Date()))());
   const accounts = await deps.listAccounts(apartmentId);
   const expenseIds = new Set(accounts.filter((a) => a.type === 'expense' && a.siteId === apartmentId).map((a) => a.accountId));
   let net: Map<string, number>;

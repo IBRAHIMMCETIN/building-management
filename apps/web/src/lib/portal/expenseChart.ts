@@ -13,7 +13,6 @@ export {
   expenseChartSummary,
   formatPermille,
   formatShare,
-  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
   type ExpenseIconName,

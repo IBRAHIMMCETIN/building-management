@@ -1,6 +1,6 @@
 import { FEATURE_KEYS, type FeatureKey } from '@bm/shared/features/catalog';
 import { recentMonths } from '@bm/shared/api/portal';
-import { lastCompletedIstanbulMonth, monthLabel } from '@bm/shared/portal/expenseChart';
+import { currentIstanbulMonth, monthLabel } from '@bm/shared/portal/expenseChart';
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -41,8 +41,7 @@ const siteFeatures = (off: FeatureKey[] = []) => ({
   features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, !off.includes(k)])),
 });
 
-// Gider grafigi son tamamlanan ayi acar (acik ay gosterilmez).
-const thisMonth = lastCompletedIstanbulMonth();
+const thisMonth = currentIstanbulMonth();
 
 beforeEach(() => jest.clearAllMocks());
 

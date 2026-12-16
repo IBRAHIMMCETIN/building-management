@@ -174,14 +174,13 @@ describe('sade sakin ana sayfasi', () => {
     expect(breakdownMonths.at(-1)).toBe(target);
   });
 
-  it('varsayilan son tamamlanan ay; acik ay secicide yok', () => {
+  it('varsayilan icinde bulunulan ay; secici bu ay dahil son 12 ay', () => {
     render();
-    expect(breakdownMonths[0]).toBe('2026-10');
+    expect(breakdownMonths[0]).toBe('2026-11');
     const select = container.querySelector('select[aria-label="Ay seçin"]') as HTMLSelectElement;
     const values = [...select.options].map((o) => o.value);
-    expect(values[0]).toBe('2026-10');
-    expect(values).not.toContain('2026-11');
-    expect(values.at(-1)).toBe('2025-11');
+    expect(values[0]).toBe('2026-11');
+    expect(values.at(-1)).toBe('2025-12');
   });
 
   it('dairenin payi: halka ve liste daire payi, ortada "Payınız", ustte aidat, altta site toplami', () => {
@@ -196,7 +195,7 @@ describe('sade sakin ana sayfasi', () => {
       unit: { unitId: 'u12', unitCount: 300, total: 8_000, dues: 100_000 },
     });
     render();
-    expect(container.textContent).toContain('Ekim 2026 giderlerinden dairenize düşen pay.');
+    expect(container.textContent).toContain('Kasım 2026 giderlerinden dairenize düşen pay.');
     expect(container.querySelector('[data-testid="expense-unit-dues"]')?.textContent).toContain(formatTRY(100_000));
     const svgText = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
     expect(svgText).toEqual(['Payınız', formatTRY(8_000)]);
@@ -318,8 +317,7 @@ describe('sakin ana sayfasi: duzen ve iyilestirmeler', () => {
 
   it('alt baslik secilen ayi soyler', () => {
     render();
-    // Varsayilan son tamamlanan ay (28 Kasim -> Ekim); acik ay gosterilmez.
-    expect(container.textContent).toContain('Sitenin Ekim 2026 giderleri.');
+    expect(container.textContent).toContain('Sitenin Kasım 2026 giderleri.');
     const select = container.querySelector('select[aria-label="Ay seçin"]') as HTMLSelectElement;
     act(() => {
       select.value = '2026-09';

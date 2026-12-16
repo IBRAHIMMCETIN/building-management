@@ -10,7 +10,6 @@ import {
   expenseChartSummary,
   formatPermille,
   formatShare,
-  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
 } from './expenseChart';
@@ -101,14 +100,7 @@ describe('Adim 4b: ekrandaki yuzdeler tam %100,0', () => {
   });
 });
 
-describe('dairenin payi: son tamamlanan ay ve daire ozeti', () => {
-  it('son tamamlanan ay Istanbul saatine gore; acik ay degil', () => {
-    expect(lastCompletedIstanbulMonth(new Date('2026-12-16T12:00:00Z'))).toBe('2026-11');
-    // 31 Aralik 22:30 UTC = 1 Ocak 01:30 Istanbul: acik ay Ocak, son tamamlanan Aralik.
-    expect(lastCompletedIstanbulMonth(new Date('2026-12-31T22:30:00Z'))).toBe('2026-12');
-    expect(lastCompletedIstanbulMonth(new Date('2027-01-15T09:00:00Z'))).toBe('2026-12');
-  });
-
+describe('dairenin payi: daire ozeti', () => {
   it('daire baglami varsa tutar ve ozet dairenin payindan; yoksa site toplami', () => {
     const items = [
       { ...item('electricity', 1_500_000, 6250, 'Elektrik'), unitAmount: 5_000 },

@@ -13,8 +13,8 @@ import {
   displayAmount,
   donutSegments,
   expenseChartSummary,
+  currentIstanbulMonth,
   formatPermille,
-  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
 } from '@/lib/portal/expenseChart';
@@ -39,7 +39,7 @@ const C = 2 * Math.PI * R;
 
 /**
  * Adim 3 - "Aidatınız nereye gidiyor?" halka grafigi. `resident.expenseChart` kapaliysa hic
- * cizilmez. Varsayilan son tamamlanan ay (acik ay gosterilmez; secici son 12 tamamlanmis ay).
+ * cizilmez. Varsayilan icinde bulunulan ay; secici bu ay dahil son 12 ay.
  *
  * Dairenin payi: her gider, yoneticinin kayitta sectigi anahtarla (esit / m2 / arsa payi) tum dairelere
  * bolunmus olarak gosterilir; halka ve liste dairenin payidir, ortada "Payınız". Ustte o ay dairenize
@@ -52,7 +52,7 @@ const C = 2 * Math.PI * R;
  */
 export function ExpenseDonutCard({ now }: { now?: Date }) {
   const on = useFeature('resident.expenseChart');
-  const latest = lastCompletedIstanbulMonth(now);
+  const latest = currentIstanbulMonth(now);
   const months = useMemo(() => recentMonths(latest, 12), [latest]);
   const [month, setMonth] = useState(latest);
   const [active, setActive] = useState<ExpenseCategory | null>(null);

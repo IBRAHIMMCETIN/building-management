@@ -154,10 +154,7 @@ export const expenseBreakdownSchema = z.object({
 });
 export type ExpenseBreakdown = z.infer<typeof expenseBreakdownSchema>;
 
-/**
- * Son `count` ay (en yeni once, YYYY-AA), `current` dahil. Sakin gider grafigi `current` olarak son
- * tamamlanan ayi verir (`lastCompletedIstanbulMonth`): acik ay listede yer almaz.
- */
+/** Son `count` ay (en yeni once, YYYY-AA), `current` dahil. */
 export function recentMonths(current: string, count: number): string[] {
   const [y, m] = current.split('-').map(Number) as [number, number];
   return Array.from({ length: count }, (_, i) => {

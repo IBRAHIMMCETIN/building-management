@@ -141,8 +141,9 @@ export const FEATURE_CATALOG: Readonly<Record<FeatureKey, FeatureDefinition>> = 
     key: 'resident.expenseChart',
     area: 'resident',
     label: 'Sakinde gider halka grafiği',
-    description: 'Sakin ana sayfasında aylık gider dağılımı (halka grafik).',
-    defaults: { legacy: false, simple: false },
+    description: 'Sakin ana sayfasında aylık gider dağılımı (halka grafik): her gider dairelere bölünmüş, sakinin kendi payı.',
+    // Seffaflik temel karar: tum sitelerde varsayilan acik (platform site bazinda kapatabilir).
+    defaults: { legacy: true, simple: true },
   },
   'channels.whatsapp': {
     key: 'channels.whatsapp',

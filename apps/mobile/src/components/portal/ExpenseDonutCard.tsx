@@ -7,8 +7,8 @@ import {
   displayAmount,
   donutArcs,
   expenseChartSummary,
+  currentIstanbulMonth,
   formatPermille,
-  lastCompletedIstanbulMonth,
   monthLabel,
   sharePermilles,
 } from '@bm/shared/portal/expenseChart';
@@ -206,15 +206,15 @@ function MonthStepper({ months, month, onChange }: { months: string[]; month: st
 
 /**
  * Adim 3 - "Aidatınız nereye gidiyor?" (web: components/portal/ExpenseDonutCard.tsx). `resident.expenseChart`
- * kapaliysa hic cizilmez ve istek atilmaz. Varsayilan son tamamlanan ay (acik ay yok); son 12 tamamlanmis
- * ay onceki / sonraki ay dugmeleriyle gezilir (web: ay secici). Halka ve liste dairenin payidir (her gider
+ * kapaliysa hic cizilmez ve istek atilmaz. Varsayilan icinde bulunulan ay; bu ay dahil son 12 ay
+ * onceki / sonraki ay dugmeleriyle gezilir (web: ay secici). Halka ve liste dairenin payidir (her gider
  * yoneticinin sectigi anahtarla dairelere bolunur); ustte o ayin aidati, altta sitenin toplam gideri.
  * Eski API (daire payi yok) site toplamini gosterir. Sade kategoriler (kisi / firma adi yok).
  */
 export function ExpenseDonutCard({ now }: { now?: Date }) {
   const on = useFeature('resident.expenseChart');
   const { colors } = useTheme();
-  const latest = lastCompletedIstanbulMonth(now);
+  const latest = currentIstanbulMonth(now);
   const months = useMemo(() => recentMonths(latest, MONTHS_BACK), [latest]);
   const [month, setMonth] = useState(latest);
   const q = useExpenseBreakdown(month);
