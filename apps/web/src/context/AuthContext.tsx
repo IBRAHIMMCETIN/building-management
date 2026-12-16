@@ -1,4 +1,4 @@
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { type Query, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, createContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FullPageSpinner } from '@/components/ui';
 import { authAdapter } from '@/lib/auth';
@@ -45,13 +45,22 @@ export type AuthContextValue = {
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
- * Apartman / rol degisiminde onbellek: apartmana bagli her sey ve bekleyen mutasyonlar silinir; yalnizca
+ * Apartman / rol degisiminde onbellek: apartmana bagli her sey ve bekleyen mutasyonlar temizlenir; yalnizca
  * ayni kullanicinin portfoyu (`['portfolio', sub]`, apartmandan bagimsiz, sunucu her istekte yetkiyi
  * yeniden dogrular) kalir. Boylece portfoyden bir apartmana gecip geri donmek tum sayfalari yeniden yuklemez.
+ *
+ * Bu fonksiyon yeni oturum yayimlandiktan SONRA calisir: o anda yeni baglamin ekranlari (ornek
+ * `SiteFeaturesProvider`'in site ozellikleri sorgusu) sorgularini baslatmis olur. Aktif (gozlemcili)
+ * sorgu SILINMEZ: silinen sorgunun istegi sessizce iptal edilir ve gozlemci olu sorguda "yukleniyor"
+ * durumunda takili kalir (kurulum moduna geciste Toplu Aktarim menuden kayboluyor, sayfa bos kaliyordu).
+ * Aktif sorgular sifirlanir (onceki baglamin verisi gorunmez) ve yeni token'la yeniden yuklenir;
+ * gozlemcisiz sorgular eskisi gibi silinir.
  */
 export function clearForContextSwitch(queryClient: QueryClient, sub: string | undefined): void {
   queryClient.getMutationCache().clear();
-  queryClient.removeQueries({ predicate: (q) => !(sub && q.queryKey[0] === 'portfolio' && q.queryKey[1] === sub) });
+  const drop = (q: Query) => !(sub && q.queryKey[0] === 'portfolio' && q.queryKey[1] === sub);
+  queryClient.removeQueries({ type: 'inactive', predicate: drop });
+  void queryClient.resetQueries({ type: 'active', predicate: drop });
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

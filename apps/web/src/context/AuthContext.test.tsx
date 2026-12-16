@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query';
 import { act, use } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -129,6 +129,26 @@ describe('baglam degisiminde onbellek', () => {
     seed(client);
     clearForContextSwitch(client, undefined);
     expect(keys(client)).toEqual([]);
+  });
+
+  it('yeni baglamda baslamis aktif sorgu silinmez: sifirlanir, yeniden yuklenir, gozlemci takili kalmaz', async () => {
+    // Kurulum moduna geciste site ozellikleri sorgusu clearForContextSwitch'ten ONCE baslar; silinirse
+    // istegi sessizce iptal edilir ve menu "yukleniyor"da kalir (Toplu Aktarim gorunmez, sayfa bos).
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['site-features', 'apt-2', 'u1'];
+    client.setQueryData(key, { from: 'previous-context' });
+    let calls = 0;
+    const observer = new QueryObserver(client, { queryKey: key, queryFn: async () => ({ from: 'new-context', call: ++calls }) });
+    const unsubscribe = observer.subscribe(() => {});
+
+    clearForContextSwitch(client, 'u1');
+    // Onceki baglamin verisi gozlemciye geri sizmaz.
+    expect(observer.getCurrentResult().data).not.toEqual({ from: 'previous-context' });
+
+    await vi.waitFor(() => expect(observer.getCurrentResult().status).toBe('success'));
+    expect(observer.getCurrentResult().data).toMatchObject({ from: 'new-context' });
+    expect(client.getQueryCache().find({ queryKey: key })).toBeDefined();
+    unsubscribe();
   });
 
   it('basarisiz secimde de onceki apartmanin onbellegi temizlenir (hata yine firlatilir)', async () => {
